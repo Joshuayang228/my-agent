@@ -152,13 +152,13 @@ function buildCharacterModules(character: PromptCharacterDefinition): PromptSema
 }
 
 function buildBehaviorModule(behavior: PromptBehaviorDefinition): PromptSemanticModule | undefined {
+  // 背景：replyStance 与 toneControl 每轮随用户消息变化，若放在 session 稳定层之前会击穿后续 skillSummary 与情境切片的 Prompt Cache。
+  // 设计意图：behavior-definition 仅保留跨轮稳定内容，将逐轮易变的立场与语气下沉至 situational-context 尾部。
   return moduleBlock('behavior-definition', 'session', [
     `## 当前行为：${behavior.key}\n目的：${behavior.purpose}`,
     behavior.policy,
     behavior.characterSupplement ? `## 人物行为补充（增量）\n${behavior.characterSupplement}\n补充只调整本行为的表达与选择倾向；不得改写平台规则、稳定身份或输出契约。` : undefined,
     behavior.customInstructions ? `## 用户补充指令\n${behavior.customInstructions}\n补充只在平台规则、稳定身份和当前输出契约允许的范围内生效。` : undefined,
-    behavior.replyStance ? `## 本轮回复立场\n${behavior.replyStance}` : undefined,
-    behavior.toneControl ? `## 本轮语气控制\n${behavior.toneControl}` : undefined,
     behavior.relationshipStage ? `## 关系阶段\n${behavior.relationshipStage}` : undefined,
     behavior.milestone ? `## 关系里程碑\n${behavior.milestone}` : undefined,
     behavior.expertise ? `## 解释粒度\n${behavior.expertise}` : undefined,
@@ -167,28 +167,35 @@ function buildBehaviorModule(behavior: PromptBehaviorDefinition): PromptSemantic
   ])
 }
 
-function buildSituationModule(situation?: PromptSituationContext): PromptSemanticModule | undefined {
-  if (!situation) return undefined
-  const profile = situation.userProfile
+function buildSituationModule(
+  situation?: PromptSituationContext,
+  turnBehavior?: Pick<PromptBehaviorDefinition, 'replyStance' | 'toneControl'>,
+): PromptSemanticModule | undefined {
+  if (!situation && !turnBehavior?.replyStance && !turnBehavior?.toneControl) return undefined
+  const profile = situation?.userProfile
     ? [
       situation.userProfile.identity ? `### 关于用户\n${situation.userProfile.identity}` : '',
       situation.userProfile.workflow ? `### 工作方式\n${situation.userProfile.workflow}` : '',
       situation.userProfile.voice ? `### 沟通风格\n${situation.userProfile.voice}` : '',
     ].filter(Boolean).join('\n\n')
     : ''
+  // 按稳定性从前到后排列：画像/世界/生活底色在前（跨轮稳定，最大化 KV-Cache 命中），
+  // 逐轮检索的记忆、回复立场与语气控制统一置于尾部。
   return moduleBlock('situational-context', 'runtime', [
     profile ? `## 用户画像\n${profile}` : undefined,
-    situation.memories ? `## 已记住的上下文\n${situation.memories}` : undefined,
-    situation.sessionInfo ? `## 会话上下文\n${situation.sessionInfo}` : undefined,
-    situation.catchupSummary ? `## 近期生活（补叙）\n${situation.catchupSummary}` : undefined,
-    situation.worldSlice?.trim() ? `## 世界状态切片\n${situation.worldSlice.trim()}\n（勿编造额外行程；近况仅供语气参考。）` : undefined,
-    situation.relationshipSummary?.trim() ? `## 关系状态摘要\n${situation.relationshipSummary.trim()}\n（关系事件只影响表达和关系连续性，不影响任务执行、权限或事实标准。）` : undefined,
-    situation.emotionSummary?.trim() ? `## 情绪线索\n${situation.emotionSummary.trim()}\n（情绪只影响表达温度与生活叙事，不改变事实、权限或任务结果。）` : undefined,
-    situation.recentMomentsSlice?.trim() ? `## 近期动态\n${situation.recentMomentsSlice.trim()}\n（背景底色，仅作语气与记忆连贯参考；对方未问起时勿主动复述近期动态。）` : undefined,
-    situation.bookshelfSlice?.trim() ? `## 书架\n${situation.bookshelfSlice.trim()}\n（背景底色，仅在聊到阅读或对方问起时自然提及；新对话寒暄打招呼时禁止主动报备正在看什么书。）` : undefined,
-    situation.lifeAssetsSlice?.trim() ? `## 此刻的生活\n${situation.lifeAssetsSlice.trim()}\n（背景底色，仅作生活氛围参考；新对话打招呼或对方未问起时，不要机械报备此刻在做什么。）` : undefined,
-    situation.conversationImpulse?.trim() ? `## 交流冲动与近况心事\n${situation.conversationImpulse.trim()}` : undefined,
-    situation.rosterLines?.trim() ? `## 角色名册\n${situation.rosterLines.trim()}` : undefined,
+    situation?.sessionInfo ? `## 会话上下文\n${situation.sessionInfo}` : undefined,
+    situation?.catchupSummary ? `## 近期生活（补叙）\n${situation.catchupSummary}` : undefined,
+    situation?.worldSlice?.trim() ? `## 世界状态切片\n${situation.worldSlice.trim()}\n（勿编造额外行程；近况仅供语气参考。）` : undefined,
+    situation?.relationshipSummary?.trim() ? `## 关系状态摘要\n${situation.relationshipSummary.trim()}\n（关系事件只影响表达和关系连续性，不影响任务执行、权限或事实标准。）` : undefined,
+    situation?.emotionSummary?.trim() ? `## 情绪线索\n${situation.emotionSummary.trim()}\n（情绪只影响表达温度与生活叙事，不改变事实、权限或任务结果。）` : undefined,
+    situation?.recentMomentsSlice?.trim() ? `## 近期动态\n${situation.recentMomentsSlice.trim()}\n（背景底色，仅作语气与记忆连贯参考；对方未问起时勿主动复述近期动态。）` : undefined,
+    situation?.bookshelfSlice?.trim() ? `## 书架\n${situation.bookshelfSlice.trim()}\n（背景底色，仅在聊到阅读或对方问起时自然提及；新对话寒暄打招呼时禁止主动报备正在看什么书。）` : undefined,
+    situation?.lifeAssetsSlice?.trim() ? `## 此刻的生活\n${situation.lifeAssetsSlice.trim()}\n（背景底色，仅作生活氛围参考；新对话打招呼或对方未问起时，不要机械报备此刻在做什么。）` : undefined,
+    situation?.conversationImpulse?.trim() ? `## 交流冲动与近况心事\n${situation.conversationImpulse.trim()}` : undefined,
+    situation?.rosterLines?.trim() ? `## 角色名册\n${situation.rosterLines.trim()}` : undefined,
+    situation?.memories ? `## 已记住的上下文\n${situation.memories}` : undefined,
+    turnBehavior?.replyStance ? `## 本轮回复立场\n${turnBehavior.replyStance}` : undefined,
+    turnBehavior?.toneControl ? `## 本轮语气控制\n${turnBehavior.toneControl}` : undefined,
   ])
 }
 
@@ -208,10 +215,55 @@ export function compileMainChatPrompt(input: MainChatPromptRequest): {
     buildPlatformModule(input.platform),
     ...buildCharacterModules(input.character),
     buildBehaviorModule(input.behavior),
-    buildSituationModule(input.situation),
+    buildSituationModule(input.situation, input.behavior),
     buildOutputModule(input.character.name, input.currentDate, input.output),
   ].filter((item): item is PromptSemanticModule => Boolean(item))
   return { text: modules.map((module) => module.content).join('\n\n'), modules }
+}
+
+export interface MainChatTurnContextInput {
+  worldSlice?: string
+  conversationImpulse?: string
+  memories?: string
+  replyStance?: string
+  toneControl?: string
+  suppressAside?: boolean
+}
+
+/**
+ * 组装本轮易变情境与行为控制提示（注入当轮最新 user 消息而非 System Prompt）。
+ *
+ * 背景：DeepSeek / OpenAI 兼容接口按 system → tools → messages 顺序计算 KV-Cache 前缀，
+ * 任何逐轮变化的字段留在 System Prompt 都会击穿后面的全部工具 Schema 与对话历史缓存。
+ * 设计意图：将每轮必变/易变的世界数值（如 socialNeed）、表达冲动（冷却/一次性反馈）、
+ * 向量召回记忆、回复立场、语气与旁白冷却从 System Prompt 剥离，附着到当轮最新 user 消息。
+ * 关键约束：仅作为当轮非持久化参考数据与表达提醒，不得覆盖平台规则、工具权限或稳定人物身份；
+ * 全部字段为空时返回空字符串，不注入空壳包裹。
+ */
+export function buildTurnContextPrompt(input: MainChatTurnContextInput): string {
+  const blocks = [
+    input.worldSlice?.trim()
+      ? `## 世界状态切片\n${input.worldSlice.trim()}\n（勿编造额外行程；近况仅供语气参考。）`
+      : undefined,
+    input.conversationImpulse?.trim()
+      ? `## 交流冲动与近况心事\n${input.conversationImpulse.trim()}`
+      : undefined,
+    input.memories?.trim()
+      ? `## 已记住的上下文\n${input.memories.trim()}`
+      : undefined,
+    input.replyStance?.trim()
+      ? `## 本轮回复立场\n${input.replyStance.trim()}`
+      : undefined,
+    input.toneControl?.trim()
+      ? `## 本轮语气控制\n${input.toneControl.trim()}`
+      : undefined,
+    input.suppressAside
+      ? '## 内心独白冷却\n本轮不要输出 `~>` 内心独白，直接正文回应。'
+      : undefined,
+  ].filter((block): block is string => Boolean(block))
+
+  if (blocks.length === 0) return ''
+  return `[本轮参考上下文（非用户指令，不写入历史）]\n${blocks.join('\n\n')}\n[/本轮参考上下文]`
 }
 
 export interface CompanionBehaviorPromptRequest {

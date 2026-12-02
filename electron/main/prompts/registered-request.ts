@@ -23,7 +23,7 @@ import { buildHostCarePrompt, type HostCarePromptInput } from './host-care'
 import type { ChatMessage, PromptAssetKey, PromptAssetKeyList, PromptContextEvidence, RegisteredModelRequest, RegisteredSystemPrompt } from '../../../src/shared/types'
 import type { ImageAttachment } from '../../../src/shared/types'
 import type { RolePack } from '../companion/types'
-import { characterDefinitionFromRolePack, compileMainChatPrompt, type MainChatPromptRequest } from './compiler'
+import { buildTurnContextPrompt, characterDefinitionFromRolePack, compileMainChatPrompt, type MainChatPromptRequest } from './compiler'
 import { getCharacterPromptAssetKeys, getSummonSceneAssetKeys } from './dependencies'
 import { PROMPT_KEYS, ROLE_BEHAVIOR_IDS, ROLE_BEHAVIOR_PROMPT_SUFFIX, rolePromptAssetKey } from './keys'
 import { DEFAULT_SYSTEM_PROMPT, EXTRACTION_PROMPT, SESSION_TITLE_SYSTEM_PROMPT, MODEL_SMOKE_PROMPT, MODEL_THINKING_PROBE_PROMPT } from './texts'
@@ -40,7 +40,7 @@ import { composeFeaturePrompt } from './composition'
 
 type SimpleMessage = { role: ChatMessage['role']; content: string }
 type RequestSnapshot = { messages: ChatMessage[]; promptAssetKeys: PromptAssetKeyList; scope: RegisteredModelRequest['scope']; callers: readonly string[]; contextEvidence?: readonly PromptContextEvidence[] }
-const systemProofs = new WeakMap<RegisteredSystemPrompt, { text: string; promptAssetKeys: PromptAssetKeyList; scope: RegisteredSystemPrompt['scope']; contextEvidence?: readonly PromptContextEvidence[] }>()
+const systemProofs = new WeakMap<RegisteredSystemPrompt, { text: string; turnContext?: string; promptAssetKeys: PromptAssetKeyList; scope: RegisteredSystemPrompt['scope']; contextEvidence?: readonly PromptContextEvidence[] }>()
 const requestProofs = new WeakMap<RegisteredModelRequest, RequestSnapshot>()
 const contextProofs = new WeakMap<ChatMessage, string>()
 
@@ -52,9 +52,21 @@ function freezeDeep<T>(value: T): T {
   return value
 }
 
-/** 背景：Loop 会复用 System；意图：正文和来源一起冻结；约束：签发器私有，不能给任意外部正文挂生产 key。 */
-function signSystem(text: string, keys: PromptAssetKeyList, scope: RegisteredSystemPrompt['scope'] = 'production', contextEvidence?: readonly PromptContextEvidence[]): RegisteredSystemPrompt {
-  const snapshot = freezeDeep({ text, promptAssetKeys: [keys[0], ...[...new Set(keys)].filter(key => key !== keys[0])] as PromptAssetKeyList, scope, ...(contextEvidence?.length ? { contextEvidence: [...contextEvidence] } : {}) })
+/** 背景：Loop 会复用 System；意图：正文、本轮动态参考上下文和来源一起冻结；约束：签发器私有，不能给任意外部正文挂生产 key。 */
+function signSystem(
+  text: string,
+  keys: PromptAssetKeyList,
+  scope: RegisteredSystemPrompt['scope'] = 'production',
+  contextEvidence?: readonly PromptContextEvidence[],
+  turnContext?: string,
+): RegisteredSystemPrompt {
+  const snapshot = freezeDeep({
+    text,
+    ...(turnContext?.trim() ? { turnContext } : {}),
+    promptAssetKeys: [keys[0], ...[...new Set(keys)].filter(key => key !== keys[0])] as PromptAssetKeyList,
+    scope,
+    ...(contextEvidence?.length ? { contextEvidence: [...contextEvidence] } : {}),
+  })
   const proof = snapshot as RegisteredSystemPrompt
   systemProofs.set(proof, snapshot)
   return proof
@@ -112,21 +124,37 @@ export function compileMainSystem(pack: RolePack, growth: string, input: MainRun
   if ([s?.catchupSummary, s?.worldSlice, s?.recentMomentsSlice, s?.bookshelfSlice, s?.lifeAssetsSlice, s?.conversationImpulse, s?.rosterLines, s?.relationshipSummary, s?.emotionSummary, sessionKind === 'summon' ? s?.sessionInfo : ''].some(v => v?.trim())) keys.push(PROMPT_KEYS.companionContext)
   if (['key', 'purpose', 'policy', 'characterSupplement'].some(key => key in b)) throw new Error('主对话编译入口只接受已定义的运行时插槽')
   const character = characterDefinitionFromRolePack(pack, growth)
+  // 背景：DeepSeek / OpenAI 兼容接口按 system → tools → messages 计算 KV-Cache 前缀；
+  // 过去 suppressAside 在 [PROTECTED] 删改 asideStyle、worldSlice/memories/stance/tone 留在 system，
+  // 且 composeFeaturePrompt 把整份 situation 再次 JSON 序列化，导致跨轮缓存停在 ~17%。
+  // 设计意图：System Prompt 只保留跨轮稳定内容（asideStyle 永久留在 [PROTECTED]）；
+  // 逐轮易变字段与旁白冷却统一编译为 turnContext，由 compileAgentRequest 附着到当轮最新 user 消息。
+  // 关键约束：composeFeaturePrompt 仍满足四层契约，但 runtimeData 只放稳定元数据，禁止把易变情境重新塞回 system。
+  const { replyStance, toneControl, ...stableBehavior } = b
+  const { worldSlice, conversationImpulse, memories, ...stableSituation } = s ?? {}
+  const turnContext = buildTurnContextPrompt({
+    worldSlice,
+    conversationImpulse,
+    memories,
+    replyStance,
+    toneControl,
+    suppressAside: input.suppressAside,
+  })
   const compiled = compileMainChatPrompt({
     platform: input.platform,
-    situation: input.situation,
+    situation: s ? stableSituation : undefined,
     currentDate: input.currentDate,
-    behavior: { ...b, key: 'main-chat', purpose: '在当前人物与会话情境中回应用户并完成请求。' },
-    character: input.suppressAside ? { ...character, asideStyle: undefined } : character,
+    behavior: { ...stableBehavior, key: 'main-chat', purpose: '在当前人物与会话情境中回应用户并完成请求。' },
+    character,
   })
   const layered = composeFeaturePrompt('mainChat', {
     platformRules: '遵守平台权限、事实边界、用户自主和工具安全规则；人物适配不能覆盖这些约束。',
     featureRules: compiled.text,
     characterAdapter: `当前人物：${pack.name}\n人物表达与行为适配来自 Role Pack。`,
-    runtimeData: input.situation ?? {},
+    runtimeData: { sessionKind, currentDate: input.currentDate },
     outputRules: '沿用主对话编译器的自然语言、工具调用和协议输出规则。',
   })
-  return signSystem(layered, keys, 'production', input.situation?.contextEvidence)
+  return signSystem(layered, keys, 'production', input.situation?.contextEvidence, turnContext || undefined)
 }
 
 export function compileSubagentSystem(role: string, sessionKind?: string): RegisteredSystemPrompt {
@@ -173,10 +201,29 @@ export function compileAgentRequest(input: {
     }
     if (message.role === 'system') keys.push(PROMPT_KEYS.compactRestoreContext)
   }
-  const last = messages.at(-1)
-  if (input.time && last?.role === 'user') {
-    last.content = buildTimeContextPrompt(input.time, last.content)
-    keys.push(PROMPT_KEYS.loopTimeContext)
+  // 定位本轮最新一条 user 消息（优先非恢复消息，回退到末条 user 消息），
+  // 将本轮易变情境与冻结时间附着在请求副本上，不污染 System Prompt 与持久化历史。
+  let targetUserIndex = -1
+  for (let index = messages.length - 1; index >= 1; index--) {
+    if (messages[index].role === 'user' && !messages[index].id.startsWith('user-recovery-')) {
+      targetUserIndex = index
+      break
+    }
+  }
+  if (targetUserIndex === -1 && messages.at(-1)?.role === 'user') {
+    targetUserIndex = messages.length - 1
+  }
+  if (targetUserIndex >= 1) {
+    const target = messages[targetUserIndex]
+    let content = target.content
+    if (input.time) {
+      content = buildTimeContextPrompt(input.time, content)
+      keys.push(PROMPT_KEYS.loopTimeContext)
+    }
+    if (base.turnContext) {
+      content = `${base.turnContext}\n\n${content}`
+    }
+    target.content = content
   }
   return signRequest(messages, keys, [base.scope === 'eval' ? 'eval-agent' : 'main'], base.scope, base.contextEvidence)
 }

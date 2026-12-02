@@ -59,4 +59,50 @@ describe('Prompt semantic compiler', () => {
     expect(result.text).toContain('## 情绪线索')
     expect(result.text).toContain('不改变事实、权限或任务结果')
   })
+
+  it('Prompt Cache 稳定性：本轮立场、语气与召回记忆置于技能与世界底色之后，不击穿稳定前缀', () => {
+    const turn1 = compileMainChatPrompt({
+      character,
+      platform: { toolNames: ['file_read'] },
+      behavior: {
+        key: 'main-chat',
+        purpose: '回应用户',
+        skillSummary: '可用技能列表：skill-a, skill-b',
+        replyStance: '立场 A：先寒暄',
+        toneControl: '语气 A：轻松',
+      },
+      situation: {
+        userProfile: { identity: '开发者', workflow: '直接', voice: '简洁' },
+        worldSlice: '当前在甲板上吹风',
+        memories: '召回记忆 A',
+      },
+      currentDate: '2026-12-03',
+    })
+    const turn2 = compileMainChatPrompt({
+      character,
+      platform: { toolNames: ['file_read'] },
+      behavior: {
+        key: 'main-chat',
+        purpose: '回应用户',
+        skillSummary: '可用技能列表：skill-a, skill-b',
+        replyStance: '立场 B：直接协助改代码',
+        toneControl: '语气 B：务实专注',
+      },
+      situation: {
+        userProfile: { identity: '开发者', workflow: '直接', voice: '简洁' },
+        worldSlice: '当前在甲板上吹风',
+        memories: '召回记忆 B',
+      },
+      currentDate: '2026-12-03',
+    })
+    const marker = '## 世界状态切片'
+    const idx1 = turn1.text.indexOf(marker)
+    const idx2 = turn2.text.indexOf(marker)
+    expect(idx1).toBeGreaterThan(0)
+    expect(idx1).toBe(idx2)
+    expect(turn1.text.slice(0, idx1)).toBe(turn2.text.slice(0, idx2))
+    expect(turn2.text.indexOf('## 本轮回复立场')).toBeGreaterThan(idx2)
+    expect(turn2.text.indexOf('## 本轮语气控制')).toBeGreaterThan(idx2)
+    expect(turn2.text.indexOf('## 已记住的上下文')).toBeGreaterThan(idx2)
+  })
 })

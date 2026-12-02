@@ -154,6 +154,9 @@ export async function* agentLoop(
   } = options
 
   const systemText = readRegisteredSystemText(systemPrompt)
+  // 本轮时间在 Loop 启动时冻结一次，避免同轮多步工具调用跨分钟导致前缀缓存漂移。
+  const turnStartNow = new Date()
+  const turnTimeStr = `${String(turnStartNow.getHours()).padStart(2, '0')}:${String(turnStartNow.getMinutes()).padStart(2, '0')}`
 
   // 运行时有效模式可因连续拒绝自动收紧；只允许从 auto 降到 confirm-all，不提升权限。
   let effectiveExecutionMode = executionMode
@@ -333,15 +336,13 @@ export async function* agentLoop(
       }
 
       try {
-        // ── 注入当前时间到最后一条 user 消息（每轮 LLM 调用前）──
-        // 系统 prompt 的 L4 只放日期（稳定，KV Cache 友好）；精确时间在这里注入，
-        // 这样它只存在于对话历史的最后一条 user 消息里，不污染系统 prompt 前缀。
-        // 参考 CC 的 <system-reminder> 机制（注入对话层而非 system prompt 层）。
-        const now = new Date()
-        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+        // ── 注入当前时间与本轮易变情境到最新一条 user 消息 ──
+        // 系统 prompt 保持跨轮冻结（含 [PROTECTED] 与工具列表之前的所有内容），
+        // 精确时间与逐轮变化的世界数值/冲动/记忆/立场/语气由 compileAgentRequest 附着到当轮 user 消息，
+        // 同轮多步工具调用复用冻结的 turnTimeStr，最大化 DeepSeek / OpenAI 兼容前缀缓存命中率。
         const stream = streamChat({
           config,
-          request: compileAgentRequest({ systemPrompt, messages: state.messages, deniedTools: state.deniedTools, deniedCommands: state.deniedCommands, time: attempt === 0 ? timeStr : undefined }),
+          request: compileAgentRequest({ systemPrompt, messages: state.messages, deniedTools: state.deniedTools, deniedCommands: state.deniedCommands, time: turnTimeStr }),
           tools: effectiveTools,
           skillActivations: toolContext?.skillActivations ?? skillActivations,
           signal,

@@ -151,4 +151,109 @@ describe('注册编译请求的模型边界', () => {
     }))
     expect(planText).toContain('当前处于 plan-first 模式')
   })
+
+  it('跨轮 KV-Cache 前缀稳定性：aside 冷却、世界体征变化、冲动/记忆/立场/语气变更均不改写 System Prompt，且同轮多步工具调用保持 user 前缀一致', () => {
+    const pack = loadRolePack('luffy')
+    const stablePlatform = { toolNames: ['file_read', 'file_write'], executionMode: 'auto' }
+    const stableUserProfile = { identity: '开发者', workflow: '直接', voice: '简洁' }
+
+    const turn1System = compileMainSystem(pack, pack.mutableDefault, {
+      platform: stablePlatform,
+      behavior: {
+        skillSummary: '可用技能：code-review',
+        replyStance: '立场 A：寒暄回应',
+        toneControl: '语气档位：neutral',
+      },
+      situation: {
+        userProfile: stableUserProfile,
+        worldSlice: '当前地点船舷边 · 心情80/100；精力70/100；社交需求82/100',
+        conversationImpulse: '【高光回忆羁绊】前几天聊到出海的事',
+        memories: '召回记忆 A：用户喜欢海风',
+        recentMomentsSlice: '最近朋友圈：烤鱼真香',
+      },
+      currentDate: '2026-12-03',
+      suppressAside: false,
+    })
+
+    const turn2System = compileMainSystem(pack, pack.mutableDefault, {
+      platform: stablePlatform,
+      behavior: {
+        skillSummary: '可用技能：code-review',
+        replyStance: '立场 B：直接进入话题',
+        toneControl: '语气档位：tight',
+      },
+      situation: {
+        userProfile: stableUserProfile,
+        worldSlice: '当前地点船舷边 · 心情80/100；精力70/100；社交需求58/100',
+        conversationImpulse: undefined,
+        memories: '召回记忆 B：用户刚改完代码',
+        recentMomentsSlice: '最近朋友圈：烤鱼真香',
+      },
+      currentDate: '2026-12-03',
+      suppressAside: true,
+    })
+
+    const sys1 = readRegisteredSystemText(turn1System)
+    const sys2 = readRegisteredSystemText(turn2System)
+    // System Prompt 必须字节级一致（含 [PROTECTED] 内的 asideStyle），不因易变情境或冷却而击穿后续 tools 缓存
+    expect(sys1).toBe(sys2)
+    expect(sys1).toContain('## 回复格式')
+    expect(sys1).toContain('最近朋友圈：烤鱼真香')
+    expect(sys1).not.toContain('社交需求82/100')
+    expect(sys1).not.toContain('高光回忆羁绊')
+    expect(sys1).not.toContain('召回记忆 A')
+    expect(sys1).not.toContain('立场 A')
+    expect(sys1).not.toContain('"recentMomentsSlice"')
+
+    const req1Step0 = compileAgentRequest({
+      systemPrompt: turn1System,
+      messages: [message('system', sys1, 'system'), message('user', '你好', 'u1')],
+      deniedTools: [],
+      deniedCommands: [],
+      time: '00:51',
+    })
+    expect(req1Step0.messages[1].content).toContain('社交需求82/100')
+    expect(req1Step0.messages[1].content).toContain('高光回忆羁绊')
+    expect(req1Step0.messages[1].content).toContain('召回记忆 A')
+    expect(req1Step0.messages[1].content).toContain('立场 A')
+    expect(req1Step0.messages[1].content).toContain('[当前时间: 00:51]')
+    expect(req1Step0.messages[1].content).not.toContain('内心独白冷却')
+
+    // 同轮多步工具调用：step 1 末尾为 tool 消息，u1 仍保持与 step 0 字节级一致
+    const req1Step1 = compileAgentRequest({
+      systemPrompt: turn1System,
+      messages: [
+        message('system', sys1, 'system'),
+        message('user', '你好', 'u1'),
+        message('assistant', '', 'a1'),
+        message('tool', '{"ok":true}', 't1'),
+      ],
+      deniedTools: [],
+      deniedCommands: [],
+      time: '00:51',
+    })
+    expect(req1Step1.messages[0].content).toBe(req1Step0.messages[0].content)
+    expect(req1Step1.messages[1].content).toBe(req1Step0.messages[1].content)
+
+    // 第 2 轮：历史 u1 保持原文，新 u2 附着本轮动态情境与旁白冷却
+    const req2 = compileAgentRequest({
+      systemPrompt: turn2System,
+      messages: [
+        message('system', sys2, 'system'),
+        message('user', '你好', 'u1'),
+        message('assistant', '夜里了，风刚好。', 'a1'),
+        message('user', '你好', 'u2'),
+      ],
+      deniedTools: [],
+      deniedCommands: [],
+      time: '00:52',
+    })
+    expect(req2.messages[0].content).toBe(req1Step0.messages[0].content)
+    expect(req2.messages[1].content).toBe('你好')
+    expect(req2.messages[3].content).toContain('社交需求58/100')
+    expect(req2.messages[3].content).toContain('召回记忆 B')
+    expect(req2.messages[3].content).toContain('立场 B')
+    expect(req2.messages[3].content).toContain('内心独白冷却')
+    expect(req2.messages[3].content).toContain('[当前时间: 00:52]')
+  })
 })
