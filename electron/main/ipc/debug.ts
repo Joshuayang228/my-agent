@@ -298,26 +298,28 @@ export function registerDebugIPC(toolRegistry: ToolRegistry): void {
       return { ok: false, error: '无效的评测运行参数' }
     }
     if (request.target.mode === 'real') {
-      const owner = BrowserWindow.fromWebContents(event.sender)
-      if (!owner) return { ok: false, error: '调试窗口已关闭' }
-      const est = estimateUnifiedEvalForDebug({
-        suiteId: request.suiteId,
-        caseIds: request.caseIds,
-        mode: 'real',
-        k: request.target.k ?? 1,
-        maxModelCalls: request.maxModelCalls,
-      })
-      const confirmation = await dialog.showMessageBox(owner, {
-        type: 'warning',
-        title: '确认运行真实模型质量验收',
-        message: `本次真实验收将执行 ${est.totalCases} 题（k=${est.k}），预计调用模型约 ${est.estimatedTotalModelCalls} 次，是否继续？`,
-        detail: `预计输入约 ${est.estimatedInputTokens} tokens、输出约 ${est.estimatedOutputTokens} tokens；报告自动脱敏，不泄露 API Key。`,
-        buttons: ['取消', '确认运行'],
-        defaultId: 0,
-        cancelId: 0,
-        noLink: true,
-      })
-      if (confirmation.response !== 1) return { ok: false, error: '用户取消运行' }
+      if (request.confirmCost !== true) {
+        const owner = BrowserWindow.fromWebContents(event.sender)
+        if (!owner) return { ok: false, error: '调试窗口已关闭' }
+        const est = estimateUnifiedEvalForDebug({
+          suiteId: request.suiteId,
+          caseIds: request.caseIds,
+          mode: 'real',
+          k: request.target.k ?? 1,
+          maxModelCalls: request.maxModelCalls,
+        })
+        const confirmation = await dialog.showMessageBox(owner, {
+          type: 'warning',
+          title: '确认运行真实模型质量验收',
+          message: `本次真实验收将执行 ${est.totalCases} 题（k=${est.k}），预计调用模型约 ${est.estimatedTotalModelCalls} 次，是否继续？`,
+          detail: `预计输入约 ${est.estimatedInputTokens} tokens、输出约 ${est.estimatedOutputTokens} tokens；报告自动脱敏，不泄露 API Key。`,
+          buttons: ['取消', '确认运行'],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+        })
+        if (confirmation.response !== 1) return { ok: false, error: '用户取消运行' }
+      }
       return runUnifiedEvalForDebug(
         { ...request, confirmCost: true },
         {

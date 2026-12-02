@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'rea
 import { Check, ChevronDown, ChevronRight, Copy, GitCompareArrows, History, Play, RotateCcw, Scale, Square, X } from 'lucide-react'
 import type {
   EvalCeilingLevel,
+  EvalCostEstimate,
   EvalSuiteId,
   ModelContextAsset,
   UnifiedEvalCasePreview,
@@ -27,6 +28,7 @@ import type {
 import { ActionButton } from '../foundation/ActionButton'
 import { Badge } from '../foundation/Badge'
 import { EmptyState } from '../foundation/EmptyState'
+import { ModalShell } from '../foundation/ModalShell'
 import { SelectField } from '../foundation/SelectField'
 import { SurfaceCard } from '../foundation/SurfaceCard'
 import { TextField } from '../foundation/TextField'
@@ -208,6 +210,10 @@ export function UnifiedEvalWorkbench({
   const [judgeAssets, setJudgeAssets] = useState<ModelContextAsset[] | null>(null)
   const [judgeLoading, setJudgeLoading] = useState(false)
   const [copiedJudge, setCopiedJudge] = useState(false)
+  const [pendingRunConfirm, setPendingRunConfirm] = useState<{
+    caseIds?: string[]
+    estimate: EvalCostEstimate
+  } | null>(null)
 
   const refreshData = useCallback(async () => {
     const api = window.electronAPI?.debug
@@ -375,7 +381,7 @@ export function UnifiedEvalWorkbench({
     }
   }
 
-  const runEval = async (caseIds?: string[]) => {
+  const executeRunEval = async (caseIds?: string[]) => {
     const api = window.electronAPI?.debug
     if (!api?.evalUnifiedRun) return
     const isSingle = Boolean(caseIds && caseIds.length > 0)
@@ -399,6 +405,7 @@ export function UnifiedEvalWorkbench({
       const res = await api.evalUnifiedRun({
         suiteId: isSingle ? undefined : suiteId,
         caseIds,
+        confirmCost: true,
         target: {
           connectionId,
           model: selectedModelOption?.model,
@@ -450,6 +457,48 @@ export function UnifiedEvalWorkbench({
       setRunningTarget(null)
       setLiveProgress(null)
     }
+  }
+
+  /**
+   * 背景：此前在主进程弹 Windows 原生 dialog.showMessageBox，既与桌面端纸白 UI 强烈割裂，
+   *       又会在确认前就让背景进入“运行中”倒计时状态。
+   * 设计意图：点击运行后先向主进程查询真实费用预估，在应用内复用 Foundation ModalShell 展示
+   *           统一设计语言的确认卡，用户确认后再传入 confirmCost: true 正式启动并计时。
+   * 关键约束：不绕过费用确认门禁；主进程对 confirmCost !== true 仍保留兜底拦截。
+   */
+  const runEval = async (caseIds?: string[]) => {
+    const api = window.electronAPI?.debug
+    if (!api?.evalUnifiedRun) return
+    const isSingle = Boolean(caseIds && caseIds.length > 0)
+    const fallbackTotal = isSingle ? caseIds!.length : Math.max(1, suiteCases.length)
+    let estimate: EvalCostEstimate = {
+      scope: isSingle ? 'cases' : 'suite',
+      suiteId: isSingle ? undefined : suiteId,
+      caseIds: caseIds ?? suiteCases.map((c) => c.id),
+      mode: 'real',
+      k: 1,
+      totalCases: fallbackTotal,
+      estimatedAgentCalls: fallbackTotal,
+      estimatedJudgeCalls: fallbackTotal,
+      estimatedTotalModelCalls: fallbackTotal * 2,
+      estimatedInputTokens: fallbackTotal * 3200,
+      estimatedOutputTokens: fallbackTotal * 710,
+      maxModelCalls: 120,
+      exceedsMaxCallsLimit: false,
+    }
+    if (api.evalUnifiedEstimate) {
+      try {
+        estimate = await api.evalUnifiedEstimate({
+          suiteId: isSingle ? undefined : suiteId,
+          caseIds,
+          mode: 'real',
+          k: 1,
+        })
+      } catch {
+        // 预估失败时回退保守本地估算，仍走显式确认弹窗
+      }
+    }
+    setPendingRunConfirm({ caseIds, estimate })
   }
 
   const suiteCases = useMemo(() => {
@@ -1547,6 +1596,99 @@ export function UnifiedEvalWorkbench({
           </SurfaceCard>
         </div>
       )}
+
+      {/* 应用内费用确认弹窗：替代系统原生警告框，保持纸白设计语言一致 */}
+      <ModalShell
+        open={Boolean(pendingRunConfirm)}
+        onClose={() => setPendingRunConfirm(null)}
+        ariaLabel="确认运行质量验收"
+        testId="eval-run-confirm-modal"
+        panelClassName="max-w-[440px] p-5 shadow-xl"
+      >
+        {pendingRunConfirm && (() => {
+          const { caseIds, estimate } = pendingRunConfirm
+          const isSingle = Boolean(caseIds && caseIds.length === 1)
+          const singleCaseId = isSingle ? caseIds![0] : null
+          const targetSuiteName = meta?.suites.find((s) => s.id === suiteId)?.name ?? suiteId
+          const modelLabel = meta?.models.find((m) => m.id === connectionId)?.model ?? connectionId
+          const judgeLabel = judgeConnectionId === '__same__'
+            ? '同被测'
+            : (meta?.models.find((m) => m.id === judgeConnectionId)?.model ?? judgeConnectionId)
+          return (
+            <div className="space-y-4">
+              <div className="flex items-start gap-3">
+                <span
+                  className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                  style={{
+                    background: 'color-mix(in srgb, var(--accent) 12%, transparent)',
+                    color: 'var(--accent)',
+                  }}
+                  aria-hidden="true"
+                >
+                  <Play size={15} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-[14px] font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                    {isSingle ? `确认运行 ${singleCaseId}` : `确认运行整套验收（${estimate.totalCases} 题）`}
+                  </h3>
+                  <p className="mt-1 text-[12px] leading-5" style={{ color: 'var(--text-secondary)' }}>
+                    {isSingle
+                      ? '将使用真实模型执行本题并由裁判自动打分。'
+                      : `将依次运行「${targetSuiteName}」的全部 ${estimate.totalCases} 道题。`}
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className="space-y-2 rounded-xl border px-3.5 py-3 text-[12px]"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span style={{ color: 'var(--text-muted)' }}>模型与裁判</span>
+                  <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>
+                    {modelLabel} · 裁判 {judgeLabel}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span style={{ color: 'var(--text-muted)' }}>预计调用</span>
+                  <span className="font-mono font-medium" style={{ color: 'var(--text-primary)' }}>
+                    约 {estimate.estimatedTotalModelCalls} 次（k={estimate.k}）
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span style={{ color: 'var(--text-muted)' }}>预计 Token</span>
+                  <span className="font-mono" style={{ color: 'var(--text-secondary)' }}>
+                    输入 ~{estimate.estimatedInputTokens.toLocaleString()} / 输出 ~{estimate.estimatedOutputTokens.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                报告自动脱敏，不泄露 API Key；运行期间可随时点击「停止运行」。
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <ActionButton size="sm" variant="default" onClick={() => setPendingRunConfirm(null)}>
+                  取消
+                </ActionButton>
+                <ActionButton
+                  size="sm"
+                  variant="solid"
+                  tone="accent"
+                  onClick={() => {
+                    const nextCaseIds = pendingRunConfirm.caseIds
+                    setPendingRunConfirm(null)
+                    void executeRunEval(nextCaseIds)
+                  }}
+                >
+                  <Play size={12} />
+                  <span>确认运行</span>
+                </ActionButton>
+              </div>
+            </div>
+          )
+        })()}
+      </ModalShell>
     </section>
   )
 }

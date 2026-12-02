@@ -1,6 +1,6 @@
 # 项目进度
 
-质量验收题库整理与核心活人感题补齐（2026-12-03）：清理 `B01`/`B02~B07`/`P05`/`P06` 题目描述中的历史备注与硬编码角色名，在 `evals/unified/registry.ts` 按体验优先级排序（`U*` → `B*` → `P05` → `PC*` → `P02`），并在 `evals/custom/` 新增 `U02~U05` 四道高价值日常声明式 JSON 回归题（五大考场共 45 题）。
+质量验收题库整理、核心活人感题补齐与应用内费用确认卡（2026-12-03）：清理 `B01`/`B02~B07`/`P05`/`P06` 题目描述中的历史备注与硬编码角色名，在 `evals/unified/registry.ts` 按体验优先级排序（`U*` → `B*` → `P05` → `PC*` → `P02`），并在 `evals/custom/` 新增 `U02~U05` 四道高价值日常声明式 JSON 回归题（五大考场共 45 题）；同步将真实验收费用确认由系统原生 `dialog.showMessageBox` 升级为应用内 `ModalShell` 纸白确认卡（确认后再启动进度条计时，主进程保留未确认兜底拦截）。
 
 工作区多批改动系统收口与全量验证（2026-12-03）：补齐主进程统一调用链上下文传播（`trace-context` / `task-queue` / `moments` / `llm/index`）、`debug:inspect` 只读诊断脚本、Embedding 不支持端点 30 分钟退避缓存、`app-icon-service` / `global-shortcut-service` 与 `companion_set_app_icon` 工具；同步完成前端 Foundation 2.0 原语收敛、设置 9 子页 2.0 表面统一、Debug 统一调用链工作台与 Chat 诊断抽屉、Playground 旧候选清理，补齐冻结施工合同标记与回归单测。
 
