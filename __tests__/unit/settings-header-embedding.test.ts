@@ -57,6 +57,8 @@ describe('settings header embedding remains explicit', () => {
     const embedded = renderToStaticMarkup(createElement(CompanionSettingsContent, { ...companionProps, showHeader: false }))
     expect(embedded).not.toContain('<h2')
     expect(embedded).toContain('回答方式')
+    expect(embedded).toContain('主动互动方式')
+    expect(embedded).toContain('高级提醒设置')
     expect(embedded).not.toContain('相处补充说明')
   })
   it('renders the real posting policy controls when the host enables them', () => {

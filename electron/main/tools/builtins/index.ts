@@ -19,6 +19,7 @@ import { thinkTool } from './think'
 import { companionTakePhotoTool, imageGenerateTool } from './image-generate'
 import { companionAddReadingNoteTool, companionChangeWardrobeTool, companionCommentMomentTool, companionCreateAssetTool, companionObserveMaterialTool, companionPostMomentTool, companionReadWorldTool, companionReceiveGiftTool } from './companion-life'
 import { companionCharacterDraftTool } from './companion-character-draft'
+import { companionSetAppIconTool } from './companion-app-icon'
 
 const BUILTIN_TOOL_ENTRIES: Array<{ tool: ToolDefinition; source: string }> = [
   { tool: getCurrentTimeTool, source: 'electron/main/tools/builtins/get-current-time.ts' },
@@ -55,6 +56,7 @@ const BUILTIN_TOOL_ENTRIES: Array<{ tool: ToolDefinition; source: string }> = [
   { tool: companionChangeWardrobeTool, source: 'electron/main/tools/builtins/companion-life.ts' },
   { tool: companionReceiveGiftTool, source: 'electron/main/tools/builtins/companion-life.ts' },
   { tool: companionCharacterDraftTool, source: 'electron/main/tools/builtins/companion-character-draft.ts' },
+  { tool: companionSetAppIconTool, source: 'electron/main/tools/builtins/companion-app-icon.ts' },
 ]
 
 export const builtinTools: ToolDefinition[] = BUILTIN_TOOL_ENTRIES.map((entry) => entry.tool)

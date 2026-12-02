@@ -1,5 +1,7 @@
 # 项目进度
 
+工作区多批改动系统收口与全量验证（2026-12-03）：补齐主进程统一调用链上下文传播（`trace-context` / `task-queue` / `moments` / `llm/index`）、`debug:inspect` 只读诊断脚本、Embedding 不支持端点 30 分钟退避缓存、`app-icon-service` / `global-shortcut-service` 与 `companion_set_app_icon` 工具；同步收口设置 2.0 表面语言、Debug / Chat 诊断抽屉、Foundation 2.0 原语与 Playground 旧候选清理，补齐冻结施工合同标记与 2 项回归单测修复。
+
 质量验收 2.0 架构升级与工作台三段式重构落地（2026-12-02）：完成确定性 Harness 测试（C01/C02/F08/P01）迁移至 `vitest` 单测、`runUnifiedEval` 实时进度推送与 `AbortSignal` 安全取消、被测模型与独立裁判模型（Judge）解耦与持久化、声明式 JSON 动态题库加载（`evals/custom/*.json` + `skills/*/evals.json` + `roles/*/evals.json`）与调用链一键沉淀弹窗、以及 `UnifiedEvalWorkbench` 三段式重构（三大业务/底座分类 + 题库/模型/裁判/角色配置栏 + 一体化双栏审卷台）；同时修复新对话打招呼主动报备书架/日程状态的问题并沉淀首道声明式回归题 `U01`。
 
 右侧工作区批次 2（Markdown 类 Typora 所见即所得 + 代码/文本原地编辑）落地（2026-11-25）：新增安全写回 IPC `project:writeFile`（四处同步）、`MarkdownWysiwygEditor.tsx`（TipTap v3 + `@tiptap/markdown` + YAML Frontmatter 保护 + 所见即所得/源码切换 + 划词批注）与 `CodeMirrorEditor.tsx`（CodeMirror 6 多语言高亮编辑），全线接入批次 1 的未保存三态防丢保护与外部修改防覆盖机制。浏览器与 HTML 相关改动保持以并发协作方为准，本轮未再改动。

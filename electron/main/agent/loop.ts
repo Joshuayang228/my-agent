@@ -260,9 +260,6 @@ export async function* agentLoop(
       }
     } else {
       const beforeCount = state.messages.length
-      const compressSpan = startSpan('compress', 'compact', 'compress', state.interactionSpanId, {
-        beforeMessages: beforeCount,
-      })
       const compressed = await compressContext(state.messages, {
         lastActualPromptTokens: state.lastPromptTokens,
         llmConfig: config,
@@ -270,10 +267,13 @@ export async function* agentLoop(
         querySource: 'main',
       })
       if (compressed.length < beforeCount) {
+        const compressSpan = startSpan('compress', 'compact', 'compress', state.interactionSpanId, {
+          beforeMessages: beforeCount,
+          afterMessages: compressed.length,
+        })
         state.messages.length = 0
         state.messages.push(...compressed)
         state.consecutiveCompactFailures = 0
-        compressSpan.setAttribute('afterMessages', compressed.length)
         compressSpan.end('ok')
         // M4 compactMetadata 可观测事件：压缩成功后找到元数据消息，yield 给渲染层
         const metaMsg = compressed.find(m => m.compactMetadata)
@@ -290,9 +290,12 @@ export async function* agentLoop(
         }
       } else {
         state.consecutiveCompactFailures++
-        compressSpan.setAttribute('afterMessages', beforeCount)
-        compressSpan.end(state.consecutiveCompactFailures >= MAX_CONSECUTIVE_COMPACT_FAILURES ? 'error' : 'ok')
         if (state.consecutiveCompactFailures >= MAX_CONSECUTIVE_COMPACT_FAILURES) {
+          const compressSpan = startSpan('compress', 'compact', 'compress', state.interactionSpanId, {
+            beforeMessages: beforeCount,
+            afterMessages: beforeCount,
+          })
+          compressSpan.end('error')
           log.warn('Compact failed to reduce messages, circuit breaker will trip next turn', {
             failures: state.consecutiveCompactFailures,
           })

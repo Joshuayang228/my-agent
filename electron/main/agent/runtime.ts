@@ -28,7 +28,7 @@ import {
   resolveExpertiseLevel,
 } from './expertise-level'
 import { maybeExtractProfile } from './profile-extractor'
-import { withQuerySource } from './context-manager'
+import { compressContext, estimateTokens, withQuerySource } from './context-manager'
 import { checkBudget, recordDailyUsage } from './token-budget'
 import { ToolRegistry } from '../tools/registry'
 import * as store from '../storage/session-store'
@@ -60,7 +60,7 @@ import {
 } from '../utils/trace-context'
 import { startSpan } from '../utils/tracer'
 import { AgentErrorCode, toAgentError } from '../errs'
-import type { ChatMessage, LLMConfig, ExecutionMode, AgentStreamEvent, ToolContext, WorkspaceChatContext, TerminalReason } from '../../../src/shared/types'
+import type { ChatMessage, CompactSessionResult, LLMConfig, ExecutionMode, AgentStreamEvent, ToolContext, WorkspaceChatContext, TerminalReason } from '../../../src/shared/types'
 import { taskQueue } from '../services/task-queue'
 import type { HeadlessExecutionContext } from '../scheduler'
 
@@ -463,6 +463,7 @@ class AgentRuntime {
       const systemPrompt = compileMainSystem(pack, mutableBody, {
         platform: {
           toolNames: toolRegistry.getAll().map(t => t.name),
+          goalMode: Boolean(workspaceContext?.goalMode),
           executionMode,
         },
         behavior: {
@@ -536,6 +537,7 @@ class AgentRuntime {
           confirmTool,
           systemPrompt,
           signal: abortController.signal,
+          maxIterations: workspaceContext?.goalMode ? 80 : undefined,
           executionMode,
           toolContext,
           interactionSpanId: chatSpan.id,  // 传入父 span ID，使 loop 内的子 span 形成调用链树
@@ -1046,6 +1048,49 @@ class AgentRuntime {
       usage: { promptTokens, completionTokens },
       compactEvents,
       durationMs: Date.now() - startedAt,
+    }
+  }
+
+  /** 手动压缩指定会话的历史上下文并持久化，供 `/compact` 斜杠命令调用。 */
+  async compactSession(sessionId: string): Promise<CompactSessionResult> {
+    if (this.activeControllers.has(sessionId)) {
+      return { ok: false, error: '当前会话正在回复中，请完成后再压缩' }
+    }
+    const session = await store.getSession(sessionId)
+    if (!session) {
+      return { ok: false, error: '未找到当前会话' }
+    }
+    if (session.messages.length < 4) {
+      return { ok: false, error: '当前对话较短，暂无需压缩' }
+    }
+    const preTokens = estimateTokens(session.messages)
+    const hostPolicy = getHostConversationPolicy(false)
+    const llmConfig = await this.getLLMConfig(hostPolicy.modelPolicyKey)
+    const targetBudget = Math.max(800, Math.floor(preTokens * 0.45))
+    const compressed = await compressContext(session.messages, {
+      llmConfig: hasLLMAuthentication(llmConfig) ? llmConfig : undefined,
+      maxTokens: targetBudget,
+      querySource: 'main',
+    })
+    const postTokens = estimateTokens(compressed)
+    if (compressed.length === session.messages.length && postTokens >= preTokens) {
+      return {
+        ok: false,
+        error: '当前上下文已经足够精简，无需进一步压缩',
+        preTokens,
+        postTokens,
+        beforeCount: session.messages.length,
+        afterCount: compressed.length,
+      }
+    }
+    await store.replaceSessionMessages(sessionId, compressed)
+    return {
+      ok: true,
+      preTokens,
+      postTokens,
+      beforeCount: session.messages.length,
+      afterCount: compressed.length,
+      messages: compressed,
     }
   }
 

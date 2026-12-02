@@ -1,6 +1,12 @@
 // ── 消息 ──
 export type { DebugEvidenceQuery, DebugEvidenceResult, DebugEvidenceRecord, DebugEvidenceScope } from './debug-evidence'
-export type { DebugTraceSpan, DebugTracesSnapshot } from './debug-traces'
+export type {
+  DebugOverviewWindow,
+  DebugTodayCallerStat,
+  DebugTodayLLMStats,
+  DebugTraceSpan,
+  DebugTracesSnapshot,
+} from './debug-traces'
 export type { DiagnosticHistoryRecord, DiagnosticHistoryQuery, DiagnosticHistoryResult } from './debug-history'
 export type { ProactiveGreetingPayload, ProactiveGreetingReceipt, ProactiveEvidenceQuery, ProactiveEvidenceResult } from './proactive-evidence'
 
@@ -46,6 +52,18 @@ export interface WorkspaceChatContext {
   parentSessionId?: string
   projectPath?: string
   focus?: WorkspaceChatFocus
+  /** 目标模式：以更高步数预算与严格自检契约持续推进直到验收达标 */
+  goalMode?: boolean
+}
+
+export interface CompactSessionResult {
+  ok: boolean
+  error?: string
+  preTokens?: number
+  postTokens?: number
+  beforeCount?: number
+  afterCount?: number
+  messages?: ChatMessage[]
 }
 
 /** 本轮向量召回命中（注入 Prompt 的那批，已去 mem- 镜像） */
@@ -264,6 +282,8 @@ export interface DebugPromptSnapshot {
     id: string
     stability: 'stable' | 'session' | 'runtime'
     content: string
+    /** 本模块直接引用的生产资产 key 列表（由主进程装配器提供，前端不猜映射） */
+    assetKeys?: string[]
   }>
   persona: { id: string; name: string }
   charCount: number
@@ -381,10 +401,14 @@ export interface LLMCallSummary {
   cacheReadTokens: number
   cacheCreationTokens: number
   durationMs: number
+  /** 流式首字到达耗时（TTFT，毫秒），供调用链瀑布流绘制两段等待/生成条 */
+  firstTokenMs?: number
   error?: string
 }
 
 export interface LLMCallDetail extends LLMCallSummary {
+  /** 本次运行期间命中主进程内存缓存（memory），或重启/淘汰后仅从数据库读取元数据（persisted）。 */
+  payloadSource?: 'memory' | 'persisted'
   requestMessages: unknown
   requestTools: unknown
   requestExtra: Record<string, unknown>
@@ -399,6 +423,8 @@ export interface LLMCallQuery {
   caller?: string
   model?: string
   status?: LLMCallSummary['status']
+  hasTools?: boolean
+  since?: number
   /** 仅搜索未加密元数据；请求/响应正文通过详情接口懒加载。 */
   search?: string
   order?: 'asc' | 'desc'
@@ -848,6 +874,41 @@ export interface RendererSettings extends Record<string, string> {
 export type LLMConnectionTestResult =
   | { ok: true; model: string; ms: number }
   | { ok: false; error: string }
+
+export interface AppIconStatus {
+  dataUrl: string | null
+  sourceLabel: string
+  tooltip: string
+  isCustom: boolean
+}
+
+export interface AppIconActionResult {
+  ok: boolean
+  cancelled?: boolean
+  summary: string
+  status?: AppIconStatus
+  error?: string
+}
+
+export interface OpenDataDirResult {
+  ok: boolean
+  path?: string
+  error?: string
+}
+
+export interface SettingsRuntimeSummary {
+  dailyUsed: number
+  dailyBudget: number
+  appVersion: string
+  isPackaged: boolean
+}
+
+export interface SettingsRuntimeSummary {
+  dailyUsed: number
+  dailyBudget: number
+  appVersion: string
+  isPackaged: boolean
+}
 
 export interface LLMConfig {
   apiKey: string
@@ -1735,3 +1796,33 @@ export interface ProjectReadFileResult {
   size?: number
   error?: string
 }
+
+// ── 本地存储与缓存清理 ──
+
+export type StorageCleanupCategory = 'llm_debug_logs' | 'diagnostic_history' | 'asset_usage'
+
+export interface StorageCategoryStat {
+  id: StorageCleanupCategory
+  label: string
+  description: string
+  count: number
+  estimatedBytes: number
+}
+
+export interface StorageOverview {
+  databaseBytes: number
+  cleanableBytes: number
+  categories: StorageCategoryStat[]
+  updatedAt: number
+}
+
+export interface StorageCleanupResult {
+  ok: boolean
+  clearedCategories: StorageCleanupCategory[]
+  deletedRows: number
+  freedBytes: number
+  databaseBytesAfter: number
+  error?: string
+}
+
+export * from './eval-types'

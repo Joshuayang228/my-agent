@@ -1,8 +1,12 @@
 import { registerSecureIpcHandler } from './ipc-security'
 import { compileConnectionRequest } from '../prompts/registered-request'
-import { BrowserWindow, dialog } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
 import * as settings from '../storage/settings-store'
 import type { AppSettings } from '../storage/settings-store'
+import { applyAppIconChange, getAppIconStatus, syncAppIcon } from '../services/app-icon-service'
+import { applyGlobalWakeShortcut } from '../services/global-shortcut-service'
+import { isValidCustomShortcutsJson, isValidShortcutAccelerator } from '../../../src/shared/shortcuts'
+import { getDailyUsage } from '../agent/token-budget'
 import { loadRules, validatePermissionRules } from '../sandbox/permission-engine'
 import { chatComplete, LLMError } from '../llm/index'
 import { loadMainLLMConfig } from '../llm/aux-config'
@@ -188,6 +192,21 @@ export function registerSettingsIPC(): void {
     }
 
     if (key === 'permissionRules') validatePermissionRules(value || '[]')
+    if (key === 'closeToTray' && value !== 'true' && value !== 'false') {
+      throw new Error('关闭窗口行为设置值无效')
+    }
+    if (key === 'autoStartOnLogin' && value !== 'true' && value !== 'false') {
+      throw new Error('开机自启动设置值无效')
+    }
+    if (key === 'sendShortcut' && value !== 'enter' && value !== 'ctrl-enter') {
+      throw new Error('发送快捷键设置值无效')
+    }
+    if (key === 'globalWakeShortcut' && !isValidShortcutAccelerator(value)) {
+      throw new Error('全局唤出快捷键设置值无效')
+    }
+    if (key === 'customShortcuts' && !isValidCustomShortcutsJson(value)) {
+      throw new Error('自定义快捷键设置值无效')
+    }
 
     // API Key/MCP secret 只在主进程处理；Renderer 永远只能收到安全视图或脱敏哨兵。
     await settings.setSetting(key as keyof AppSettings, value)
@@ -195,6 +214,61 @@ export function registerSettingsIPC(): void {
     if (key === 'permissionRules') {
       loadRules(value || '[]')
     }
+    if (key === 'appIconTooltip') {
+      void syncAppIcon()
+    }
+    if (key === 'globalWakeShortcut') {
+      applyGlobalWakeShortcut(value)
+    }
+    if (key === 'autoStartOnLogin' && app.isPackaged) {
+      try {
+        app.setLoginItemSettings({ openAtLogin: value === 'true' })
+      } catch {
+        // 平台不支持或权限受限时保留设置值，不阻断保存
+      }
+    }
+  })
+
+  registerSecureIpcHandler('settings:get-runtime-summary', async () => {
+    const dailyBudgetRaw = await settings.getSetting('dailyTokenBudget')
+    return {
+      dailyUsed: getDailyUsage(),
+      dailyBudget: Number.parseInt(dailyBudgetRaw || '0', 10) || 0,
+      appVersion: app.getVersion(),
+      isPackaged: app.isPackaged,
+    }
+  })
+
+  registerSecureIpcHandler('settings:get-app-icon-status', async () => getAppIconStatus())
+
+  registerSecureIpcHandler('settings:pick-app-icon', async () => {
+    const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
+    const picked = await dialog.showOpenDialog(win ?? undefined, {
+      title: '选择应用图标图片',
+      properties: ['openFile'],
+      filters: [{ name: '图片文件', extensions: ['png', 'jpg', 'jpeg', 'webp', 'ico', 'bmp'] }],
+    })
+    if (picked.canceled || !picked.filePaths[0]) {
+      return { ok: false, cancelled: true, summary: '' }
+    }
+    const result = await applyAppIconChange({ mode: 'file', target: picked.filePaths[0] })
+    const status = await getAppIconStatus()
+    return { ...result, status }
+  })
+
+  registerSecureIpcHandler('settings:reset-app-icon', async () => {
+    const result = await applyAppIconChange({ mode: 'companion', tooltip: '' })
+    const status = await getAppIconStatus()
+    return { ...result, status }
+  })
+
+  registerSecureIpcHandler('settings:open-data-dir', async () => {
+    const dir = app.getPath('userData')
+    const err = await shell.openPath(dir)
+    if (err) {
+      return { ok: false, error: '无法打开本机数据目录，请稍后重试。' }
+    }
+    return { ok: true, path: dir }
   })
 
   registerSecureIpcHandler('settings:test-connection', async (event, input: LLMConnectionTestInput): Promise<LLMConnectionTestResult> => {

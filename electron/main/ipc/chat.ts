@@ -65,7 +65,8 @@ function readWorkspaceChatContext(value: unknown): WorkspaceChatContext | undefi
       context.focus = { kind: focus.kind, path: focus.path, content: focus.content }
     }
   }
-  return context.parentSessionId || context.projectPath || context.focus ? context : undefined
+  if (raw.goalMode === true) context.goalMode = true
+  return context.parentSessionId || context.projectPath || context.focus || context.goalMode ? context : undefined
 }
 
 export function registerChatIPC(toolRegistry: ToolRegistry): void {
@@ -92,6 +93,19 @@ export function registerChatIPC(toolRegistry: ToolRegistry): void {
     const normalizedSessionId = typeof sessionId === 'string' && sessionId.length <= MAX_CHAT_ID_LENGTH ? sessionId : undefined
     if (!normalizedSessionId || activeChatSenders.get(normalizedSessionId)?.senderId !== event.sender.id) return
     activeChatSenders.get(normalizedSessionId)?.cancel()
+  })
+
+  handle('chat:compact', async (_event, sessionId: string) => {
+    if (typeof sessionId !== 'string' || sessionId.length === 0 || sessionId.length > MAX_CHAT_ID_LENGTH) {
+      return { ok: false as const, error: '会话 ID 无效' }
+    }
+    if (deletingSessions.has(sessionId)) {
+      return { ok: false as const, error: '该会话正在关闭' }
+    }
+    if (activeChatSenders.has(sessionId)) {
+      return { ok: false as const, error: '当前会话正在回复中，请完成后再压缩' }
+    }
+    return runtime.compactSession(sessionId)
   })
 
   handle('chat:send', async (event, sessionId: string, userMessage: ChatMessage, rawContext?: unknown) => {

@@ -14,6 +14,7 @@ import { checkCommandPermission } from '../sandbox/permission-engine'
 import { loadEffectiveSandbox } from '../sandbox/effective-sandbox'
 import { getWorkspaceRoot } from '../workspace/workspace-root'
 import { createLogger, hashForLog } from '../utils/logger'
+import { createProcessOutputDecoder } from '../utils/process-output'
 import { buildSafeChildProcessEnv } from '../utils/safe-process-env'
 
 const log = createLogger('TerminalIPC')
@@ -197,10 +198,30 @@ export function registerTerminalIPC(): void {
         }
       }
 
-      child.stdout.setEncoding('utf8')
-      child.stderr.setEncoding('utf8')
-      child.stdout.on('data', (text: string) => sendOutput('terminal:stdout', text))
-      child.stderr.on('data', (text: string) => sendOutput('terminal:stderr', text))
+      const stdoutDecoder = createProcessOutputDecoder()
+      const stderrDecoder = createProcessOutputDecoder()
+      const flushStreams = () => {
+        const outTail = stdoutDecoder.flush()
+        if (outTail) sendOutput('terminal:stdout', outTail)
+        const errTail = stderrDecoder.flush()
+        if (errTail) sendOutput('terminal:stderr', errTail)
+      }
+      child.stdout.on('data', (chunk: Buffer | string) => {
+        const text = stdoutDecoder.write(chunk)
+        if (text) sendOutput('terminal:stdout', text)
+      })
+      child.stderr.on('data', (chunk: Buffer | string) => {
+        const text = stderrDecoder.write(chunk)
+        if (text) sendOutput('terminal:stderr', text)
+      })
+      child.stdout.on('end', () => {
+        const tail = stdoutDecoder.flush()
+        if (tail) sendOutput('terminal:stdout', tail)
+      })
+      child.stderr.on('end', () => {
+        const tail = stderrDecoder.flush()
+        if (tail) sendOutput('terminal:stderr', tail)
+      })
 
       const timer = setTimeout(() => {
         stopAutomatically(`超时 ${TIMEOUT_MS / 1000}s`)
@@ -220,6 +241,7 @@ export function registerTerminalIPC(): void {
       sender.once('render-process-gone', abandon)
 
       child.once('close', (code) => {
+        flushStreams()
         run.closed = true
         clearTimeout(timer)
         const exitCode = code ?? -1

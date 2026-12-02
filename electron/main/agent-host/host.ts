@@ -68,6 +68,7 @@ export const DOMAIN_TOOL_POLICIES: Readonly<Record<string, { domainKey: string; 
   companion_receive_gift: { domainKey: 'companion', capabilityKey: 'companion.gift.receive', requiredPermissions: ['companion.write'] },
   companion_character_draft: { domainKey: 'companion', capabilityKey: 'companion.character.draft', requiredPermissions: ['companion.write'] },
   companion_switch_universe: { domainKey: 'companion', capabilityKey: 'companion.universe.switch', requiredPermissions: ['companion.write'] },
+  companion_set_app_icon: { domainKey: 'companion', capabilityKey: 'companion.app_icon.set', requiredPermissions: ['companion.write'] },
   recall: { domainKey: 'memory', capabilityKey: 'memory.recall', requiredPermissions: ['memory.read'] },
   remember: { domainKey: 'memory', capabilityKey: 'memory.remember', requiredPermissions: ['memory.write'] },
   forget: { domainKey: 'memory', capabilityKey: 'memory.forget', requiredPermissions: ['memory.write'] },

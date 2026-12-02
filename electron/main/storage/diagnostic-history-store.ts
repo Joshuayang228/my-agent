@@ -30,6 +30,13 @@ function rows(db: Database, sql: string, values: SqlValue[] = []): Record<string
 
 export function validateDiagnosticHistoryQuery(input: unknown) { return querySchema.parse(input ?? {}) }
 
+const activeDiagnosticStores = new Set<DiagnosticHistoryStore>()
+
+/** 清理历史表前清空内存排队缓冲，防止旧数据在下次 flush 时回写进库。 */
+export function clearActiveDiagnosticHistoryBuffer(): void {
+  for (const store of activeDiagnosticStores) store.resetBuffer()
+}
+
 /** 背景：历史元数据需跨重启查询，不能每个 token 全库落盘或积累无限 Promise。
  * 意图：有界 Map 合并 Span 更新，定时小批写入；与数据库同进程、同步事务。
  * 约束：构造不建表；查询不 flush / persist；调用方负责正式迁移与退出 flush。
@@ -52,6 +59,20 @@ export class DiagnosticHistoryStore {
     this.dropped = typeof metadata.dropped === 'number' ? metadata.dropped : 0
     this.pruned = typeof metadata.pruned === 'number' ? metadata.pruned : 0
     this.writeFailures = typeof metadata.writeFailures === 'number' ? metadata.writeFailures : 0
+    activeDiagnosticStores.add(this)
+  }
+
+  resetBuffer(): void {
+    if (this.timer) {
+      clearTimeout(this.timer)
+      this.timer = undefined
+    }
+    this.queue.clear()
+    this.dropped = 0
+    this.pruned = 0
+    this.writeFailures = 0
+    this.invalidStored = 0
+    this.diskPending = false
   }
 
   /** 背景：重启前 running 不能被当成成功或用户取消。
@@ -174,5 +195,10 @@ export class DiagnosticHistoryStore {
     }
   }
 
-  close(): void { if (this.timer) clearTimeout(this.timer); this.timer = undefined; this.flush() }
+  close(): void {
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = undefined
+    this.flush()
+    activeDiagnosticStores.delete(this)
+  }
 }

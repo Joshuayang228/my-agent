@@ -2,6 +2,7 @@ import { contentProvenanceFromEvent } from '../../../../src/shared/content-integ
 import { getDatabase } from '../../storage/database'
 import { ensureMemoryTable, writeMemoryToDatabase } from '../../storage/memory-store'
 import { createLogger } from '../../utils/logger'
+import { runWithTraceContext } from '../../utils/trace-context'
 import { getCompanionDomainEventById } from '../core/events/domain-events'
 import { COMPANION_FOLLOWUP } from '../core/outbox/followup-kinds'
 import { assertCompanionOutboxClaim, dispatchCompanionOutbox } from '../core/outbox/outbox'
@@ -118,9 +119,13 @@ export async function recoverCompanionFollowups(): Promise<void> {
         const { scheduleReflectionAfterChat } = await import('../growth/reflection-service')
         const config = await loadAuxLLMConfig()
         await assertCompanionOutboxClaim(message)
-        await scheduleReflectionAfterChat(roleId, sessionId, config, {
-          id: event.id, assistantMessageId: event.sourceId, universeId, occurredAt: event.occurredAt,
-        })
+        const interactionSpanId = typeof event.payload.interactionSpanId === 'string' ? event.payload.interactionSpanId : undefined
+        await runWithTraceContext(
+          { sessionId, roleId, ...(interactionSpanId ? { interactionSpanId } : {}) },
+          () => scheduleReflectionAfterChat(roleId, sessionId, config, {
+            id: event.id, assistantMessageId: event.sourceId!, universeId, occurredAt: event.occurredAt,
+          }),
+        )
       },
     })
     await dispatchCompanionOutbox({
@@ -134,11 +139,16 @@ export async function recoverCompanionFollowups(): Promise<void> {
         }
         const projection = (await getDatabase()).exec('SELECT 1 FROM companion_projection_receipts WHERE projection_name = ? AND event_id = ?', [COMPANION_FOLLOWUP.chatResonance, event.id])
         if (projection.length) return
-        await settleChatResonance(message.roleId, sessionId, await loadAuxLLMConfig(), {
-          sourceEventId: event.id,
-          assistantMessageId: event.sourceId,
-          assertClaim: () => assertCompanionOutboxClaim(message),
-        })
+        const interactionSpanId = typeof event.payload.interactionSpanId === 'string' ? event.payload.interactionSpanId : undefined
+        const config = await loadAuxLLMConfig()
+        await runWithTraceContext(
+          { sessionId, roleId: message.roleId, ...(interactionSpanId ? { interactionSpanId } : {}) },
+          () => settleChatResonance(message.roleId, sessionId, config, {
+            sourceEventId: event.id,
+            assistantMessageId: event.sourceId!,
+            assertClaim: () => assertCompanionOutboxClaim(message),
+          }),
+        )
       },
     })
   } catch (error) {

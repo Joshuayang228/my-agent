@@ -14,6 +14,7 @@ import * as sessionStore from '../storage/session-store'
 import * as memoryStore from '../storage/memory-store'
 import * as settingsStore from '../storage/settings-store'
 import { getDatabase, persist } from '../storage/database'
+import { clearStorageCache, getStorageOverview } from '../storage/storage-maintenance'
 import { BackupImageError, collectBackupImageMedia, isBackupImageReference, isValidBackupImageBundle, prepareBackupImages, restoreBackupImages, toBackupImageReference, type BackupImageMedia, type BackupImageReference, type ImageReferenceCollection } from '../storage/generated-image-backup'
 import type {
   BackupLivingAsset,
@@ -890,6 +891,22 @@ export function registerDataExportIPC(): void {
     } finally {
       operation.finish()
     }
+  })
+
+  registerSecureIpcHandler('data:storage-overview', async () => {
+    try {
+      return await getStorageOverview()
+    } catch (err) {
+      log.warn('Storage overview failed', { errorType: err instanceof Error ? err.name : 'unknown' })
+      return { databaseBytes: 0, cleanableBytes: 0, categories: [], updatedAt: Date.now() }
+    }
+  })
+
+  registerSecureIpcHandler('data:clear-cache', async (_event, categories: unknown) => {
+    if (!Array.isArray(categories) || categories.some((item) => typeof item !== 'string')) {
+      return { ok: false, clearedCategories: [], deletedRows: 0, freedBytes: 0, databaseBytesAfter: 0, error: '无效的清理类别参数' }
+    }
+    return clearStorageCache(categories)
   })
 
   log.info('Data export/import IPC registered')

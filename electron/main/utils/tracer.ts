@@ -92,6 +92,8 @@ export interface LLMTraceResponse {
     cacheCreationTokens?: number
   } | null
   durationMs?: number
+  /** 流式首字到达耗时（TTFT，毫秒） */
+  firstTokenMs?: number
 }
 
 /**
@@ -211,6 +213,7 @@ export function startSpan(
   type: SpanType = 'interaction',
   parentId?: string,
   attributes: Record<string, unknown> = {},
+  links?: string[],
 ): SpanHandle {
   const fromContext = traceContextAttributes()
   const inherited: Record<string, unknown> = {}
@@ -226,6 +229,7 @@ export function startSpan(
   // 先合并再采样：保证同一 sessionId 整树收/丢（对照 session_sampler）
   const mergedAttrs = captureAttributes({ ...fromContext, ...inherited, ...attributes })
   const sessionId = typeof mergedAttrs.sessionId === 'string' ? mergedAttrs.sessionId : undefined
+  const normalizedLinks = links?.map((id) => id.trim()).filter(Boolean)
 
   const span: TraceSpan = {
     id: generateSpanId(),
@@ -233,6 +237,7 @@ export function startSpan(
     type,
     caller,
     parentId,
+    ...(normalizedLinks?.length ? { links: normalizedLinks } : {}),
     startTime: Date.now(),
     status: 'running',
     attributes: mergedAttrs,

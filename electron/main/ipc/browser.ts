@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { registerSecureIpcHandler } from './ipc-security'
 /**
  * 工作区安全网页查看器 IPC。
@@ -16,7 +17,16 @@ import { createLogger, hashForLog } from '../utils/logger'
 
 const log = createLogger('BrowserIPC')
 const MAX_URL_LENGTH = 4_096
-const MAX_RESPONSE_BYTES = 512 * 1024
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+const MAX_STAGED_HTML_BYTES = 10 * 1024 * 1024
+const MAX_STAGED_PREVIEWS = 4
+const stagedHtmlPreviews = new Map<string, string>()
+
+/** 按 token 读取主进程暂存的本地 HTML 预览内容（供独立 `myagent-preview://` 协议读取）。 */
+export function getStagedHtmlPreview(token: string): string | null {
+  if (!token || token.length > 80 || !/^[a-zA-Z0-9-]+$/.test(token)) return null
+  return stagedHtmlPreviews.get(token) ?? null
+}
 const TIMEOUT_MS = 15_000
 const MAX_REQUEST_ID_LENGTH = 200
 const MAX_REDIRECTS = 3
@@ -64,6 +74,9 @@ async function readBody(response: Response): Promise<string | null> {
 export function normalizeBrowserUrl(raw: string): string {
   const value = raw.trim()
   if (!value || /\s/.test(value) || value.includes('://')) return value
+  if (/^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/?#]|$)/i.test(value)) {
+    return `http://${value}`
+  }
   return `https://${value}`
 }
 
@@ -126,6 +139,34 @@ export function registerBrowserIPC(): void {
     if (!controller) return { ok: false }
     controller.abort()
     return { ok: true }
+  })
+  registerSecureIpcHandler('browser:stage-html-preview', (_event, rawHtml: unknown) => {
+    if (typeof rawHtml !== 'string' || Buffer.byteLength(rawHtml, 'utf8') > MAX_STAGED_HTML_BYTES) {
+      return { ok: false as const, error: 'HTML 预览内容过大（>10MB）或格式无效' }
+    }
+    const token = randomUUID()
+    if (stagedHtmlPreviews.size >= MAX_STAGED_PREVIEWS) {
+      const oldest = stagedHtmlPreviews.keys().next().value
+      if (oldest) stagedHtmlPreviews.delete(oldest)
+    }
+    stagedHtmlPreviews.set(token, rawHtml)
+    return { ok: true as const, url: `myagent-preview://html/${token}` }
+  })
+  registerSecureIpcHandler('browser:open-external', async (_event, rawUrl: unknown) => {
+    if (typeof rawUrl !== 'string' || !rawUrl.trim() || rawUrl.length > MAX_URL_LENGTH) {
+      return { ok: false, error: '无效的网页地址' }
+    }
+    try {
+      const parsed = new URL(normalizeBrowserUrl(rawUrl))
+      if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.username || parsed.password) {
+        return { ok: false, error: '仅支持打开 HTTP 或 HTTPS 网页' }
+      }
+      const { shell } = await import('electron')
+      await shell.openExternal(parsed.toString())
+      return { ok: true }
+    } catch {
+      return { ok: false, error: '无法在系统浏览器中打开该地址' }
+    }
   })
   log.info('Browser IPC registered')
 }

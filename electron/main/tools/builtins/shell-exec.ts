@@ -2,6 +2,7 @@ import { buildTool } from '../builder'
 import { exec } from 'node:child_process'
 import path from 'node:path'
 import { createLogger, hashForLog } from '../../utils/logger'
+import { decodeProcessOutput } from '../../utils/process-output'
 import { buildSafeChildProcessEnv } from '../../utils/safe-process-env'
 import { checkCommandPermission } from '../../sandbox/permission-engine'
 import { loadEffectiveSandbox } from '../../sandbox/effective-sandbox'
@@ -124,19 +125,21 @@ export const shellExecTool = buildTool({
     ctx?.signal?.throwIfAborted()
 
     return new Promise<string>((resolve) => {
-      exec(actualCommand, { timeout: TIMEOUT_MS, signal: ctx?.signal, cwd, maxBuffer: 2 * 1024 * 1024, env: sanitizedEnv, encoding: 'utf-8' }, (error, stdout, stderr) => {
+      exec(actualCommand, { timeout: TIMEOUT_MS, signal: ctx?.signal, cwd, maxBuffer: 2 * 1024 * 1024, env: sanitizedEnv, encoding: 'buffer' }, (error, stdout, stderr) => {
         const parts: string[] = []
 
-        if (stdout) {
-          let out = stdout.toString()
+        const decodedOut = decodeProcessOutput(stdout)
+        if (decodedOut) {
+          let out = decodedOut
           if (out.length > MAX_OUTPUT_CHARS) {
             out = out.slice(0, MAX_OUTPUT_CHARS) + `\n[... 已在 ${MAX_OUTPUT_CHARS} 个字符处截断]`
           }
           parts.push(out)
         }
 
-        if (stderr) {
-          let err = stderr.toString()
+        const decodedErr = decodeProcessOutput(stderr)
+        if (decodedErr) {
+          let err = decodedErr
           if (err.length > MAX_OUTPUT_CHARS) {
             err = err.slice(0, MAX_OUTPUT_CHARS) + `\n[... 已截断]`
           }

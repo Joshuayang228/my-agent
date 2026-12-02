@@ -10,6 +10,7 @@ export interface ObserverLLMStart {
   name: string
   caller: SpanCaller
   parentId?: string
+  links?: string[]
   attributes?: Record<string, unknown>
 }
 
@@ -36,6 +37,7 @@ export class TracerObserver implements AgentObserver {
       'llm_request',
       info.parentId,
       info.attributes ?? {},
+      info.links,
     )
   }
 

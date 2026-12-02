@@ -11,8 +11,43 @@ import type { LLMConfig } from '../../../src/shared/types'
 const DEFAULT_MODEL = 'text-embedding-3-small'
 const DEFAULT_DIMENSIONS = 1536
 
-// 端点失败可能临时发生，也不能封禁其他连接；每次调用独立请求，
-// 重试节奏由索引 worker 等调用方控制，适配器不缓存永久不可用状态。
+// 背景：聊天中继或纯对话模型端点常不提供 /embeddings 接口；若每次对同一不支持端点反复请求并重试，
+// 会在后台产生大量假报错。仅针对明确不支持信号（404/405/501 等）按 baseUrl 做 30 分钟进程内退避，
+// 不封禁其他连接，也不屏蔽 5xx/429/网络超时等瞬态故障。
+const UNSUPPORTED_CACHE_TTL_MS = 30 * 60 * 1000
+const unsupportedEndpoints = new Map<string, number>()
+
+export class EmbeddingUnsupportedError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'EmbeddingUnsupportedError'
+  }
+}
+
+export function isEmbeddingUnsupportedError(error: unknown): boolean {
+  return error instanceof EmbeddingUnsupportedError
+}
+
+export function clearUnsupportedEmbeddingCache(): void {
+  unsupportedEndpoints.clear()
+}
+
+function assertEmbeddingSupportedBaseUrl(baseUrl: string): void {
+  const cachedAt = unsupportedEndpoints.get(baseUrl)
+  if (cachedAt === undefined) return
+  if (Date.now() - cachedAt < UNSUPPORTED_CACHE_TTL_MS) {
+    throw new EmbeddingUnsupportedError(`Embedding endpoint unsupported (cached): ${baseUrl}`)
+  }
+  unsupportedEndpoints.delete(baseUrl)
+}
+
+function isUnsupportedEmbeddingResponse(status: number, bodyText: string): boolean {
+  if (status === 404 || status === 405 || status === 501) return true
+  if (status === 400 || status === 422) {
+    return /not found|does not exist|not exist|unsupported|no available channel|invalid url/i.test(bodyText)
+  }
+  return false
+}
 
 export interface EmbeddingResult {
   vector: number[]
@@ -52,6 +87,7 @@ export async function createEmbedding(
 ): Promise<EmbeddingResult> {
   const model = embeddingModel || DEFAULT_MODEL
   const baseUrl = config.baseUrl.replace(/\/+$/, '')
+  assertEmbeddingSupportedBaseUrl(baseUrl)
 
   const response = await fetch(`${baseUrl}/embeddings`, {
     signal,
@@ -68,7 +104,12 @@ export async function createEmbedding(
 
   if (!response.ok) {
     const error = await response.text()
-    throw new Error(`Embedding API error (${response.status}): ${error}`)
+    const message = `Embedding API error (${response.status}): ${error}`
+    if (isUnsupportedEmbeddingResponse(response.status, error)) {
+      unsupportedEndpoints.set(baseUrl, Date.now())
+      throw new EmbeddingUnsupportedError(message)
+    }
+    throw new Error(message)
   }
 
   const data = await response.json() as {
@@ -95,6 +136,7 @@ export async function createEmbeddings(
 ): Promise<EmbeddingResult[]> {
   const model = embeddingModel || DEFAULT_MODEL
   const baseUrl = config.baseUrl.replace(/\/+$/, '')
+  assertEmbeddingSupportedBaseUrl(baseUrl)
 
   const response = await fetch(`${baseUrl}/embeddings`, {
     method: 'POST',
@@ -110,7 +152,12 @@ export async function createEmbeddings(
 
   if (!response.ok) {
     const error = await response.text()
-    throw new Error(`Embedding API error (${response.status}): ${error}`)
+    const message = `Embedding API error (${response.status}): ${error}`
+    if (isUnsupportedEmbeddingResponse(response.status, error)) {
+      unsupportedEndpoints.set(baseUrl, Date.now())
+      throw new EmbeddingUnsupportedError(message)
+    }
+    throw new Error(message)
   }
 
   const data = await response.json() as {

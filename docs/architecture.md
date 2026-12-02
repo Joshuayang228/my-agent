@@ -1,5 +1,7 @@
 # 系统架构
 
+2026-12-03 主进程链路与服务收口：`trace-context.ts` 新增可选 `parentSpanId`，`moments.ts` 与 `task-queue.ts` 在局部作用域传递父 Span，消除调用链断链与重复后台芯片；新增 `app-icon-service.ts`、`global-shortcut-service.ts` 与受 `DOMAIN_TOOL_POLICIES` 纳管的 `companion_set_app_icon`；`embeddings.ts` 仅对明确不支持的 `/embeddings` 端点按 `baseUrl` 做 30 分钟进程内退避，不影响其他端点与瞬态故障重试；`scripts/debug-inspect.mjs` 提供只读运行诊断入口。
+
 2026-12-02 质量验收 2.0 数据流：纯确定性 Harness 不变量收敛至 `vitest`（`__tests__/unit/harness-eval-invariants.test.ts`）；桌面质量验收经 `electron/main/debug/unified-eval-service.ts` 驱动 `evals/unified/engine.ts`（支持 `AbortSignal` 与实时进度事件），通过 `evals/unified/declarative-loader.ts` 动态融合 `evals/custom/*.json` 等声明式题库，并隔离注入独立 `EVAL_JUDGE_*` 配置供 `model-based` 裁判使用。
 
 2026-11-25 右侧工作区文本/Markdown 原地写回数据流：Renderer 通过 preload 调用 `project:writeFile`（沿用 `resolveCurrentProjectFile` realpath 边界、UTF-8 体积上限、`mtimeMs` 冲突检测与临时文件原子替换）；Markdown 文件在 `MarkdownWysiwygEditor` 中经 `splitYamlFrontmatter` / `joinYamlFrontmatter` 保护头部 YAML 元数据，正文由 TipTap v3 + `@tiptap/markdown` 双向编辑，源码视图与常规代码/文本统一复用 `CodeMirrorEditor` 并接入 `useWorkspaceFilesState` 的未保存三态保护链。

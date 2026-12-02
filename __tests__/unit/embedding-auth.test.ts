@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createEmbedding, createEmbeddings, getEmbeddingMetadata, getEmbeddingSpaceKey } from '../../electron/main/memory/embeddings'
+import { clearUnsupportedEmbeddingCache, createEmbedding, createEmbeddings, EmbeddingUnsupportedError, getEmbeddingMetadata, getEmbeddingSpaceKey } from '../../electron/main/memory/embeddings'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  clearUnsupportedEmbeddingCache()
+})
 
 describe('embedding authentication headers', () => {
   it('独立向量出口按数据原文发送，不追加聊天指令或虚构模板', async () => {
@@ -41,7 +44,7 @@ describe('embedding authentication headers', () => {
     }
   })
 
-  it('一个端点失败不会熔断其他连接，同一端点恢复后可以再次尝试', async () => {
+  it('一个端点瞬态失败不会熔断其他连接，同一端点恢复后可以再次尝试', async () => {
     const goodResponse = () => new Response(JSON.stringify({
       data: [{ embedding: [1, 0], index: 0 }],
       model: 'test-embedding',
@@ -50,18 +53,49 @@ describe('embedding authentication headers', () => {
     let badRecovered = false
     const fetchMock = vi.fn<typeof fetch>(async (input) => {
       const url = String(input)
-      if (url.includes('bad.test') && !badRecovered) return new Response('missing', { status: 404 })
+      if (url.includes('bad.test') && !badRecovered) return new Response('temporarily unavailable', { status: 503 })
       return goodResponse()
     })
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(createEmbedding('bad first', { apiKey: '', baseUrl: 'http://bad.test/v1', model: 'local' }))
-      .rejects.toThrow('Embedding API error (404)')
+      .rejects.toThrow('Embedding API error (503)')
     await expect(createEmbedding('other connection', { apiKey: '', baseUrl: 'http://good.test/v1', model: 'local' }))
       .resolves.toMatchObject({ vector: [1, 0] })
 
     badRecovered = true
     await expect(createEmbedding('bad recovered', { apiKey: '', baseUrl: 'http://bad.test/v1', model: 'local' }))
+      .resolves.toMatchObject({ vector: [1, 0] })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('404 等明确不支持的端点按 baseUrl 退避缓存但不影响其他连接，清缓存后可恢复', async () => {
+    const goodResponse = () => new Response(JSON.stringify({
+      data: [{ embedding: [1, 0], index: 0 }],
+      model: 'test-embedding',
+      usage: { total_tokens: 1 },
+    }))
+    let unsupportedRecovered = false
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input)
+      if (url.includes('unsupported.test') && !unsupportedRecovered) return new Response('missing', { status: 404 })
+      return goodResponse()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(createEmbedding('first 404', { apiKey: '', baseUrl: 'http://unsupported.test/v1', model: 'local' }))
+      .rejects.toBeInstanceOf(EmbeddingUnsupportedError)
+    // 命中退避缓存，不再发真实网络请求
+    await expect(createEmbedding('cached 404', { apiKey: '', baseUrl: 'http://unsupported.test/v1', model: 'local' }))
+      .rejects.toThrow('Embedding endpoint unsupported (cached)')
+    // 不影响其他端点
+    await expect(createEmbedding('other connection', { apiKey: '', baseUrl: 'http://good.test/v1', model: 'local' }))
+      .resolves.toMatchObject({ vector: [1, 0] })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    unsupportedRecovered = true
+    clearUnsupportedEmbeddingCache()
+    await expect(createEmbedding('recovered after clear', { apiKey: '', baseUrl: 'http://unsupported.test/v1', model: 'local' }))
       .resolves.toMatchObject({ vector: [1, 0] })
     expect(fetchMock).toHaveBeenCalledTimes(3)
   })

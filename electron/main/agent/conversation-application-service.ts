@@ -10,6 +10,7 @@ import { describeCastPresence } from '../companion/cast/availability'
 import { formatSummonSceneBlock } from '../companion/cast/scene-prompts'
 import { summonParentDelegationHint } from '../companion/cast/summon-delegation'
 import { registerStreamingProbe } from '../companion/streaming-gate'
+import { getTraceContext } from '../utils/trace-context'
 
 export interface ConversationApplicationContext {
   agent: { id: string }
@@ -125,6 +126,8 @@ export async function commitConversationCompletion(input: {
   pendingFeedbackId?: string
   saveReply: () => Promise<void>
 }): Promise<void> {
+  // Outbox 会在主对话结束甚至重启后延迟投递；提前封存来源主 Span，供共鸣/反思挂回因果链。
+  const interactionSpanId = getTraceContext().interactionSpanId
   await recordCompanionEventAndNotify({
     roleId: input.roleId,
     type: 'conversation_turn_completed',
@@ -132,7 +135,11 @@ export async function commitConversationCompletion(input: {
     sourceId: input.assistantMessageId,
     idempotencyKey: `conversation-completed:${input.sessionId}:${input.assistantMessageId}`,
     occurredAt: input.occurredAt,
-    payload: { sessionId: input.sessionId, pendingFeedbackId: input.pendingFeedbackId },
+    payload: {
+      sessionId: input.sessionId,
+      pendingFeedbackId: input.pendingFeedbackId,
+      ...(interactionSpanId ? { interactionSpanId } : {}),
+    },
     commit: input.saveReply,
     notification: [],
     followups: [COMPANION_FOLLOWUP.chatVitals, COMPANION_FOLLOWUP.chatResonance, COMPANION_FOLLOWUP.personaReflection, ...(input.pendingFeedbackId ? [COMPANION_FOLLOWUP.chatFeedback] : [])],

@@ -15,6 +15,8 @@ const SOURCES: Partial<Record<DebugEvidenceQuery['view'], Source>> = {
   recent: { table: 'companion_events', time: 'scheduled_at', id: 'id' },
   activity: { table: 'companion_events', time: 'scheduled_at', id: 'id' },
   moments: { table: 'companion_moments', time: 'published_at', id: 'id' },
+  diary: { table: 'companion_inner_thoughts', time: 'created_at', id: 'id' },
+  gifts: { table: 'companion_received_gifts', time: 'created_at', id: 'id' },
   residence: { table: 'companion_assets', time: 'acquired_at', id: 'id', where: "kind IN ('home','furniture')" },
   wardrobe: { table: 'companion_assets', time: 'acquired_at', id: 'id', where: "kind = 'wardrobe'" },
   items: { table: 'companion_assets', time: 'acquired_at', id: 'id', where: "kind IN ('culture','bookshelf','symbolic-item')" },
@@ -72,14 +74,14 @@ function record(row: Row, source: string, owner: string): DebugEvidenceRecord {
     raw.storedWorld = { ...row }
     raw.world = { schemaVersion: 1, ...decodeCompanionRuntimeState(row) }
   }
-  for (const key of ['payload_json', 'meta_json', 'metadata_json', 'runs_json']) if (key in raw) { raw[key.replace('_json', '')] = json(raw[key]); delete raw[key] }
+  for (const key of ['payload_json', 'meta_json', 'metadata_json', 'runs_json', 'vitals_buff_json']) if (key in raw && typeof raw[key] === 'string' && raw[key]) { raw[key.replace('_json', '')] = json(raw[key]); delete raw[key] }
   const data = safeValue(raw, state) as Row
   const payload = data.payload && typeof data.payload === 'object' ? data.payload as Row : {}
   const text = (value: unknown) => typeof value === 'string' ? value : ''
   const id = text(row.id) || text(row.role_id)
   const result: DebugEvidenceRecord = {
-    id, roleId: typeof row.role_id === 'string' ? row.role_id : owner, kind: text(row.kind) || text(row.type) || text(row.category) || source,
-    title: text(data.name) || text(payload.title) || text(payload.activity) || text(row.category) || id,
+    id, roleId: typeof row.role_id === 'string' ? row.role_id : owner, kind: text(row.kind) || text(row.type) || text(row.thought_type) || text(row.category) || source,
+    title: text(data.gift_name) || text(data.title) || text(data.name) || text(payload.title) || text(payload.activity) || text(row.category) || id,
     time: [row.scheduled_at, row.published_at, row.updated_at, row.updatedAt, row.created_at, row.acquired_at].find(value => typeof value === 'number') as number | undefined ?? null,
     status: text(row.status), body: text(data.text) || text(data.content) || text(data.body) || text(payload.story) || text(payload.description),
     data, source, truncated: state.truncated, links: [],

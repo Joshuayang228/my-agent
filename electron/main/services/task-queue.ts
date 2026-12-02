@@ -319,7 +319,7 @@ export class TaskQueueManager {
               linkToSpanId: task.linkSpanId, attributes: { taskId: id, taskName: task.name },
             })
             try {
-              await task.fn!()
+              await runWithTraceContext({ parentSpanId: span.id }, () => task.fn!())
               span.end('ok')
             } catch (error) {
               span.end('error', error instanceof Error ? error.name : 'unknown')

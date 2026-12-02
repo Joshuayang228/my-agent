@@ -145,9 +145,6 @@ function toTraceCaller(caller?: string): SpanCaller {
     case 'compact':
       return 'compact'
     case 'memory':
-    case 'catchup-summary':
-    case 'moment-polish':
-    case 'day-script':
       return 'memory'
     case 'title':
       return 'title'
@@ -165,14 +162,15 @@ function toTraceCaller(caller?: string): SpanCaller {
 function debugMessages(messages: ChatMessage[]): unknown[] {
   return messages.map((message) => ({
     role: message.role,
-    content: '（正文未持久化）',
+    // 真实正文仅交由 llmDebugStore 主进程内存缓存脱敏保留；落盘仍由 store 剥离，不进 SQLite。
+    content: message.content,
     contentLength: message.content.length,
-    // 图片二进制不进入持久化 Debug，保留文件名/类型即可定位请求来源。
+    // 图片二进制不进入 Debug，保留文件名/类型即可定位请求来源。
     ...(message.images
       ? { images: message.images.map(({ fileName, mimeType }) => ({ fileName, mimeType })) }
       : {}),
-    ...(message.toolCalls ? { toolCallCount: message.toolCalls.length } : {}),
-    ...(message.toolCallId ? { hasToolCallId: true } : {}),
+    ...(message.toolCalls ? { toolCalls: message.toolCalls, toolCallCount: message.toolCalls.length } : {}),
+    ...(message.toolCallId ? { toolCallId: message.toolCallId, hasToolCallId: true } : {}),
   }))
 }
 
@@ -194,7 +192,11 @@ function finishLLMTrace(
   ok: boolean,
   result?: StreamChatResult,
   error?: string,
+  firstTokenMs?: number,
 ): void {
+  if (typeof firstTokenMs === 'number' && Number.isFinite(firstTokenMs) && firstTokenMs >= 0) {
+    traceSpan.setAttribute('firstTokenMs', firstTokenMs)
+  }
   attachLLMTraceResponse(traceSpan, {
     status: ok ? 'success' : 'error',
     ...(result
@@ -206,6 +208,9 @@ function finishLLMTrace(
         }
       : {}),
     ...(error ? { error } : {}),
+    ...(typeof firstTokenMs === 'number' && Number.isFinite(firstTokenMs) && firstTokenMs >= 0
+      ? { firstTokenMs }
+      : {}),
   })
   if (ownsTraceSpan) getObserver().onLLMEnd(traceSpan, ok, error)
 }
@@ -220,15 +225,22 @@ export async function* streamChat(
   const options = resolveRequestOptions(input)
   const { config } = options
   const fallbacks = config.fallbackModels ?? []
-  const sessionId = options.sessionId ?? getTraceContext().sessionId
+  const traceContext = getTraceContext()
+  const sessionId = options.sessionId ?? traceContext.sessionId
+  const effectiveParentSpanId = options.parentSpanId ?? traceContext.parentSpanId
+  const linkedTo = !effectiveParentSpanId && traceContext.interactionSpanId
+    ? traceContext.interactionSpanId
+    : undefined
   const traceSpan = options.traceSpan ?? getObserver().onLLMStart({
     name: `llm_request_${options.caller ?? 'system'}`,
     caller: toTraceCaller(options.caller),
-    parentId: options.parentSpanId,
+    parentId: effectiveParentSpanId,
+    ...(linkedTo ? { links: [linkedTo] } : {}),
     attributes: {
       model: config.model,
       ...(options.caller ? { rawCaller: options.caller } : {}),
       ...(sessionId ? { sessionId } : {}),
+      ...(linkedTo ? { asyncLinked: true, linkedTo } : {}),
     },
   })
   const ownsTraceSpan = !options.traceSpan
@@ -239,7 +251,7 @@ export async function* streamChat(
       relation: 'used' as const,
       usageKind: 'llm-input' as const,
       spanId: traceSpan.id,
-      parentSpanId: options.parentSpanId,
+      parentSpanId: effectiveParentSpanId,
       sessionId,
       status: 'success' as const,
       metadata: { caller: options.caller ?? 'unknown' },
@@ -249,7 +261,7 @@ export async function* streamChat(
       relation: 'available' as const,
       usageKind: 'tool-available' as const,
       spanId: traceSpan.id,
-      parentSpanId: options.parentSpanId,
+      parentSpanId: effectiveParentSpanId,
       sessionId,
       status: 'success' as const,
       metadata: { toolName: tool.name },
@@ -259,7 +271,7 @@ export async function* streamChat(
       relation: 'used' as const,
       usageKind: 'skill-activation' as const,
       spanId: traceSpan.id,
-      parentSpanId: options.parentSpanId,
+      parentSpanId: effectiveParentSpanId,
       sessionId,
       status: 'success' as const,
       metadata: { skillName: skill.name, toolName: skill.toolName },
@@ -269,7 +281,7 @@ export async function* streamChat(
       relation: 'used' as const,
       usageKind: 'provider-policy' as const,
       spanId: traceSpan.id,
-      parentSpanId: options.parentSpanId,
+      parentSpanId: effectiveParentSpanId,
       sessionId,
       status: 'success' as const,
       metadata: { caller: options.caller ?? 'unknown' },
@@ -288,7 +300,7 @@ export async function* streamChat(
       relation: 'used' as const,
       usageKind: 'provider-route' as const,
       spanId: traceSpan.id,
-      parentSpanId: options.parentSpanId,
+      parentSpanId: effectiveParentSpanId,
       sessionId,
       status: 'success' as const,
       metadata: { provider, providerAttempt, model: activeConfig.model },
@@ -297,7 +309,7 @@ export async function* streamChat(
       providerEvidence.push({
         assetKey: PROVIDER_ASSET_KEYS.autoDetection,
         relation: 'used', usageKind: 'provider-policy', spanId: traceSpan.id,
-        parentSpanId: options.parentSpanId, sessionId, status: 'success',
+        parentSpanId: effectiveParentSpanId, sessionId, status: 'success',
         metadata: { provider, providerAttempt, model: activeConfig.model },
       })
     }
@@ -305,7 +317,7 @@ export async function* streamChat(
       providerEvidence.push({
         assetKey: PROVIDER_ASSET_KEYS.sequentialFailover,
         relation: 'triggered', usageKind: 'provider-policy', spanId: traceSpan.id,
-        parentSpanId: options.parentSpanId, sessionId, status: 'success',
+        parentSpanId: effectiveParentSpanId, sessionId, status: 'success',
         metadata: { provider, providerAttempt, model: activeConfig.model },
       })
     }
@@ -314,7 +326,7 @@ export async function* streamChat(
       providerEvidence.push({
         assetKey: matchedPreset.key,
         relation: 'matched', usageKind: 'provider-route', spanId: traceSpan.id,
-        parentSpanId: options.parentSpanId, sessionId, status: 'success',
+        parentSpanId: effectiveParentSpanId, sessionId, status: 'success',
         metadata: { provider, providerAttempt, model: activeConfig.model },
       })
     }
@@ -324,7 +336,7 @@ export async function* streamChat(
       provider,
       model: activeConfig.model,
       caller: options.caller ?? 'unknown',
-      parentSpanId: options.parentSpanId,
+      parentSpanId: effectiveParentSpanId,
       messages: debugMessages(options.messages),
       tools: debugTools(options.tools),
       extra: {
@@ -358,6 +370,7 @@ export async function* streamChat(
   })
 
   let modelOutputStarted = false
+  let firstTokenMs: number | undefined
   const cannotFallback = (error: unknown) => modelOutputStarted || options.signal?.aborted
     || (error instanceof Error && error.name === 'AbortError')
   // 背景：流已交给调用方后无法撤回；意图：禁止拼接两次模型输出；约束：切换提示不算模型输出，所有模型事件都算。
@@ -366,12 +379,20 @@ export async function* streamChat(
     if (!hasLLMAuthentication({ ...attemptOptions.config, fallbackModels: undefined })) {
       throw new Error('当前模型连接缺少 API Key')
     }
+    const attemptStartedAt = Date.now()
+    firstTokenMs = undefined
     const stream = streamChatSingle(attemptOptions)
     try {
       while (true) {
         const next = await stream.next()
         if (next.done) return next.value
         modelOutputStarted = true
+        if (
+          firstTokenMs === undefined
+          && (next.value.type === 'text' || next.value.type === 'thinking' || next.value.type === 'tool_call_delta')
+        ) {
+          firstTokenMs = Math.max(0, Date.now() - attemptStartedAt)
+        }
         yield next.value
       }
     } finally { await stream.return(undefined as never) }
@@ -380,7 +401,7 @@ export async function* streamChat(
   try {
     try {
       const result = yield* attempt(options)
-      finishLLMTrace(traceSpan, ownsTraceSpan, true, result)
+      finishLLMTrace(traceSpan, ownsTraceSpan, true, result, undefined, firstTokenMs)
       return result
     } catch (err) {
       if (fallbacks.length === 0 || cannotFallback(err)) throw err
@@ -401,7 +422,7 @@ export async function* streamChat(
           llmLog.info(`Failover attempt ${i + 1}/${fallbacks.length}`, { model: fb.model })
           yield { type: 'process', message: `主模型不可用，已切换到 ${fb.model}` }
           const result = yield* attempt({ ...options, config: fbConfig })
-          finishLLMTrace(traceSpan, ownsTraceSpan, true, result)
+          finishLLMTrace(traceSpan, ownsTraceSpan, true, result, undefined, firstTokenMs)
           return result
         } catch (fbErr) {
           if (cannotFallback(fbErr)) throw fbErr
@@ -418,6 +439,26 @@ export async function* streamChat(
     const message = error instanceof Error ? error.message : String(error)
     finishLLMTrace(traceSpan, ownsTraceSpan, false, undefined, message)
     throw error
+  }
+}
+
+/**
+ * 从 OpenAI 兼容协议（含 DeepSeek / 火山 / 代理透传）的 usage 对象提取 Prompt 缓存读写 Token。
+ */
+export function extractOpenAICacheTokens(u: Record<string, unknown>): {
+  cacheReadTokens?: number
+  cacheCreationTokens?: number
+} {
+  const details = u.prompt_tokens_details && typeof u.prompt_tokens_details === 'object'
+    ? (u.prompt_tokens_details as Record<string, unknown>)
+    : undefined
+  const rawRead = details?.cached_tokens ?? u.prompt_cache_hit_tokens ?? u.cache_read_input_tokens
+  const rawCreation = u.cache_creation_input_tokens ?? details?.cache_creation_tokens
+  const cacheReadTokens = typeof rawRead === 'number' && Number.isFinite(rawRead) && rawRead > 0 ? rawRead : undefined
+  const cacheCreationTokens = typeof rawCreation === 'number' && Number.isFinite(rawCreation) && rawCreation > 0 ? rawCreation : undefined
+  return {
+    ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
+    ...(cacheCreationTokens !== undefined ? { cacheCreationTokens } : {}),
   }
 }
 
@@ -495,7 +536,7 @@ async function* streamChatSingle(
   let contentAcc = ''
   let reasoningAcc = ''
   const toolCallsAcc: Map<number, { id: string; name: string; arguments: string }> = new Map()
-  let usage: { promptTokens: number; completionTokens: number } | null = null
+  let usage: { promptTokens: number; completionTokens: number; cacheReadTokens?: number; cacheCreationTokens?: number } | null = null
   let stopReason: string | undefined
 
   while (true) {
@@ -520,13 +561,26 @@ async function* streamChatSingle(
       }
 
       // usage 统计（某些模型在最后一个 chunk 里返回）
-      const u = parsed.usage as Record<string, number> | undefined
+      const u = parsed.usage as Record<string, unknown> | undefined
       if (u) {
         // >0 guard：只在拿到正数时更新，防止代理在中间 chunk 塞 0 值覆盖真实统计
-        const previousUsage: { promptTokens: number; completionTokens: number } | null = usage
+        type StreamUsageSnapshot = {
+          promptTokens: number
+          completionTokens: number
+          cacheReadTokens?: number
+          cacheCreationTokens?: number
+        }
+        const previousUsage = usage as StreamUsageSnapshot | null
+        const promptNum = typeof u.prompt_tokens === 'number' ? u.prompt_tokens : 0
+        const completionNum = typeof u.completion_tokens === 'number' ? u.completion_tokens : 0
+        const cache = extractOpenAICacheTokens(u)
+        const nextCacheRead = cache.cacheReadTokens ?? previousUsage?.cacheReadTokens
+        const nextCacheCreation = cache.cacheCreationTokens ?? previousUsage?.cacheCreationTokens
         usage = {
-          promptTokens: (u.prompt_tokens ?? 0) > 0 ? u.prompt_tokens : ((previousUsage as { promptTokens?: number } | null)?.promptTokens ?? 0),
-          completionTokens: (u.completion_tokens ?? 0) > 0 ? u.completion_tokens : ((previousUsage as { completionTokens?: number } | null)?.completionTokens ?? 0),
+          promptTokens: promptNum > 0 ? promptNum : (previousUsage?.promptTokens ?? 0),
+          completionTokens: completionNum > 0 ? completionNum : (previousUsage?.completionTokens ?? 0),
+          ...(nextCacheRead !== undefined ? { cacheReadTokens: nextCacheRead } : {}),
+          ...(nextCacheCreation !== undefined ? { cacheCreationTokens: nextCacheCreation } : {}),
         }
       }
 

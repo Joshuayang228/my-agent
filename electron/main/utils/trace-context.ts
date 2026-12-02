@@ -15,6 +15,8 @@ export interface TraceIdentity {
   traceId?: string
   /** 当前主对话 interaction span，供后台 linked span 追溯（非 parent） */
   interactionSpanId?: string
+  /** 明确作用域的父 Span ID，供后台任务/生活事件内的子模型调用自动挂载归属 */
+  parentSpanId?: string
 }
 
 const als = new AsyncLocalStorage<TraceIdentity>()
@@ -29,6 +31,7 @@ function stripEmpty(ctx: TraceIdentity): TraceIdentity {
   if (ctx.userId?.trim()) out.userId = ctx.userId.trim()
   if (ctx.traceId?.trim()) out.traceId = ctx.traceId.trim()
   if (ctx.interactionSpanId?.trim()) out.interactionSpanId = ctx.interactionSpanId.trim()
+  if (ctx.parentSpanId?.trim()) out.parentSpanId = ctx.parentSpanId.trim()
   return out
 }
 

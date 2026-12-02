@@ -1,4 +1,6 @@
-import { app, BrowserWindow, shell, Tray, Menu, globalShortcut, nativeImage, powerMonitor } from 'electron'
+import { app, BrowserWindow, shell, Tray, Menu, globalShortcut, nativeImage, powerMonitor, protocol } from 'electron'
+import { bindAppIconTargets, syncAppIcon } from './services/app-icon-service'
+import { bindWakeShortcutHandler, syncGlobalWakeShortcut } from './services/global-shortcut-service'
 import { autoUpdater } from 'electron-updater'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import path from 'node:path'
@@ -9,6 +11,7 @@ import { createLogger, hashForLog } from './utils/logger'
 import { mark, setLLMTraceSink } from './utils/tracer'
 import { setAssetUsageResolver, setAssetUsageSink } from './utils/asset-usage'
 import { closeDatabase, getDatabase, persist } from './storage/database'
+import { pruneEmptyDraftSessions } from './storage/session-store'
 import { startDiagnosticHistory, stopDiagnosticHistory } from './debug/diagnostic-history-service'
 import { startProactiveEvidence, stopProactiveEvidence, registerProactiveGreetingWindow } from './companion/adapters/proactive-evidence'
 import { recoverPendingBackupMedia } from './storage/backup-recovery'
@@ -17,6 +20,7 @@ import { llmDebugStore } from './storage/llm-debug-store'
 import { assetUsageStore } from './storage/asset-usage-store'
 import { createModelContextAssetResolver } from './debug/model-context-assets'
 import { registerSecureIpcHandler, registerTrustedIpcWindow } from './ipc/ipc-security'
+import { getStagedHtmlPreview } from './ipc/browser'
 import { registerAllIPC } from './ipc/index'
 import { initializeAgentHost, registerAgentHostTools, syncAgentHostSkills } from './agent-host/host'
 import { mcpManager } from './mcp/client'
@@ -74,6 +78,20 @@ const preload = path.join(__dirname, 'index.cjs')
 const indexHtml = path.join(RENDERER_DIST, 'index.html')
 const STARTUP_BACKGROUND_COLOR = '#f7f6f2'
 
+// 背景：本地 HTML 预览此前依赖 iframe srcDoc，被迫继承宿主 index.html 的严格 script-src 'self' CSP，导致图表与交互脚本黑屏。
+// 设计意图：在 app.whenReady() 前注册独立标准安全协议 myagent-preview，由隔离响应头承载内联与 CDN 脚本权限，不放松主窗口 CSP。
+// 关键约束：iframe 渲染层仍强制保持 sandbox="allow-scripts"（无 allow-same-origin），绝不授予预加载或宿主 DOM 访问权。
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'myagent-preview',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+    },
+  },
+])
+
 async function createWindow() {
   windowReady = false
   win = new BrowserWindow({
@@ -91,12 +109,20 @@ async function createWindow() {
       nodeIntegration: false,
       // 显式固定 Renderer 沙箱，避免 Electron 默认值变化导致 preload 边界回退。
       sandbox: true,
+      // 允许受控右侧工作区浏览器使用隔离 <webview> 容器（由 will-attach-webview 剥离 preload 并限定 partition）。
+      webviewTag: true,
     },
   })
 
   const currentWindow = win
   registerTrustedIpcWindow(currentWindow, VITE_DEV_SERVER_URL ?? pathToFileURL(indexHtml).href)
   registerProactiveGreetingWindow(currentWindow)
+  bindAppIconTargets({
+    getWindow: () => win,
+    getTray: () => tray,
+    fallbackIconPath: path.join(process.env.VITE_PUBLIC, 'favicon.ico'),
+  })
+  void syncAppIcon()
   // 模型草稿可取消退出；恢复托盘关闭语义并显示已有留页提示，不能强制放行卸载。
   // 后台停止必须等 will-quit，before-quit 并不表示应用最终会退出。
   currentWindow.webContents.on('will-prevent-unload', () => {
@@ -116,6 +142,26 @@ async function createWindow() {
   } else {
     win.loadFile(indexHtml)
   }
+
+  currentWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
+    delete webPreferences.preload
+    webPreferences.nodeIntegration = false
+    webPreferences.contextIsolation = true
+    webPreferences.sandbox = true
+    webPreferences.webSecurity = true
+
+    let allowedSrc = false
+    try {
+      const parsed = new URL(params.src || '')
+      allowedSrc = parsed.protocol === 'http:' || parsed.protocol === 'https:'
+    } catch {
+      allowedSrc = false
+    }
+    if (params.partition !== 'persist:workspace-browser' || !allowedSrc) {
+      event.preventDefault()
+      log.warn('Blocked unauthorized webview attach', { urlHash: hashForLog(params.src || '') })
+    }
+  })
 
   // 只允许当前应用页面继续导航；否则恶意 Markdown/外部内容若触发同窗导航，
   // 新页面可能继承 preload，从而获得全部 IPC 能力。外链统一交给系统浏览器。
@@ -228,6 +274,7 @@ function createTray() {
   ])
   tray.setContextMenu(contextMenu)
   tray.on('double-click', () => showWindow())
+  void syncAppIcon()
 }
 
 function showWindow() {
@@ -294,6 +341,58 @@ function setupAutoUpdater() {
 // ── App 生命周期 ──
 
 app.whenReady().then(async () => {
+  // 受控隔离协议仅回放主进程暂存的本地 HTML 预览；独立 CSP 允许脚本/样式/图表 CDN，绝不继承或放宽主窗口 CSP。
+  protocol.handle('myagent-preview', (request) => {
+    try {
+      const parsed = new URL(request.url)
+      if (parsed.hostname !== 'html') {
+        return new Response('Not Found', { status: 404 })
+      }
+      const token = parsed.pathname.replace(/^\/+/, '')
+      const html = getStagedHtmlPreview(token)
+      if (html == null) {
+        return new Response('Preview expired or not found', { status: 404 })
+      }
+      return new Response(html, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Security-Policy':
+            "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https: http: data: blob:; style-src 'unsafe-inline' https: http: data: blob:; img-src https: http: data: blob:; font-src https: http: data: blob:; media-src https: http: data: blob:; connect-src https: http:; frame-src 'none'; object-src 'none'; base-uri 'none';",
+        },
+      })
+    } catch {
+      return new Response('Bad Request', { status: 400 })
+    }
+  })
+
+  // 限制工作区内置 <webview> 只能访问 HTTP(S)，新开窗口统一留在当前 webview 内，禁止拉起任意外部协议。
+  // 背景：Electron <webview> 必须配合渲染侧 allowpopups 才会把 target="_blank" / window.open 交给 setWindowOpenHandler；
+  // 设计意图：此处固定返回 deny 禁止真正弹窗，只把合法 HTTP(S) 链接在当前 webview 原地打开；
+  // 关键约束：绝不可返回 allow，也不可放行非 http/https 协议。
+  app.on('web-contents-created', (_event, contents) => {
+    if (contents.getType() !== 'webview') return
+    contents.on('will-navigate', (navEvent, navUrl) => {
+      try {
+        const parsed = new URL(navUrl)
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          navEvent.preventDefault()
+        }
+      } catch {
+        navEvent.preventDefault()
+      }
+    })
+    contents.setWindowOpenHandler(({ url }) => {
+      try {
+        const parsed = new URL(url)
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          void contents.loadURL(parsed.toString()).catch(() => {})
+        }
+      } catch { /* ignore */ }
+      return { action: 'deny' }
+    })
+  })
   const database = await getDatabase()
   startDiagnosticHistory(database, persist)
   if (isExternalEvalHeadlessMode) {
@@ -316,18 +415,30 @@ app.whenReady().then(async () => {
   startProactiveEvidence(database, persist)
   try { recoverPendingBackupMedia(database, app.getPath('userData')) }
   catch { log.warn('Backup media startup reconciliation deferred') }
+  try { await pruneEmptyDraftSessions() }
+  catch (err) { log.warn('Failed to prune empty draft sessions', { errorType: err instanceof Error ? err.name : 'unknown' }) }
   memoryIndexSync = startMemoryIndexSync()
   await createWindow()
   createTray()
   setupAutoUpdater()
 
-  globalShortcut.register('CommandOrControl+Shift+A', () => showWindow())
-  log.info('Global shortcut registered: Ctrl+Shift+A')
+  bindWakeShortcutHandler(() => showWindow())
+  void syncGlobalWakeShortcut()
 
   win!.on('close', (e) => {
     if (!isQuitting) {
-      e.preventDefault()
-      win?.hide()
+      let closeToTray = true
+      try {
+        closeToTray = settings.getAllSettingsReadOnly().closeToTray !== 'false'
+      } catch {
+        closeToTray = true
+      }
+      if (closeToTray) {
+        e.preventDefault()
+        win?.hide()
+      } else {
+        isQuitting = true
+      }
     }
   })
 

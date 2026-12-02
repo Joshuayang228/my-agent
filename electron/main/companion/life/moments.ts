@@ -8,6 +8,7 @@
 
 import type { LLMConfig, AddMomentCommentOptions } from '../../../../src/shared/types'
 import { startSpan } from '../../utils/tracer'
+import { runWithTraceContext } from '../../utils/trace-context'
 import { createLogger } from '../../utils/logger'
 import { runWithoutExecutionSignal } from '../../utils/execution-cancellation'
 import { z } from 'zod'
@@ -319,11 +320,11 @@ async function projectRange(
         eventId: ev.id,
         eventPayload: ev.payload,
       }))
-      const moment = await projectMomentFromEvent(published, {
+      const moment = await runWithTraceContext({ roleId: ev.roleId, parentSpanId: span.id }, () => projectMomentFromEvent(published, {
         ...opts,
         suppressMoment: opts?.automatic ? !decision.allow || ev.id !== selected?.id : opts?.suppressMoment,
         publishedAt: opts?.automatic ? toMs : opts?.publishedAt,
-      })
+      }))
       // 事件状态必须在投影完成后提交。投影失败时保留 planned，下一次 tick 才能重试。
       // 若上一次尝试已经写入 Moment 但在后续步骤失败，按 event_id 恢复已有投影，避免重复写入。
       const persistedMoment = moment ?? await getMomentByEventId(ev.roleId, ev.id)

@@ -184,11 +184,15 @@ export async function clearWorkspaceSession(parentSessionId: string): Promise<Ch
 
 export async function listSessions(): Promise<SessionSummary[]> {
   const db = await getDatabase()
+  // 背景：历史会话列表只应展示真正发过消息的对话，避免未发言的草稿会话或历史遗留空「新对话」污染侧栏。
+  // 设计意图：用 EXISTS 子查询在只读查询层排除 0 消息会话，不改变 session:get 对新建会话的直读能力。
+  // 关键约束：保持排除 workspace 会话，且仅过滤 0 消息记录，不得按标题过滤以免误伤用户手动重命名的会话。
   const stmt = db.prepare(`
     SELECT s.id, s.title, s.created_at, s.updated_at, s.role_id, s.session_kind, s.parent_session_id,
            (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) as message_count
     FROM sessions s
     WHERE s.session_kind != 'workspace'
+      AND EXISTS (SELECT 1 FROM messages m WHERE m.session_id = s.id)
     ORDER BY s.updated_at DESC
   `)
 
@@ -208,6 +212,46 @@ export async function listSessions(): Promise<SessionSummary[]> {
   }
   stmt.free()
   return results
+}
+
+/**
+ * 清理历史遗留的 0 消息空会话（排除 workspace 会话与刚创建的活跃草稿）。
+ *
+ * 背景：旧版点击「+ 新对话」会立即落盘空记录，升级后需把存量空「新对话」一并清出数据库。
+ * 设计意图：仅删除创建时间早于 `now - minAgeMs` 且无任何消息的非 workspace 会话，避免误删正在首条消息写盘过程中的会话。
+ * 关键约束：使用 SAVEPOINT 保证原子性，仅在确有删除时才 persist()，避免无谓写盘。
+ */
+export async function pruneEmptyDraftSessions(minAgeMs = 60_000): Promise<number> {
+  const db = await getDatabase()
+  const cutoff = Date.now() - Math.max(0, minAgeMs)
+  const countRows = db.exec(
+    `SELECT COUNT(*) FROM sessions s
+     WHERE s.session_kind != 'workspace'
+       AND s.updated_at <= ?
+       AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.session_id = s.id)`,
+    [cutoff],
+  )
+  const toDelete = Number(countRows[0]?.values[0]?.[0] ?? 0)
+  if (toDelete <= 0) return 0
+
+  db.run('SAVEPOINT prune_empty_sessions')
+  try {
+    db.run(
+      `DELETE FROM sessions
+       WHERE session_kind != 'workspace'
+         AND updated_at <= ?
+         AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.session_id = sessions.id)`,
+      [cutoff],
+    )
+    db.run('RELEASE SAVEPOINT prune_empty_sessions')
+  } catch (error) {
+    db.run('ROLLBACK TO SAVEPOINT prune_empty_sessions')
+    db.run('RELEASE SAVEPOINT prune_empty_sessions')
+    throw error
+  }
+  persist()
+  log.info('Pruned empty draft sessions', { count: toDelete })
+  return toDelete
 }
 
 export async function getSession(sessionId: string): Promise<ChatSession | null> {
@@ -328,6 +372,44 @@ export async function saveMessageIfAbsent(sessionId: string, message: ChatMessag
   const existing = db.exec('SELECT 1 FROM messages WHERE id = ? LIMIT 1', [message.id])[0]?.values[0]
   if (existing) return
   await saveMessage(sessionId, message)
+}
+
+/**
+ * 以单事务原子替换指定会话的全部消息（供手动 `/compact` 压缩后落盘使用）。
+ * 背景：压缩后的上下文消息集合替换历史明细时不能出现半删半写状态。
+ * 设计意图：复用嵌套安全 `SAVEPOINT` 原子删除旧消息并按顺序重插新消息，随后刷新会话时间戳并落盘。
+ * 关键约束：仅在会话非流式状态下调用；所有字段保持参数化写入。
+ */
+export async function replaceSessionMessages(sessionId: string, messages: ChatMessage[]): Promise<void> {
+  const db = await getDatabase()
+  db.run('SAVEPOINT replace_session_messages')
+  try {
+    db.run('DELETE FROM messages WHERE session_id = ?', [sessionId])
+    messages.forEach((message, idx) => {
+      db.run(`
+        INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [
+        message.id,
+        sessionId,
+        message.role,
+        message.content,
+        message.toolCalls ? JSON.stringify(message.toolCalls) : null,
+        message.toolCallId || null,
+        message.images?.length ? JSON.stringify(message.images) : null,
+        message.timestamp,
+        idx,
+        message.role === 'tool' && message.generatedImages?.length ? JSON.stringify(message.generatedImages) : null,
+      ])
+    })
+    db.run('UPDATE sessions SET updated_at = ? WHERE id = ?', [Date.now(), sessionId])
+    db.run('RELEASE SAVEPOINT replace_session_messages')
+  } catch (error) {
+    db.run('ROLLBACK TO SAVEPOINT replace_session_messages')
+    db.run('RELEASE SAVEPOINT replace_session_messages')
+    throw error
+  }
+  persist()
 }
 
 export async function forkSession(sourceSessionId: string, upToMessageId: string): Promise<ChatSession> {

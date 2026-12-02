@@ -28,8 +28,21 @@ export function publishModelConfigurationCommitted(keys: readonly string[]): voi
   }
 }
 
+const companionSelectionListeners = new Set<() => void | Promise<void>>()
+
+export function subscribeCompanionSelectionCommitted(listener: () => void | Promise<void>): () => void {
+  companionSelectionListeners.add(listener)
+  return () => { companionSelectionListeners.delete(listener) }
+}
+
 export function publishCompanionSelectionCommitted(keys: readonly string[]): void {
-  if (keys.some(key => key === 'activeRoleId' || key === 'universeId')) invalidateCompanionLifecycle()
+  if (!keys.some(key => key === 'activeRoleId' || key === 'universeId')) return
+  invalidateCompanionLifecycle()
+  for (const listener of [...companionSelectionListeners]) {
+    try {
+      void Promise.resolve(listener()).catch(() => log.warn('Companion selection observer failed'))
+    } catch { log.warn('Companion selection observer failed') }
+  }
 }
 
 const ENCRYPTED_KEYS = new Set<keyof AppSettings>(['llmApiKey', 'mcpServers', 'modelConnections'])
@@ -185,6 +198,20 @@ export interface AppSettings {
   modelConnections: string
   /** JSON ModelRouteProfile[]；为空时由旧主/辅助字段生成默认路由。 */
   modelRoutes: string
+  /** 应用图标自定义覆盖：空=跟随当前激活伙伴头像；asset:<relPath> | file:<absPath> */
+  appIconOverride: string
+  /** 系统托盘悬停文案自定义覆盖：空=跟随当前伙伴名称 */
+  appIconTooltip: string
+  /** 关闭主窗口时最小化到系统托盘（true）或直接退出应用（false） */
+  closeToTray: string
+  /** 登录系统时开机自启动（true | false） */
+  autoStartOnLogin: string
+  /** 发送消息快捷键：enter（Enter 发送 / Shift+Enter 换行）| ctrl-enter（Ctrl+Enter 发送） */
+  sendShortcut: string
+  /** 全局唤出窗口快捷键（任意合法 Accelerator 或 off） */
+  globalWakeShortcut: string
+  /** 应用内自定义快捷键覆盖 JSON（键为 AppShortcutId，值为 Accelerator 或 off） */
+  customShortcuts: string
 }
 
 export function isAppSettingKey(key: string): key is keyof AppSettings {
@@ -239,6 +266,13 @@ function getDefaults(): AppSettings {
     llmCapabilityCache: '{}',
     modelConnections: '[]',
     modelRoutes: '[]',
+    appIconOverride: '',
+    appIconTooltip: '',
+    closeToTray: 'true',
+    autoStartOnLogin: 'false',
+    sendShortcut: 'enter',
+    globalWakeShortcut: 'CommandOrControl+Shift+A',
+    customShortcuts: '{}',
   }
 }
 

@@ -1,5 +1,7 @@
 # 权限（permission）
 
+2026-12-03 复核：新增内置工具 `companion_set_app_icon` 已纳入 `DOMAIN_TOOL_POLICIES` 双端门禁；`shell-exec.ts` 保持既有工作区边界与取消信号契约。
+
 文件变更在发出操作前复核本次工具取消信号。Shell 与 MCP 接收同一信号，已经发出的外部写入需要通过实际状态确认。
 
 Manifest 实际授权（2026-11-17）：全局工具只保存实现，每次执行验证主进程注入的 Domain / allow / deny / requiredPermissions、Agent 与人物绑定。内置朋友圈同名入口由宿主适配器接管；模型调用目录外工具进入统一拒绝和熔断路径。

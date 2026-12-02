@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-03 主进程链路与服务复核：`trace-context.ts` 新增可选 `parentSpanId`，`task-queue.ts` 与 `llm/index.ts` 收口后台任务与调用链上下文传播并修正 `toTraceCaller` 映射；新增 `global-shortcut-service.ts`、`app-icon-service.ts` 与 `scripts/debug-inspect.mjs` 只读诊断入口；`llm-debug-store.ts` / `diagnostic-history-store.ts` 保持不落盘敏感正文边界。
+
 2026-12-02 质量验收 2.0 IPC 与 Prompt 边界复核：四处同步新增 `debug:eval-unified-progress`、`debug:eval-unified-cancel`、`debug:eval-unified-judge-set` 与 `debug:eval-unified-case-save`，模型选项统一复用 `resolveChatModelMenuGroups` 单一事实源；`prompts/compiler.ts` 在书架/此刻生活/近期动态块补齐防打招呼主动报备边界。
 
 2026-11-25 浏览器渲染边界复核：公网网页经过主进程 URL / 跳转校验后由无同源权限的 `allow-scripts` iframe 呈现，解决脚本驱动页面白屏；不会继承应用 preload、用户 Cookie 或本地同源权限。

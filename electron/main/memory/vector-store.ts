@@ -11,7 +11,7 @@ import { LocalIndex, LocalFileStorage } from 'vectra'
 import { app } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
-import { createEmbedding, getEmbeddingMetadata, getEmbeddingSpaceKey } from './embeddings'
+import { createEmbedding, getEmbeddingMetadata, getEmbeddingSpaceKey, isEmbeddingUnsupportedError } from './embeddings'
 import { createLogger, hashForLog } from '../utils/logger'
 import type { LLMConfig, MemoryEntry } from '../../../src/shared/types'
 import { recordAssetUsage } from '../utils/asset-usage'
@@ -119,6 +119,10 @@ export async function addToVectorStore(
       if (entry.category === 'conversation') await evictOldConversationVectors()
     })
   } catch (err) {
+    if (isEmbeddingUnsupportedError(err)) {
+      log.info('Vector memory skipped: endpoint does not support /embeddings', { id: entry.id })
+      return
+    }
     log.warn('Failed to add vector memory', { id: entry.id, error: String(err) })
     void recordAssetUsage({
       assetKey: MEMORY_STRATEGY_ASSET_KEYS.vectorLifecycle,

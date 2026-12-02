@@ -150,7 +150,7 @@ describe('功能 Prompt 合同', () => {
         postText: '今天修好了一块旧怀表。',
         userComment: '真厉害！',
       })).messages[0].content
-      expect(replyText).toContain(`人物名称：${pack.name}`)
+      expect(replyText).toContain(`动态作者（主角）：${pack.name}`)
       expect(replyText).toContain('只输出 JSON 对象 {"reply":"回复正文"}')
 
       const commentText = readRegisteredModelRequest(compileMomentCommentRequest({
