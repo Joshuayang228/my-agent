@@ -114,8 +114,8 @@ function ordinaryScenarioAssets(registration: RegisteredEvalScenario): ModelCont
     required: scenario.required,
     mockTurnCount: scenario.mockResponses?.length ?? 0,
     registersTools: Boolean(scenario.registerTools),
+    gradersSummary: scenario.graders.map((g) => g.name),
     graderKeys,
-    actualInputLocation: 'Debug → 质量 / Eval → 对应报告与 Trial',
   })
   const caseAsset = evalAsset({
     key: `eval-case:${scenario.id}`,

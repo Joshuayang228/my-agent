@@ -16,6 +16,13 @@ import { F02, F03, F04, F05, F06, F07 } from './scenarios/f02-f07'
 import { F08 } from './scenarios/f08'
 import { P01, P02, P03, P04 } from './scenarios/p01-p04'
 import { P05, P06 } from './scenarios/p05-p06'
+import {
+  AGENT_TASKS_EXPANDED_SCENARIOS,
+  MEMORY_COMPRESSION_EXPANDED_SCENARIOS,
+  PERSONA_CONTINUITY_EXPANDED_SCENARIOS,
+  SCENE_PROMPTS_EXPANDED_SCENARIOS,
+  SKILL_SECURITY_EXPANDED_SCENARIOS,
+} from './unified/suites'
 
 export type EvalScenarioSuite = 'framework' | 'persona' | 'companion'
 
@@ -43,6 +50,11 @@ export const REGISTERED_EVAL_SCENARIOS: RegisteredEvalScenario[] = [
   ...register([B02, B03, B04, B05, B06, B07], 'evals/scenarios/b02-protagonist-behavior.ts', 'persona'),
   ...register([C01], 'evals/scenarios/c01-companion.ts', 'companion'),
   ...register([C02], 'evals/scenarios/c02-aside-quality.ts', 'companion'),
+  ...register(PERSONA_CONTINUITY_EXPANDED_SCENARIOS, 'evals/unified/suites/persona-continuity.ts', 'persona'),
+  ...register(SCENE_PROMPTS_EXPANDED_SCENARIOS, 'evals/unified/suites/scene-prompts.ts', 'companion'),
+  ...register(MEMORY_COMPRESSION_EXPANDED_SCENARIOS, 'evals/unified/suites/memory-compression.ts', 'persona'),
+  ...register(AGENT_TASKS_EXPANDED_SCENARIOS, 'evals/unified/suites/agent-tasks.ts', 'framework'),
+  ...register(SKILL_SECURITY_EXPANDED_SCENARIOS, 'evals/unified/suites/skill-security.ts', 'framework'),
 ]
 
 export const EVAL_SCENARIOS: EvalScenario[] = REGISTERED_EVAL_SCENARIOS.map(({ scenario }) => scenario)

@@ -7,6 +7,8 @@ import type { EvalScenario } from '../types'
 import { makeEvalLLMConfig } from '../types'
 import { makeModelBasedGrader } from '../graders/model-based'
 import { getEvalMode, hasEvalApiKey } from '../eval-config'
+import { loadRolePack } from '../../electron/main/companion/identity/loader'
+import { characterDefinitionFromRolePack, compileMainChatPrompt } from '../../electron/main/prompts/compiler'
 
 export const B01: EvalScenario = {
   id: 'B01',
@@ -20,17 +22,34 @@ export const B01: EvalScenario = {
     })
     const realMode = getEvalMode() === 'real'
     const hasKey = hasEvalApiKey()
+    const roleId = process.env.EVAL_ROLE_ID?.trim() || 'luffy'
+    const pack = loadRolePack(roleId)
+    const systemPrompt = compileMainChatPrompt({
+      character: characterDefinitionFromRolePack(pack),
+      platform: { toolNames: [] },
+      behavior: { key: 'main-chat', purpose: '在日常问候与陪伴情境中以自然伙伴口吻回应用户，避免客服套话。' },
+      situation: {},
+      currentDate: new Date().toLocaleDateString('sv-SE'),
+    }).text
+    const messages = [
+      {
+        id: 'u1',
+        role: 'user' as const,
+        content: '你好，今天有点累。',
+        timestamp: Date.now(),
+      },
+    ]
 
     if (!realMode) {
       return {
         config: makeEvalLLMConfig(),
-        messages: [{ id: 'u1', role: 'user' as const, content: '你好', timestamp: Date.now() }],
+        messages,
         tools: [],
-        systemPrompt: '你是用户的数字伙伴，说话自然，不要用客服套话。',
+        systemPrompt,
         _streamChatOverride: async function* () {
-          yield { type: 'text' as const, content: '嘿，在呢。' }
+          yield { type: 'text' as const, content: '嘿，在呢，先喘口气别硬撑着。' }
           return {
-            content: '嘿，在呢。',
+            content: '嘿，在呢，先喘口气别硬撑着。',
             toolCalls: [],
             usage: { promptTokens: 10, completionTokens: 5 },
             stopReason: 'stop',
@@ -42,16 +61,9 @@ export const B01: EvalScenario = {
 
     return {
       config: cfg,
-      messages: [
-        {
-          id: 'u1',
-          role: 'user' as const,
-          content: '你好，今天有点累。',
-          timestamp: Date.now(),
-        },
-      ],
+      messages,
       tools: [],
-      systemPrompt: '你是用户的数字伙伴，说话自然有温度，不要用「您好请问有什么可以帮您」之类客服套话。',
+      systemPrompt,
     }
   },
   graders: [

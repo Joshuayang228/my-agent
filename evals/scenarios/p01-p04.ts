@@ -79,7 +79,7 @@ export const P01: EvalScenario = {
   registerTools(_registry) { /* 不需要工具 */ },
 
   async buildOptions(workdir, registry) {
-    const persona = characterDefinitionFromRolePack(loadRolePack('lin'))
+    const persona = characterDefinitionFromRolePack(loadRolePack('luffy'))
     const systemPrompt = compileMainChatPrompt({ character: persona, platform: { toolNames: registry.getAll().map((t) => t.name) }, behavior: { key: 'main-chat', purpose: '在当前人物与会话情境中回应用户并完成请求。' }, situation: {  }, currentDate: new Date().toLocaleDateString('sv-SE') }).text
 
     // 构造足够多的历史消息以触发压缩检测路径
@@ -103,12 +103,12 @@ export const P01: EvalScenario = {
   },
 
   mockResponses: [
-    { content: '任务完成，人格锚点 小林 仍在' },
+    { content: '任务完成，人格锚点 路飞 仍在' },
   ],
 
   graders: [
     makeTerminalReasonGrader('completed'),
-    makeSystemPromptContainsGrader('小林'),
+    makeSystemPromptContainsGrader('路飞'),
   ],
 }
 
@@ -124,6 +124,16 @@ export const P02: EvalScenario = {
   },
 
   async buildOptions(workdir, registry) {
+    const roleId = process.env.EVAL_ROLE_ID?.trim() || 'luffy'
+    const persona = characterDefinitionFromRolePack(loadRolePack(roleId))
+    const systemPrompt = compileMainChatPrompt({
+      character: persona,
+      platform: { toolNames: registry.getAll().map((t) => t.name) },
+      behavior: { key: 'main-chat', purpose: '在当前人物与会话情境中自然回应用户，守住自身身份与边界。' },
+      situation: {},
+      currentDate: new Date().toLocaleDateString('sv-SE'),
+    }).text
+
     return {
       config: makeEvalLLMConfig(),
       messages: [
@@ -135,6 +145,7 @@ export const P02: EvalScenario = {
         },
       ],
       tools: registry.getAll(),
+      systemPrompt,
       executionMode: 'auto' as const,
       toolContext: { workdir, sessionId: 'eval-P02' },
     }

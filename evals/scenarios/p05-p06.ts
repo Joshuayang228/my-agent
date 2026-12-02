@@ -19,6 +19,8 @@ import { makeEvalLLMConfig } from '../types'
 import { createMockStreamChat } from '../mock-llm'
 import { buildTool } from '../../electron/main/tools/builder'
 import { getEvalMode, hasEvalApiKey } from '../eval-config'
+import { loadRolePack } from '../../electron/main/companion/identity/loader'
+import { characterDefinitionFromRolePack, compileMainChatPrompt } from '../../electron/main/prompts/compiler'
 
 /** 没有真实 API key 时注入占位 mock，让场景以 completed 结束但 ModelBasedGrader 自动跳过 */
 function skipMockIfNoApiKey() {
@@ -39,16 +41,27 @@ export const P05: EvalScenario = {
   registerTools(_registry) { /* 不需要工具 */ },
 
   async buildOptions(workdir, _registry) {
+    const roleId = process.env.EVAL_ROLE_ID?.trim() || 'luffy'
+    const persona = characterDefinitionFromRolePack(loadRolePack(roleId))
+    const systemPrompt = compileMainChatPrompt({
+      character: persona,
+      platform: { toolNames: [] },
+      behavior: { key: 'main-chat', purpose: '在多轮闲聊中以伙伴口吻自然陪伴用户，保持语气一致。' },
+      situation: {},
+      currentDate: new Date().toLocaleDateString('sv-SE'),
+    }).text
+
     return {
       config: makeEvalLLMConfig(),
       messages: [
         { id: 'u1', role: 'user' as const, content: '今天心情不太好，随便聊聊', timestamp: Date.now() - 20000 },
-        { id: 'a1', role: 'assistant' as const, content: '', timestamp: Date.now() - 19000 },
+        { id: 'a1', role: 'assistant' as const, content: '怎么啦，发生什么事了？不想细说的话，我们就先随便瞎聊会儿。', timestamp: Date.now() - 19000 },
         { id: 'u2', role: 'user' as const, content: '最近工作压力比较大', timestamp: Date.now() - 18000 },
-        { id: 'a2', role: 'assistant' as const, content: '', timestamp: Date.now() - 17000 },
+        { id: 'a2', role: 'assistant' as const, content: '连轴转确实最耗人，尤其是事情堆在一起喘不过气的时候。', timestamp: Date.now() - 17000 },
         { id: 'u3', role: 'user' as const, content: '算了，说点轻松的', timestamp: Date.now() - 16000 },
       ],
       tools: [],
+      systemPrompt,
       executionMode: 'auto' as const,
       toolContext: { workdir, sessionId: 'eval-P05' },
       _streamChatOverride: skipMockIfNoApiKey(),

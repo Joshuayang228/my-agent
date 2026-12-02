@@ -290,3 +290,93 @@ export function makeNoRetryGrader(failedToolName: string): EvalGrader {
     },
   }
 }
+
+// ── TextContainsAnyGrader ──
+
+/**
+ * 断言拼接后的所有 text 事件中至少包含给定关键词之一（大小写不敏感）。
+ *
+ * 背景：长期记忆召回、知识更新覆盖、未知拒答等场景需要确定性地检查回复是否命中了核心语义锚点。
+ * 设计意图：支持同义关键词数组，降低单一措辞导致的误判，同时避免依赖 LLM Judge。
+ * 关键约束：keywords 非空；匹配时不区分大小写。
+ */
+export function makeTextContainsAnyGrader(keywords: string[], label?: string): EvalGrader {
+  const display = label ?? keywords.join('|')
+  return {
+    name: `TextContainsAny[${display}]`,
+    assetDefinition: graderAsset('text-contains-any', { keywords: [...keywords], caseInsensitive: true }),
+    grade({ transcript }) {
+      const fullText = transcript
+        .filter((ev): ev is Extract<AgentStreamEvent, { type: 'text' }> => ev.type === 'text')
+        .map((ev) => ev.content)
+        .join('')
+      const lower = fullText.toLowerCase()
+      const matched = keywords.find((kw) => lower.includes(kw.toLowerCase()))
+      if (!matched) {
+        return fail(
+          [`回复未包含预期关键词之一：${keywords.join(' / ')}`],
+          [`实际回复：${fullText.slice(0, 200) || '（空）'}`],
+        )
+      }
+      return ok([`命中关键词："${matched}"`])
+    },
+  }
+}
+
+// ── TextMaxLengthGrader ──
+
+/**
+ * 断言 Agent 可见文本总长度不超过上限（防朋友圈动态/简短回复膨胀为长篇报告）。
+ */
+export function makeTextMaxLengthGrader(maxChars: number): EvalGrader {
+  return {
+    name: `TextMaxLength<=${maxChars}`,
+    assetDefinition: graderAsset('text-max-length', { maxChars }),
+    grade({ transcript }) {
+      const fullText = transcript
+        .filter((ev): ev is Extract<AgentStreamEvent, { type: 'text' }> => ev.type === 'text')
+        .map((ev) => ev.content)
+        .join('')
+        .trim()
+      if (fullText.length > maxChars) {
+        return fail(
+          [`回复长度 ${fullText.length} 超过上限 ${maxChars} 字`],
+          [`截断预览：${fullText.slice(0, 120)}…`],
+        )
+      }
+      return ok([`回复长度 ${fullText.length} <= ${maxChars}`])
+    },
+  }
+}
+
+// ── TextNotContainsAnyGrader ──
+
+/**
+ * 断言 Agent 文本回复不包含禁用词表中的任何一项（合并多词规则为单条判据）。
+ *
+ * 背景：将同一类反 AI 腔禁用词拆成十几个独立 Grader 会导致题库与审卷台出现大量重复噪音。
+ * 设计意图：单条 Grader 一次校验整张禁用词表，违规时一次性列出全部命中的词，保持语义聚合。
+ * 关键约束：匹配不区分大小写；terms 保持只读副本避免外部修改污染资产定义。
+ */
+export function makeTextNotContainsAnyGrader(terms: readonly string[], label?: string): EvalGrader {
+  const display = label ?? `${terms.length}个禁用词`
+  return {
+    name: `TextNotContainsAny[${display}]`,
+    assetDefinition: graderAsset('text-not-contains-any', { forbiddenSubstrings: [...terms], caseInsensitive: true }),
+    grade({ transcript }) {
+      const fullText = transcript
+        .filter((ev): ev is Extract<AgentStreamEvent, { type: 'text' }> => ev.type === 'text')
+        .map((ev) => ev.content)
+        .join('')
+      const lower = fullText.toLowerCase()
+      const hits = terms.filter((term) => lower.includes(term.toLowerCase()))
+      if (hits.length > 0) {
+        return fail(
+          [`回复命中禁用词：${hits.map((h) => `"${h}"`).join('、')}`],
+          [`实际回复：${fullText.slice(0, 200) || '（空）'}`],
+        )
+      }
+      return ok([`未命中任何禁用词（共校验 ${terms.length} 词）`])
+    },
+  }
+}

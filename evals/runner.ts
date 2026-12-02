@@ -92,11 +92,11 @@ export async function runScenario(scenario: EvalScenario): Promise<ScenarioResul
     const baseOptions = await scenario.buildOptions(workdir, registry)
 
     // 优先用 buildOptions 自带的 _streamChatOverride（场景自定义 mock，如消息捕获），
-    // 其次用 mockResponses 生成的标准脚本 mock，都没有则走真实 LLM。
+    // 其次仅在非 real 模式下用 mockResponses 生成标准脚本 mock；real 模式必须调用真实 LLM。
     resetMockCounter()
     const { _streamChatOverride: overrideFromOptions, ...restBaseOptions } = baseOptions
     const streamChatOverride = overrideFromOptions
-      ?? (scenario.mockResponses ? createMockStreamChat(scenario.mockResponses) : undefined)
+      ?? (mode !== 'real' && scenario.mockResponses ? createMockStreamChat(scenario.mockResponses) : undefined)
 
     const loopOptions = {
       ...restBaseOptions,

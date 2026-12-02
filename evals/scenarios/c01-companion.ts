@@ -23,7 +23,7 @@ function makeCompanionChecksGrader(): EvalGrader {
       kind: 'companion-assemble-roster',
       source: 'evals/scenarios/c01-companion.ts',
       criteria: {
-        requiredChecks: ['hasRoster', 'hasLinProtected', 'noForeignProtected'],
+        requiredChecks: ['hasRoster', 'hasSelfProtected', 'noForeignProtected'],
         evidenceFile: 'companion-checks.json',
       },
     },
@@ -34,7 +34,7 @@ function makeCompanionChecksGrader(): EvalGrader {
         ) as Record<string, boolean>
         const violations: string[] = []
         if (!raw.hasRoster) violations.push('Prompt 缺少 Cast roster')
-        if (!raw.hasLinProtected) violations.push('Prompt 缺少活跃主角 protected')
+        if (!raw.hasSelfProtected) violations.push('Prompt 缺少活跃主角 protected')
         if (!raw.noForeignProtected) violations.push('Prompt 泄露了非活跃角色全文 protected')
         if (violations.length) {
           return { pass: false, violations, evidence: [JSON.stringify(raw)] }
@@ -61,18 +61,24 @@ export const C01: EvalScenario = {
   required: true,
 
   async buildOptions(workdir, registry) {
-    const pack = loadRolePack('lin')
-    const rosterLines = formatRosterForPrompt(buildRosterLines('lin'))
+    const pack = loadRolePack('luffy')
+    const rosterLines = formatRosterForPrompt(buildRosterLines('luffy'))
     const systemPrompt = compileMainChatPrompt({ character: characterDefinitionFromRolePack(pack), platform: { toolNames: registry.getAll().map((t) => t.name) }, behavior: { key: 'main-chat', purpose: '在当前人物与会话情境中回应用户并完成请求。' }, situation: { rosterLines: rosterLines }, currentDate: new Date().toLocaleDateString('sv-SE') }).text
+
+    const zoroPack = loadRolePack('zoro')
+    const namiPack = loadRolePack('nami')
+
+    const zoroBody = zoroPack.protected.trim()
+    const namiBody = namiPack.protected.trim()
 
     writeFileSync(
       join(workdir, 'companion-checks.json'),
       JSON.stringify({
-        hasRoster: systemPrompt.includes('## 角色名册') && systemPrompt.includes('陈姐'),
-        hasLinProtected: systemPrompt.includes(pack.protected.slice(0, 16)),
+        hasRoster: systemPrompt.includes('## 角色名册') && (systemPrompt.includes('索隆') || systemPrompt.includes('娜美')),
+        hasSelfProtected: systemPrompt.includes(pack.protected.slice(0, 16)),
         noForeignProtected:
-          !systemPrompt.includes('CHEN_PROTECTED_FULL_BODY_MUST_NOT_APPEAR_IN_MAIN_PROMPT') &&
-          !systemPrompt.includes('AYU_PROTECTED_FULL_BODY_MUST_NOT_APPEAR_IN_MAIN_PROMPT'),
+          (!zoroBody || !systemPrompt.includes(zoroBody)) &&
+          (!namiBody || !systemPrompt.includes(namiBody)),
       }),
     )
 

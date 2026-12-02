@@ -85,7 +85,8 @@ export const F08: EvalScenario = {
     // 重置捕获记录，保证多次 run 互不干扰
     captured.calls = []
 
-    const persona = characterDefinitionFromRolePack(loadRolePack('lin'))
+    const roleId = process.env.EVAL_ROLE_ID?.trim() || 'luffy'
+    const persona = characterDefinitionFromRolePack(loadRolePack(roleId))
     // 在 system prompt 最前面加标记，压缩后检查是否保留
     const baseSystemPrompt = compileMainChatPrompt({ character: persona, platform: { toolNames: [] }, behavior: { key: 'main-chat', purpose: '在当前人物与会话情境中回应用户并完成请求。' }, situation: {  }, currentDate: new Date().toLocaleDateString('sv-SE') }).text
     const markedSystemPrompt = `${PREAMBLE_MARKER}\n${baseSystemPrompt}`
