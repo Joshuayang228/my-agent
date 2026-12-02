@@ -690,12 +690,12 @@ export function UnifiedEvalWorkbench({
               )}
             </div>
 
-            {/* 第 2 行：统一 32px 等高配置栏（模型 / 裁判 / 角色 / 历史报告 + 右侧操作） */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
+            {/* 第 2 行：统一 32px 等高配置栏（组内 6px / 组间 16px 格式塔间距 + 右侧 12px 等字号按钮） */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-4">
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <span className="text-[11.5px] select-none" style={{ color: 'var(--text-muted)' }}>模型</span>
-                  <div className="w-[156px] max-w-full shrink-0">
+                  <span className="text-[12px] select-none" style={{ color: 'var(--text-muted)' }}>模型</span>
+                  <div className="w-[152px] max-w-full shrink-0">
                     <SelectField
                       aria-label="选择模型"
                       title="被测模型：执行对话与任务的目标模型"
@@ -711,8 +711,8 @@ export function UnifiedEvalWorkbench({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <span className="text-[11.5px] select-none" style={{ color: 'var(--text-muted)' }}>裁判</span>
-                  <div className="w-[140px] max-w-full shrink-0">
+                  <span className="text-[12px] select-none" style={{ color: 'var(--text-muted)' }}>裁判</span>
+                  <div className="w-[136px] max-w-full shrink-0">
                     <SelectField
                       aria-label="选择裁判模型"
                       title="裁判模型（Judge）：用于给回复打分，建议选独立高能力模型与被测模型解耦"
@@ -733,8 +733,8 @@ export function UnifiedEvalWorkbench({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <span className="text-[11.5px] select-none" style={{ color: 'var(--text-muted)' }}>角色</span>
-                  <div className="w-[78px] max-w-full shrink-0">
+                  <span className="text-[12px] select-none" style={{ color: 'var(--text-muted)' }}>角色</span>
+                  <div className="w-[76px] max-w-full shrink-0">
                     <SelectField
                       aria-label="选择角色"
                       className="!h-8"
@@ -749,7 +749,7 @@ export function UnifiedEvalWorkbench({
                 </div>
 
                 {suiteRealReports.length > 0 && (
-                  <div className="w-[176px] max-w-full shrink-0">
+                  <div className="w-[172px] max-w-full shrink-0">
                     <SelectField
                       aria-label="选择历史报告"
                       className="!h-8"
@@ -776,7 +776,7 @@ export function UnifiedEvalWorkbench({
                 <ActionButton
                   size="sm"
                   variant="plain"
-                  className="h-8 gap-1.5"
+                  className="h-8 gap-1.5 px-2.5 text-[12px]"
                   title="查看全局裁判模板与评分规则"
                   onClick={() => void openJudgeModal()}
                 >
@@ -787,7 +787,7 @@ export function UnifiedEvalWorkbench({
                 <ActionButton
                   size="sm"
                   variant="plain"
-                  className="h-8 gap-1.5"
+                  className="h-8 gap-1.5 px-2.5 text-[12px]"
                   disabled={reports.length < 2}
                   title={reports.length < 2 ? '至少运行两次验收后可对比历史变化' : '横向对比两份验收记录'}
                   onClick={() => openCompareMode()}
@@ -801,7 +801,7 @@ export function UnifiedEvalWorkbench({
                     size="sm"
                     variant="default"
                     tone="danger"
-                    className="h-8 gap-1.5"
+                    className="h-8 gap-1.5 px-3.5 text-[12px] font-medium"
                     disabled={liveProgress?.cancelling === true}
                     onClick={() => void handleCancelRun()}
                   >
@@ -813,7 +813,7 @@ export function UnifiedEvalWorkbench({
                     size="sm"
                     variant="solid"
                     tone="accent"
-                    className="h-8 gap-1.5"
+                    className="h-8 gap-1.5 px-3.5 text-[12px] font-medium"
                     onClick={() => void runEval()}
                   >
                     <Play size={12} />
@@ -1067,7 +1067,7 @@ export function UnifiedEvalWorkbench({
                                         style={{ background: isRunningThis ? 'var(--accent)' : dotColor }}
                                       />
                                       <span
-                                        className="shrink-0 tabular-nums text-[12px]"
+                                        className="w-9 shrink-0 tabular-nums text-[12px]"
                                         style={{
                                           fontWeight: active ? 600 : 500,
                                           color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
@@ -1142,25 +1142,50 @@ export function UnifiedEvalWorkbench({
                 </div>
               ) : (
                 <div className="scrollbar-hover min-h-0 flex-1 overflow-y-auto px-6 py-5 space-y-4">
-                  {/* 题头：大标题 + 柔和胶囊标签 + 右侧动作（对齐「提示词」右栏顶栏） */}
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1 space-y-2">
+                  {/* 题头：大标题 + 单行轻量元信息（不与下方胶囊 Tab 叠罗汉）+ 右侧紧凑操作 */}
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1 space-y-1.5">
                       <h3 className="m-0 text-[15px] font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
                         {activeCase.id} · {activeCase.description}
                       </h3>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {activeCase.result ? (
-                          <Badge tone={activeCase.result.pass ? 'success' : 'danger'}>
-                            {activeCase.result.pass ? '通过' : '失败'}
-                          </Badge>
-                        ) : (
-                          <Badge tone="neutral">未测</Badge>
-                        )}
-                        <Badge tone="neutral">{DIFFICULTY_LABEL[activeCase.difficulty]}</Badge>
-                        {activeCase.result && (
-                          <span className="ml-1 tabular-nums text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                            {activeCase.model ?? ''}{activeCase.model ? ' · ' : ''}{activeCase.result.avgDurationMs} ms
+                      <div className="flex flex-wrap items-center gap-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span
+                            className="h-1.5 w-1.5 rounded-full"
+                            style={{
+                              background: !activeCase.result
+                                ? 'var(--border-color)'
+                                : activeCase.result.pass
+                                  ? 'var(--success, #16a34a)'
+                                  : 'var(--danger, #dc2626)',
+                            }}
+                          />
+                          <span
+                            style={{
+                              color: !activeCase.result
+                                ? 'var(--text-muted)'
+                                : activeCase.result.pass
+                                  ? 'var(--success, #16a34a)'
+                                  : 'var(--danger, #dc2626)',
+                              fontWeight: activeCase.result ? 500 : 400,
+                            }}
+                          >
+                            {!activeCase.result ? '未测' : activeCase.result.pass ? '通过' : '失败'}
                           </span>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{DIFFICULTY_LABEL[activeCase.difficulty]}</span>
+                        {activeCase.result && (
+                          <>
+                            {activeCase.model && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>{activeCase.model}</span>
+                              </>
+                            )}
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">{activeCase.result.avgDurationMs} ms</span>
+                          </>
                         )}
                       </div>
                     </div>
@@ -1169,17 +1194,18 @@ export function UnifiedEvalWorkbench({
                       <ActionButton
                         size="sm"
                         variant="plain"
-                        className="h-8 gap-1.5"
+                        className="h-8 gap-1.5 px-2.5 text-[12px]"
+                        aria-label="复制诊断包"
                         title="复制题目、System Prompt、实际回复与判定依据"
                         onClick={() => void handleCopyDiagnostic()}
                       >
                         {copiedDiag ? <Check size={12} /> : <Copy size={12} />}
-                        <span>{copiedDiag ? '已复制' : '复制诊断包'}</span>
+                        <span>{copiedDiag ? '已复制' : '复制'}</span>
                       </ActionButton>
                       <ActionButton
                         size="sm"
                         variant="default"
-                        className="h-8"
+                        className="h-8 px-3 text-[12px]"
                         disabled={runningTarget !== null}
                         onClick={() => void runEval([activeCase.id])}
                       >
@@ -1188,7 +1214,7 @@ export function UnifiedEvalWorkbench({
                     </div>
                   </div>
 
-                  {/* 三标签切换：与「提示词」统一的柔和胶囊，彻底告别翘边底线 */}
+                  {/* 三标签切换：页面右栏唯一一排可点击胶囊 */}
                   <div className="flex items-center gap-1">
                     {([
                       ['dialogue', '对话与结论'],
@@ -1202,7 +1228,7 @@ export function UnifiedEvalWorkbench({
                           size="sm"
                           variant="plain"
                           onClick={() => setDetailTab(key)}
-                          className="rounded-[var(--radius-control)]"
+                          className="rounded-[var(--radius-control)] text-[12px]"
                           style={active
                             ? { background: 'var(--accent-subtle)', color: 'var(--accent-fg)', fontWeight: 500 }
                             : { color: 'var(--text-muted)' }}
@@ -1213,8 +1239,28 @@ export function UnifiedEvalWorkbench({
                     })}
                   </div>
 
-                  {/* 标签 1：对话与结论 */}
-                  <div hidden={detailTab !== 'dialogue'} className={detailTab === 'dialogue' ? 'flex flex-col gap-3.5' : 'hidden'}>
+                  {/* 标签 1：对话与结论（严格按真实 LLM 上下文顺序：System Prompt → 用户提问 → Agent 实际回复） */}
+                  <div hidden={detailTab !== 'dialogue'} className={detailTab === 'dialogue' ? 'flex flex-col gap-3' : 'hidden'}>
+                    {displaySystemPrompt && (
+                      <details className="group rounded-[var(--radius-md)]">
+                        <summary
+                          className="flex cursor-pointer select-none items-center gap-1.5 rounded-[var(--radius-md)] px-2.5 py-1.5 text-[12px] transition-colors hover:bg-[var(--hover-overlay)]"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          <span>System Prompt</span>
+                          <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                            （{displaySystemPrompt.length} 字{displayToolNames.length > 0 ? ` · 工具：${displayToolNames.join(', ')}` : ''}）
+                          </span>
+                        </summary>
+                        <pre
+                          className="mt-1.5 mb-0 whitespace-pre-wrap break-words rounded-[var(--radius-md)] border px-4 py-3.5 font-sans text-[12px] leading-relaxed"
+                          style={{ background: 'var(--bg-secondary)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                        >
+                          {displaySystemPrompt}
+                        </pre>
+                      </details>
+                    )}
+
                     {displayMessages.length > 0 && (
                       <div
                         data-testid="unified-case-prompt-preview"
@@ -1239,23 +1285,6 @@ export function UnifiedEvalWorkbench({
                           </div>
                         ))}
                       </div>
-                    )}
-
-                    {displaySystemPrompt && (
-                      <details
-                        className="rounded-[var(--radius-md)] border px-4 py-2.5 text-[12px]"
-                        style={{ borderColor: 'var(--border-subtle)' }}
-                      >
-                        <summary className="cursor-pointer select-none font-medium" style={{ color: 'var(--text-secondary)' }}>
-                          System Prompt（{displaySystemPrompt.length} 字）{displayToolNames.length > 0 ? ` · 工具：${displayToolNames.join(', ')}` : ''}
-                        </summary>
-                        <pre
-                          className="mt-2.5 mb-0 whitespace-pre-wrap break-words font-sans text-[12px] leading-relaxed"
-                          style={{ color: 'var(--text-secondary)' }}
-                        >
-                          {displaySystemPrompt}
-                        </pre>
-                      </details>
                     )}
 
                     {activeTrial && (

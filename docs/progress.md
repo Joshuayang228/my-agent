@@ -2,7 +2,7 @@
 
 工作区多批改动系统收口与全量验证（2026-12-03）：补齐主进程统一调用链上下文传播（`trace-context` / `task-queue` / `moments` / `llm/index`）、`debug:inspect` 只读诊断脚本、Embedding 不支持端点 30 分钟退避缓存、`app-icon-service` / `global-shortcut-service` 与 `companion_set_app_icon` 工具；同步完成前端 Foundation 2.0 原语收敛、设置 9 子页 2.0 表面统一、Debug 统一调用链工作台与 Chat 诊断抽屉、Playground 旧候选清理，补齐冻结施工合同标记与回归单测。
 
-质量验收 2.0 架构升级与工作台三段式重构落地（2026-12-02）：完成确定性 Harness 测试（C01/C02/F08/P01）迁移至 `vitest` 单测、`runUnifiedEval` 实时进度推送与 `AbortSignal` 安全取消、被测模型与独立裁判模型（Judge）解耦与持久化、声明式 JSON 动态题库加载（`evals/custom/*.json` + `skills/*/evals.json` + `roles/*/evals.json`）与调用链一键沉淀弹窗；`UnifiedEvalWorkbench` 全面对齐「提示词」设计语言（三大分类柔和选中胶囊 + 32px 等高配置栏 + 左右独立纸白卡 + 左栏可折叠子题库树 + 右栏柔和浅灰阅读区，移除左侧竖线、虚线废话框与未测零值统计）；同时修复新对话打招呼主动报备书架/日程状态的问题并沉淀首道声明式回归题 `U01`。
+质量验收 2.0 架构升级与工作台三段式重构落地（2026-12-02）：完成确定性 Harness 测试（C01/C02/F08/P01）迁移至 `vitest` 单测、`runUnifiedEval` 实时进度推送与 `AbortSignal` 安全取消、被测模型与独立裁判模型（Judge）解耦与持久化、声明式 JSON 动态题库加载（`evals/custom/*.json` + `skills/*/evals.json` + `roles/*/evals.json`）与调用链一键沉淀弹窗；`UnifiedEvalWorkbench` 全面对齐「提示词」设计语言（三大分类柔和选中胶囊 + 32px 等高格式塔配置栏 + 左右独立纸白卡 + 左栏可折叠子题库树与等宽对齐题号 + 右栏单行状态元信息、无边框前置 System Prompt 折叠行与柔和浅灰阅读区）；同时修复新对话打招呼主动报备书架/日程状态的问题并沉淀首道声明式回归题 `U01`。
 
 右侧工作区批次 2（Markdown 类 Typora 所见即所得 + 代码/文本原地编辑）落地（2026-11-25）：新增安全写回 IPC `project:writeFile`（四处同步）、`MarkdownWysiwygEditor.tsx`（TipTap v3 + `@tiptap/markdown` + YAML Frontmatter 保护 + 所见即所得/源码切换 + 划词批注）与 `CodeMirrorEditor.tsx`（CodeMirror 6 多语言高亮编辑），全线接入批次 1 的未保存三态防丢保护与外部修改防覆盖机制。浏览器与 HTML 相关改动保持以并发协作方为准，本轮未再改动。
 
