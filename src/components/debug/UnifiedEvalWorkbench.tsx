@@ -1045,80 +1045,65 @@ export function UnifiedEvalWorkbench({
                                   ? 'var(--success, #16a34a)'
                                   : 'var(--danger, #dc2626)'
                               return (
-                                <div
+                                <ActionButton
                                   key={item.id}
-                                  className="group flex items-center gap-1.5 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors hover:bg-[var(--hover-overlay)]"
-                                  style={active ? { background: 'var(--accent-subtle)' } : undefined}
+                                  variant="plain"
+                                  onClick={() => {
+                                    if (!isActiveSuite) {
+                                      handleSuiteChange(suiteMeta.id)
+                                    }
+                                    setSelectedCaseId(item.id)
+                                  }}
+                                  className="flex !h-auto !min-h-[34px] w-full items-center justify-start gap-2 rounded-[var(--radius-md)] !border-0 px-2.5 py-2 text-left"
+                                  style={active
+                                    ? { background: 'var(--accent-subtle)', color: 'var(--accent-fg)' }
+                                    : { color: 'var(--text-primary)' }}
                                 >
-                                  <ActionButton
-                                    variant="plain"
-                                    onClick={() => {
-                                      if (!isActiveSuite) {
-                                        handleSuiteChange(suiteMeta.id)
-                                      }
-                                      setSelectedCaseId(item.id)
+                                  <span
+                                    className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                    style={{ background: isRunningThis ? 'var(--accent)' : dotColor }}
+                                  />
+                                  <span
+                                    className="w-9 shrink-0 tabular-nums text-[12px]"
+                                    style={{
+                                      fontWeight: active ? 600 : 500,
+                                      color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
                                     }}
-                                    className="block !h-auto !min-h-0 min-w-0 flex-1 justify-start !border-0 !bg-transparent p-0 text-left hover:!bg-transparent"
-                                    style={{ color: active ? 'var(--accent-fg)' : 'var(--text-primary)' }}
                                   >
-                                    <div className="flex w-full min-w-0 items-center gap-2">
-                                      <span
-                                        className="h-1.5 w-1.5 shrink-0 rounded-full"
-                                        style={{ background: isRunningThis ? 'var(--accent)' : dotColor }}
-                                      />
-                                      <span
-                                        className="w-9 shrink-0 tabular-nums text-[12px]"
-                                        style={{
-                                          fontWeight: active ? 600 : 500,
-                                          color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                                        }}
-                                      >
-                                        {item.id}
-                                      </span>
-                                      <span
-                                        className="min-w-0 flex-1 truncate text-[12.5px]"
-                                        style={{
-                                          fontWeight: active ? 500 : 400,
-                                          color: active ? 'var(--accent-fg)' : 'var(--text-primary)',
-                                        }}
-                                      >
-                                        {item.description}
-                                      </span>
-                                      {item.reviewEntry && (
-                                        <span
-                                          className="shrink-0 whitespace-nowrap text-[10.5px] font-medium"
-                                          style={{
-                                            color: item.reviewEntry.verdict === 'pass'
-                                              ? 'var(--success, #16a34a)'
-                                              : item.reviewEntry.verdict === 'revise'
-                                                ? 'var(--danger, #dc2626)'
-                                                : 'var(--text-muted)',
-                                          }}
-                                        >
-                                          {VERDICT_META[item.reviewEntry.verdict].label}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </ActionButton>
-
-                                  <ActionButton
-                                    variant="plain"
-                                    title={item.result ? `重新运行 ${item.id}` : `运行 ${item.id}`}
-                                    aria-label={item.result ? `单独重跑 ${item.id}` : `单独运行 ${item.id}`}
-                                    disabled={runningTarget !== null}
-                                    onClick={() => void runEval([item.id])}
-                                    className={`min-h-0 shrink-0 rounded-[var(--radius-control)] !border-0 bg-transparent p-1 transition-opacity ${
-                                      active || isRunningThis ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
-                                    }`}
-                                    style={{ color: isRunningThis ? 'var(--accent)' : 'var(--text-muted)' }}
+                                    {item.id}
+                                  </span>
+                                  <span
+                                    className="min-w-0 flex-1 truncate text-[12.5px]"
+                                    style={{
+                                      fontWeight: active ? 500 : 400,
+                                      color: active ? 'var(--accent-fg)' : 'var(--text-primary)',
+                                    }}
                                   >
-                                    {item.result || isRunningThis ? (
-                                      <RotateCcw size={12} className={isRunningThis ? 'animate-spin' : undefined} />
-                                    ) : (
-                                      <Play size={11} />
-                                    )}
-                                  </ActionButton>
-                                </div>
+                                    {item.description}
+                                  </span>
+                                  {isRunningThis && (
+                                    <RotateCcw
+                                      size={12}
+                                      className="shrink-0 animate-spin"
+                                      style={{ color: 'var(--accent)' }}
+                                      aria-label={`正在运行 ${item.id}`}
+                                    />
+                                  )}
+                                  {!isRunningThis && item.reviewEntry && (
+                                    <span
+                                      className="shrink-0 whitespace-nowrap text-[10.5px] font-medium"
+                                      style={{
+                                        color: item.reviewEntry.verdict === 'pass'
+                                          ? 'var(--success, #16a34a)'
+                                          : item.reviewEntry.verdict === 'revise'
+                                            ? 'var(--danger, #dc2626)'
+                                            : 'var(--text-muted)',
+                                      }}
+                                    >
+                                      {VERDICT_META[item.reviewEntry.verdict].label}
+                                    </span>
+                                  )}
+                                </ActionButton>
                               )
                             })
                           )}
