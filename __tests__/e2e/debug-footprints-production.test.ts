@@ -47,7 +47,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await expect(trips.locator('[data-travel-group="unknown"] [data-record-id="unknown"]')).toBeVisible()
     await expect(trips.locator('[data-record-id="bad"]')).toContainText('资料不完整')
     await trips.getByRole('button', { name: '日期损坏', exact: true }).click()
-    await expect(detail).toContainText('不据此确认实际出发')
+    await expect(detail).toContainText('资料不完整，以下为原始记录')
     await expect(detail.locator('.debug-travel-stop')).toHaveCount(3)
     await expect(detail.locator('.debug-travel-stop').first()).toContainText('日期未提供')
     await trips.getByRole('button', { name: '未知类型', exact: true }).click()

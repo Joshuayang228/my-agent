@@ -27,6 +27,6 @@ export function projectGrowthRecords(records: readonly DebugEvidenceRecord[], ti
 export function growthFields(item: ProjectedGrowth): Array<[string, string]> {
   return [['来源', item.record.source], ['记录标识', item.id],
     ...(item.kind === 'current' || item.kind === 'history' ? [['版本', item.version === undefined ? '未记录' : `v${item.version}`], [item.kind === 'history' ? '版本创建时间' : '覆盖更新时间', item.at]] as Array<[string, string]> : []),
-    ...(item.kind === 'default' ? [['定义性质', '已读 Role Pack 默认，不冒充用户覆盖']] as Array<[string, string]> : []),
+    ...(item.kind === 'default' ? [['定义性质', '默认配置']] as Array<[string, string]> : []),
     ...(item.kind === 'reflection' ? [['最后运行', item.lastRunAt], ['结果性质', '已保存的运行结果摘要，不是隐藏思维'], ['门闸判断', '本查询未提供，不推算下一次运行时间']] as Array<[string, string]> : [])]
 }

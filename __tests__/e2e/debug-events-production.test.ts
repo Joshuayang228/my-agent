@@ -31,7 +31,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
     const panel = page.getByTestId('dev-panel'), nav = panel.getByRole('navigation'), events = panel.getByTestId('debug-evidence-events'), detail = events.getByRole('article', { name: '运行事件详情' }), rows = events.locator('[data-record-id]')
     await nav.getByRole('button', { name: '实时事件', exact: true }).click()
-    await expect(events).toContainText('不代表运行时没有发生事件')
+    await expect(events).toContainText('当前窗口尚未捕获实时事件')
     await page.evaluate(() => {
       const state = (window as unknown as { __eventsTest: { emit: (event: Record<string, unknown>) => void } }).__eventsTest
       state.emit({ type: 'text', content: '文本片段。'.repeat(30) })
@@ -89,7 +89,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await events.getByText('来源与诊断边界', { exact: true }).click()
     await expect(events).toContainText('前 80 字符')
     await events.getByRole('button', { name: '浏览当前调用链', exact: true }).click()
-    await expect(panel.getByTestId('debug-evidence-traces')).toContainText('不代表运行时没有调用')
+    await expect(panel.getByTestId('debug-evidence-traces')).toContainText('当前窗口没有捕获到 Span 记录')
     await nav.getByRole('button', { name: '实时事件', exact: true }).click()
     await expect(rows).toHaveCount(501)
     await page.evaluate(() => (window as unknown as { __eventsTest: { complete: () => void } }).__eventsTest.complete())

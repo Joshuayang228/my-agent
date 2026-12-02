@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test, expect, type ElectronApplication } from '@playwright/test'
 import { _electron as electron } from 'playwright'
-import { DEBUG_PERSPECTIVES } from '../../src/shared/debug-navigation'
+import { DEBUG_PERSPECTIVES, resolveWorkbenchLocation } from '../../src/shared/debug-navigation'
 import { DEBUG_EVIDENCE_VIEWS } from '../../src/shared/debug-evidence'
 import { SPACING } from '../../src/shared/content-layout'
 
@@ -73,12 +73,21 @@ test('正式 Debug 全导航与真实只读接口', async ({}, info) => {
     expect(evidence.roleSources.length).toBeGreaterThan(0)
     await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
     const panel = page.getByTestId('dev-panel')
+    await expect(panel.getByTestId('debug-overview')).toBeVisible()
     for (const [theme, width] of [['porcelain-blue', 1096], ['yao-stone', 600]] as const) {
       await page.setViewportSize({ width, height: 800 })
       await page.evaluate(theme => document.documentElement.setAttribute('data-theme', theme), theme)
       for (const entry of DEBUG_PERSPECTIVES) {
-        await panel.getByRole('navigation').getByRole('button', { name: entry.label, exact: true }).click()
-        await expect(panel.getByRole('heading', { name: entry.label, exact: true, level: 1 })).toBeVisible()
+        const { section, tab } = resolveWorkbenchLocation(entry.id)
+        if (width >= 768) {
+          await panel.getByRole('navigation').getByRole('button', { name: section.label, exact: true }).click()
+        } else {
+          await panel.getByRole('tablist', { name: '调试分区切换' }).getByRole('tab', { name: section.label, exact: true }).click()
+        }
+        await expect(panel.getByRole('heading', { name: section.label, exact: true, level: 1 })).toBeVisible()
+        if (tab) {
+          await panel.getByRole('tablist', { name: `${section.label}子视图` }).getByRole('tab', { name: tab.label, exact: true }).click()
+        }
         await expect(panel.getByText(/正在读取/)).toHaveCount(0)
         await expect(panel.getByText(/读取失败|此页面需要桌面应用|需要 Electron 环境/)).toHaveCount(0)
         if (entry.id === 'assets') {
@@ -141,7 +150,7 @@ test('正式 Debug 全导航与真实只读接口', async ({}, info) => {
         if (entry.id === 'memories') {
           const memory = panel.getByTestId('debug-evidence-memories')
           expect(await memory.locator('[data-record-id]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-record-id')).sort())).toEqual(memoryRecords.map(record => record.id).sort())
-          await expect(memory.getByRole('combobox', { name: '记忆人物范围' })).toHaveValue(roleId)
+          await expect(panel.getByRole('combobox', { name: '诊断人物' }).first()).toHaveValue(roleId)
           if (!memoryRecords.length) await expect(memory).toContainText('不代表系统没有长期记忆')
           await memory.getByText('查询边界与关联入口', { exact: true }).click()
           await expect(memory).toContainText('画像查询的非反馈资料可跨桶读取')
@@ -149,7 +158,7 @@ test('正式 Debug 全导航与真实只读接口', async ({}, info) => {
         if (entry.id === 'traces') {
           const traces = panel.getByTestId('debug-evidence-traces')
           expect(await traces.locator('[data-record-id]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-record-id')).sort())).toEqual([...new Set(traceSnapshot.spans.map(span => span.id))].sort())
-          if (!traceSnapshot.spans.length) await expect(traces).toContainText('不代表运行时没有调用')
+          if (!traceSnapshot.spans.length) await expect(traces).toContainText('当前窗口没有捕获到 Span 记录')
           await traces.getByText('统计与使用量', { exact: true }).click()
           await expect(traces).toContainText('前台输入 / 输出')
           await traces.getByText('来源与诊断边界', { exact: true }).click()
@@ -189,7 +198,7 @@ test('正式 Debug 全导航与真实只读接口', async ({}, info) => {
           expect(saved.state).toBe('ready')
           await expect(proactive).toContainText('界面已呈现不代表用户已读')
           expect(await proactive.locator('[data-record-id]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-record-id')).sort())).toEqual(saved.records.map(row => row.id).sort())
-          await expect(proactive.getByLabel('诊断人物')).toHaveValue(roleId)
+          await expect(panel.getByLabel('诊断人物').first()).toHaveValue(roleId)
         }
         if (entry.id === 'relations') {
           const contacts = panel.getByTestId('debug-evidence-relations')
@@ -252,7 +261,9 @@ test('正式人格报告与真实审阅保存刷新清空', async ({}, info) => 
     await page.evaluate(() => window.electronAPI.settings.set('developerMode', 'true')); await page.reload()
     await expect(page.getByTestId('settings-panel')).toBeVisible(); await page.getByTestId('settings-back').click()
     await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
-    const panel = page.getByTestId('dev-panel'); await panel.getByRole('navigation').getByRole('button', { name: '人格验收', exact: true }).click()
+    const panel = page.getByTestId('dev-panel')
+    await panel.getByRole('navigation').getByRole('button', { name: '质量验收', exact: true }).click()
+    await panel.getByRole('tablist', { name: '质量验收子视图' }).getByRole('tab', { name: '人格验收', exact: true }).click()
     const persona = panel.getByTestId('persona-eval-panel')
     await persona.getByRole('combobox', { name: '选择 Eval 历史报告' }).selectOption(name)
     await persona.locator('[data-case-id="P0"] > button').click()
@@ -265,7 +276,7 @@ test('正式人格报告与真实审阅保存刷新清空', async ({}, info) => 
     await expect(review.getByText('已审阅 · 通过', { exact: true })).toBeVisible()
     const stored = await page.evaluate(name => window.electronAPI.debug.personaEvalHumanReviewsList(name), name)
     expect(stored).toHaveLength(1); expect(stored[0].notes).toBe('真实 IPC 独立保存，不改自动判定'); expect(stored[0].trialId).toBe('P0-trial-1')
-    await panel.getByRole('button', { name: '刷新当前分区', exact: true }).click()
+    await panel.getByRole('button', { name: '刷新当前调试分区', exact: true }).click()
     await expect(review.locator('textarea')).toHaveValue('真实 IPC 独立保存，不改自动判定')
     await expect(persona).toContainText('报告标记：未通过')
     await page.screenshot({ path: info.outputPath('persona-real-review.png') })
@@ -304,6 +315,8 @@ test('正式提示词审阅真实注册目录与共享间距', async ({}, info) 
     const main = prompts.find(asset => asset.purpose === '主对话语义模块编译')!
     expect(main).toBeDefined()
     await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
+    const panel = page.getByTestId('dev-panel')
+    await panel.getByRole('navigation').getByRole('button', { name: '提示词与资产', exact: true }).click()
     const workbench = page.getByTestId('registered-asset-workbench')
     await expect(workbench.getByLabel('目录计数')).toContainText(`提示词 ${prompts.length} 项`)
     await workbench.getByRole('combobox', { name: '目录范围' }).selectOption('other')
@@ -328,6 +341,7 @@ test('正式提示词审阅真实注册目录与共享间距', async ({}, info) 
       await expect(page.locator('#startup-splash')).toBeHidden()
       if (await page.getByTestId('settings-panel').isVisible()) await page.getByTestId('settings-back').click()
       await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
+      await panel.getByRole('navigation').getByRole('button', { name: '提示词与资产', exact: true }).click()
       await workbench.getByRole('textbox').fill(main.key)
       await workbench.locator('[data-asset-key]').filter({ hasText: main.name }).click()
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)

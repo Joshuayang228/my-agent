@@ -8,6 +8,14 @@ import { TabStrip } from '../../foundation/TabStrip'
 import { AnnotationQueueDrawer } from './preview/AnnotationQueueDrawer'
 import { UnsavedChangesModal } from './preview/UnsavedChangesModal'
 import { formatAnnotationQueueForChat, type AnnotationQueueItem } from './preview/annotation-format'
+import {
+  addWorkspaceAnnotation,
+  clearAllFileAnnotateModes,
+  clearFileAnnotateMode,
+  clearWorkspaceAnnotations,
+  removeWorkspaceAnnotation,
+  useWorkspaceAnnotations,
+} from './preview/annotation-store'
 
 export type WorkspaceFileSaveHandler = () => Promise<{ ok: boolean; error?: string }>
 
@@ -23,7 +31,7 @@ export interface WorkspaceFilesStateOptions {
   projectPath: string | null
   previewData?: FileBrowserPreviewData
   onContextChange?: (focus: WorkspaceChatFocus | undefined) => void
-  onTakeToChat?: (opts: { text: string }) => void
+  onTakeToChat?: (opts: { text: string; directSend?: boolean }) => void
 }
 
 /**
@@ -41,7 +49,7 @@ export function useWorkspaceFilesState({
   const [files, setFiles] = useState<FileBrowserPreviewFile[]>(() => (initial ? [initial] : []))
   const [activePath, setActivePath] = useState<string | null>(() => initial?.path ?? null)
   const [recentOrder, setRecentOrder] = useState<string[]>(() => (initial ? [initial.path] : []))
-  const [annotationQueue, setAnnotationQueue] = useState<AnnotationQueueItem[]>([])
+  const annotationQueue = useWorkspaceAnnotations()
   const [copiedPath, setCopiedPath] = useState<string | null>(null)
   const [dirtyPaths, setDirtyPaths] = useState<string[]>([])
   const [externalChangedPath, setExternalChangedPath] = useState<string | null>(null)
@@ -58,7 +66,6 @@ export function useWorkspaceFilesState({
 
   const requests = useRef(new Map<string, number>())
   const sequence = useRef(0)
-  const queueSequence = useRef(1)
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => {
@@ -74,7 +81,8 @@ export function useWorkspaceFilesState({
     setFiles(nextFiles)
     setActivePath(nextPath)
     setRecentOrder(nextOrder)
-    setAnnotationQueue([])
+    clearWorkspaceAnnotations()
+    clearAllFileAnnotateModes()
     setCopiedPath(null)
     setDirtyPaths([])
     setExternalChangedPath(null)
@@ -157,6 +165,7 @@ export function useWorkspaceFilesState({
   const forceCloseFile = useCallback((path: string) => {
     requests.current.delete(path)
     saveHandlersRef.current.delete(path)
+    clearFileAnnotateMode(path)
     const remaining = filesRef.current.filter((file) => file.path !== path)
     const nextOrder = recentOrderRef.current.filter((item) => item !== path)
     const nextActive = activePathRef.current === path
@@ -248,24 +257,23 @@ export function useWorkspaceFilesState({
 
   const handleQueueAnnotation = onTakeToChat
     ? (item: Omit<AnnotationQueueItem, 'id' | 'createdAt'>) => {
-        const id = `wf-ann-${queueSequence.current++}`
-        setAnnotationQueue((prev) => [...prev, { ...item, id, createdAt: Date.now() }])
+        addWorkspaceAnnotation(item)
       }
     : undefined
 
   const removeQueuedAnnotation = useCallback((id: string) => {
-    setAnnotationQueue((prev) => prev.filter((item) => item.id !== id))
+    removeWorkspaceAnnotation(id)
   }, [])
 
   const clearAnnotationQueue = useCallback(() => {
-    setAnnotationQueue([])
+    clearWorkspaceAnnotations()
   }, [])
 
   const handleSendQueue = useCallback(() => {
     if (!onTakeToChat || annotationQueue.length === 0) return
     const merged = formatAnnotationQueueForChat(annotationQueue)
-    if (merged) onTakeToChat({ text: merged })
-    setAnnotationQueue([])
+    if (merged) onTakeToChat({ text: merged, directSend: true })
+    clearWorkspaceAnnotations()
   }, [onTakeToChat, annotationQueue])
 
   // 背景：后台读取可能晚于当前文件完成；由选中项派生而非由每次完成回调发布，缓存切换与关闭也必须同步上下文。
@@ -311,11 +319,13 @@ interface WorkspaceFilesPanelProps {
   projectPath: string | null
   previewData?: FileBrowserPreviewData
   onContextChange?: (focus: WorkspaceChatFocus | undefined) => void
-  onTakeToChat?: (opts: { text: string }) => void
+  onTakeToChat?: (opts: { text: string; directSend?: boolean }) => void
   /** 由上层融合顶栏托管标签与目录抽屉开关时传入共享状态 */
   externalState?: WorkspaceFilesState
   /** 为 true 时隐藏面板内置标签条，由外部融合顶栏承载 */
   headless?: boolean
+  /** 当前面板在右坞中是否处于激活可见状态（控制全局批注快捷键归属，默认 true） */
+  active?: boolean
   drawerOpen?: boolean
   onDrawerOpenChange?: (open: boolean) => void
 }
@@ -349,6 +359,7 @@ function FilesWorkspaceContent({
   onTakeToChat,
   state,
   headless = false,
+  active = true,
   drawerOpen: controlledDrawerOpen,
   onDrawerOpenChange,
 }: WorkspaceFilesPanelProps & { state: WorkspaceFilesState }) {
@@ -396,7 +407,7 @@ function FilesWorkspaceContent({
   }, [drawerOpen, files.length, setDrawerOpen])
 
   const handleDirectSend = onTakeToChat
-    ? (text: string) => onTakeToChat({ text })
+    ? (text: string) => onTakeToChat({ text, directSend: true })
     : undefined
 
   const handleSelectFromTree = (path: string) => {
@@ -407,15 +418,6 @@ function FilesWorkspaceContent({
   // CodeBlock 自带右上角复制按钮，代码文件外层不再重复显示第二个复制图标
   const canCopyMarkdown = Boolean(activeFile && activeFile.kind === 'text' && activeFile.languageHint === 'markdown')
   const canOpenExternal = Boolean(activeFile?.path && !previewData)
-  const isRichPreview = Boolean(
-    activeFile && (
-      activeFile.kind === 'spreadsheet'
-      || activeFile.kind === 'docx'
-      || activeFile.kind === 'pdf'
-      || activeFile.kind === 'pptx'
-      || (activeFile.kind === 'text' && activeFile.languageHint === 'html')
-    ),
-  )
 
   return (
     <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="workspace-files-layout">
@@ -425,6 +427,7 @@ function FilesWorkspaceContent({
             projectPath={projectPath}
             embedded
             mode="files"
+            hideProjectHeader={headless}
             previewData={previewData}
             previewState={activeFile}
             onFileSelect={handleSelectFromTree}
@@ -488,42 +491,10 @@ function FilesWorkspaceContent({
             </div>
           )}
 
-          {headless && !isRichPreview && (canCopyMarkdown || canOpenExternal) && activeFile && (
-            <div
-              className="flex h-8 shrink-0 select-none items-center justify-between gap-2 px-4 text-[11px]"
-              style={{ background: 'var(--card-bg)', color: 'var(--text-muted)' }}
-            >
-              <span className="min-w-0 truncate" title={activeFile.path}>
-                {/[/\\]/.test(activeFile.path) ? activeFile.path.replace(/[/\\][^/\\]+$/, '/') : ''}
-              </span>
-              <div className="flex shrink-0 items-center gap-0.5">
-                {canCopyMarkdown && (
-                  <IconButton
-                    label="复制正文"
-                    title={copiedPath === activeFile.path ? '已复制' : '复制正文'}
-                    size={24}
-                    style={{ color: copiedPath === activeFile.path ? 'var(--success)' : 'var(--text-muted)' }}
-                    onClick={() => { void handleCopyActiveFile() }}
-                  >
-                    {copiedPath === activeFile.path ? <Check size={12} /> : <Copy size={12} />}
-                  </IconButton>
-                )}
-                {canOpenExternal && (
-                  <IconButton
-                    label="用系统应用打开"
-                    size={24}
-                    style={{ color: 'var(--text-muted)' }}
-                    onClick={() => { void handleOpenActiveExternal() }}
-                  >
-                    <ExternalLink size={12} />
-                  </IconButton>
-                )}
-              </div>
-            </div>
-          )}
-
           <AnnotationQueueDrawer
             items={annotationQueue}
+            activeFilePath={activePath}
+            shortcutActive={active}
             onRemove={removeQueuedAnnotation}
             onClear={clearAnnotationQueue}
             onSendAll={handleSendQueue}
@@ -577,14 +548,14 @@ function FilesWorkspaceContent({
         <>
           <div
             aria-hidden="true"
-            className="absolute inset-0 z-20 bg-black/15 transition-opacity"
+            className="absolute inset-0 z-[calc(var(--z-drawer)-1)] bg-black/15 transition-opacity"
             data-testid="workspace-file-drawer-backdrop"
             onClick={() => setDrawerOpen(false)}
           />
           <aside
             aria-label="文件目录抽屉"
             data-testid="workspace-file-tree-drawer"
-            className="absolute inset-y-0 left-0 z-30 flex w-[268px] max-w-[82%] flex-col border-r shadow-xl"
+            className="absolute inset-y-0 left-0 z-[var(--z-drawer)] flex w-[268px] max-w-[82%] flex-col border-r shadow-xl"
             style={{
               background: 'var(--bg-primary)',
               borderColor: 'var(--border-color)',
@@ -595,20 +566,11 @@ function FilesWorkspaceContent({
                 projectPath={projectPath}
                 embedded
                 mode="files"
+                hideProjectHeader
                 previewData={previewData}
                 previewState={activeFile}
                 onFileSelect={handleSelectFromTree}
                 onClose={() => setDrawerOpen(false)}
-                treeHeaderActions={
-                  <IconButton
-                    size={24}
-                    label="收起文件目录"
-                    onClick={() => setDrawerOpen(false)}
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    <PanelLeftClose size={13} />
-                  </IconButton>
-                }
               />
             </div>
           </aside>

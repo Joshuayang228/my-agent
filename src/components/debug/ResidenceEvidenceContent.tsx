@@ -34,9 +34,9 @@ export function ResidenceEvidenceContent({ result, loading, error, query, roleId
     {loading && <p className="debug-home-state" role="status">正在读取家居资料…</p>}
     {result?.issues.map((issue, index) => <p className="debug-home-state" role="status" key={index}>{issue}</p>)}
     {result?.state === 'ready' ? <>
-      {missing && <p className="debug-home-state" role="status">引用家居未在当前已读人物范围找到，未选择替代记录。{!items.length && '当前范围没有已读取家居资产；不推断默认住所或世界状态。'}</p>}
-      <p className="debug-home-range">{query ? `${matches.length} 项匹配 · ` : ''}{items.length} 项已读 · 总数未知</p>
-      {!matches.length && !(missing && !items.length) && <div className="debug-home-state" role="status"><p>{items.length ? '没有匹配的家居资料' : '该人物范围没有已读取家居资产；不推断默认住所或世界状态。'}</p>{query && <ActionButton onClick={() => onQueryChange('')}>清除搜索</ActionButton>}</div>}
+      {missing && <p className="debug-home-state" role="status">引用的家居记录未在当前人物范围内找到。</p>}
+      <p className="debug-home-range">{query ? `命中 ${matches.length} 项 · ` : ''}已加载 {items.length} 项</p>
+      {!matches.length && !(missing && !items.length) && <div className="debug-home-state" role="status"><p>{items.length ? '没有匹配的家居资料' : '当前人物暂无家居资产记录。'}</p>{query && <ActionButton onClick={() => onQueryChange('')}>清除搜索</ActionButton>}</div>}
       <ResidenceReading items={matches} allItems={items} selectedId={selectedId} query={query} onSelect={setSelectedId}
         afterList={result.hasMore && result.nextCursor && <ActionButton disabled={loading || Boolean(error)} onClick={onNext}>读取下一页</ActionButton>}
         renderDetail={item => {
@@ -48,7 +48,7 @@ export function ResidenceEvidenceContent({ result, loading, error, query, roleId
             {item.record.truncated && <p className="debug-home-state" role="status">正文或结构已截断。</p>}
             <details className="debug-prompt-provenance"><summary>完整字段</summary><dl className="debug-candidate-facts">{[...residenceFields(item), ['收录时间', snapshotTime(item.record.data.acquired_at, result.timezone)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></details>
             <div className="debug-home-related">{item.parentId && <ActionButton variant="plain" onClick={() => openParent(item)}>{item.kind === 'space' ? parent ? '查看所属住所' : '查看住所引用' : parent ? '查看所属空间' : '查看空间引用'}<ArrowUpRight size={14} /></ActionButton>}{item.record.links.map(link => <ActionButton key={`${link.view}:${link.id}`} variant="plain" onClick={() => onEvidence(link.view, link.id)}>{link.label}<ArrowUpRight size={14} /></ActionButton>)}<ActionButton variant="plain" onClick={() => onEvidence('character', '')}>查看人物定义<ArrowUpRight size={14} /></ActionButton><ActionButton variant="plain" onClick={() => onEvidence('location', '')}>查看当前位置<ArrowUpRight size={14} /></ActionButton></div>
-            <details className="debug-prompt-provenance"><summary>来源与原始记录</summary><p>只展示已读资产关系；陈列标记不等于当前使用，资产创建时间不代表购买时间。</p><p>{item.record.source} · {item.id} · {item.ownerId}</p><pre>{JSON.stringify(item.record.data, null, 2)}</pre></details>
+            <details className="debug-prompt-provenance"><summary>来源与原始记录</summary><p>{item.record.source} · {item.id} · {item.ownerId}</p><pre>{JSON.stringify(item.record.data, null, 2)}</pre></details>
           </>
         }} />
     </> : result && <p className="debug-home-state" role="status">{result.state === 'unavailable' ? '诊断源暂不可用' : '此类证据尚无独立读取源'} · {result.boundary}</p>}

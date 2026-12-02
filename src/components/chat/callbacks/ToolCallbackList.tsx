@@ -204,7 +204,7 @@ export function ToolCallbackList({
                   </span>
                 )}
                 {isActive && (
-                  <span className="ml-auto shrink-0 text-[11px]" style={{ color: 'var(--accent-fg)' }}>
+                  <span className="text-shimmer ml-auto shrink-0 text-[11px]">
                     {tool.status === 'pending' ? '准备中…' : '进行中…'}
                   </span>
                 )}

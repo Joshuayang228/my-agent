@@ -28,7 +28,7 @@ export function CultureEvidenceContent({ result, loading, error, query, roleId, 
     {loading && <p className="debug-culture-state" role="status">正在读取文化资料…</p>}
     {result?.issues.map((issue, index) => <p className="debug-culture-state" role="status" key={index}>{issue}</p>)}
     {result?.state === 'ready' ? <>
-      <TabStrip label="文化分类" variant="underline" items={CULTURE_CATEGORIES} activeId={category} onSelect={id => { setCategory(id); setSelectedId(undefined) }} />
+      <TabStrip label="文化分类" items={CULTURE_CATEGORIES} activeId={category} onSelect={id => { setCategory(id); setSelectedId(undefined) }} />
       {missing && <p className="debug-culture-state" role="status">引用文化未在当前已读人物范围找到，未选择替代记录。{!items.length && '当前范围没有已读取文化资产；不推断没有兴趣或从未体验。'}</p>}
       {items.length > 0 && <p className="debug-culture-range">{query || category !== 'all' ? `${matches.length} 项匹配 · ` : ''}{items.length} 项已读作品 · 总数未知</p>}
       {!matches.length && !(missing && !items.length) && <div className="debug-culture-state" role="status"><p>{items.length ? '没有匹配的文化资料' : '该人物范围没有已读取文化资产；不推断没有兴趣或从未体验。'}</p>{Boolean(query || category !== 'all') && <ActionButton onClick={() => { onQueryChange(''); setCategory('all') }}>清除筛选</ActionButton>}</div>}

@@ -17,6 +17,15 @@
   --motion-normal: 220ms;
   --motion-slow: 280ms;
   --motion-ease: ease;
+  /* 层级阶梯（唯一事实源，禁止手写 z-[34]/z-[60]/z-[100]/z-[9999] 等魔法数字） */
+  --z-base: 1;
+  --z-sticky: 20;
+  --z-floating: 30;
+  --z-drawer: 40;
+  --z-popover: 60;
+  --z-modal: 80;
+  --z-overlay-select: 90;
+  --z-toast: 100;
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
     "Microsoft YaHei", "Noto Sans SC", sans-serif;
   --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Songti SC", "Noto Serif SC", Georgia, serif;
@@ -697,9 +706,33 @@ html[data-font-scale="lg"] {
   visibility: hidden;
 }
 
+@keyframes text-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.text-shimmer {
+  background: linear-gradient(
+    110deg,
+    var(--text-muted) 25%,
+    var(--text-primary) 50%,
+    var(--text-muted) 75%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: text-shimmer 2s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sidebar-transition {
     transition: none;
+  }
+  .text-shimmer {
+    background: none;
+    color: var(--text-secondary);
+    animation: none;
   }
 }
 
@@ -1026,9 +1059,9 @@ html[data-font-scale="lg"] {
 }
 
 .workspace-subtoolbar {
-  height: 36px;
-  border-color: var(--border-subtle);
-  background: color-mix(in srgb, var(--bg-primary) 78%, var(--bg-secondary));
+  height: 44px;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--bg-secondary) 52%, var(--bg-primary));
 }
 
 .workspace-image-checker {
@@ -1117,8 +1150,9 @@ html[data-font-scale="lg"] {
   border-bottom: none;
 }
 
-/* docx-preview 高保真容器适配：去掉默认灰底包装，让纸面融入工作台并自适应窄宽 */
-.docx-preview-host .docx-wrapper {
+/* docx-preview 高保真容器适配：同时匹配默认 .docx-wrapper 与 className=".docx-preview-doc" 包装层，去掉灰底并交由外层容器按宽等比缩放 */
+.docx-preview-host .docx-wrapper,
+.docx-preview-host .docx-preview-doc-wrapper {
   background: transparent !important;
   padding: 0 !important;
   display: flex;
@@ -1126,15 +1160,14 @@ html[data-font-scale="lg"] {
   align-items: center;
   gap: 1rem;
 }
-.docx-preview-host .docx-wrapper > section.docx {
-  max-width: 100% !important;
+.docx-preview-host .docx-wrapper > section.docx,
+.docx-preview-host .docx-preview-doc-wrapper > section.docx-preview-doc {
   height: auto !important;
   min-height: auto !important;
   margin: 0 auto !important;
   border-radius: var(--radius-card);
   border: 1px solid var(--border-subtle);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05) !important;
-  overflow-x: auto;
 }
 
 /* pdfjs-dist 透明文字层：与 Canvas 精准叠合，文字透明且可划词高亮 */
@@ -1163,8 +1196,8 @@ html[data-font-scale="lg"] {
 .markdown-wysiwyg-prose .tiptap {
   outline: none;
   min-height: 300px;
-  font-size: 13.5px;
-  line-height: 1.75;
+  font-size: 13px;
+  line-height: 1.7;
   color: var(--text-primary);
 }
 .markdown-wysiwyg-prose .tiptap p.is-editor-empty:first-child::before {
@@ -1175,25 +1208,25 @@ html[data-font-scale="lg"] {
   color: var(--text-muted);
 }
 .markdown-wysiwyg-prose .tiptap h1 {
-  font-size: 1.45em;
+  font-size: 1.35em;
   font-weight: 700;
   line-height: 1.35;
-  margin: 0.4rem 0 0.75rem;
+  margin: 0.25rem 0 0.7rem;
   color: var(--text-primary);
 }
 .markdown-wysiwyg-prose .tiptap h2 {
-  font-size: 1.2em;
+  font-size: 1.12em;
   font-weight: 600;
   line-height: 1.4;
-  margin: 1.25rem 0 0.55rem;
+  margin: 1.15rem 0 0.5rem;
   padding-bottom: 0.3rem;
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-primary);
 }
 .markdown-wysiwyg-prose .tiptap h3 {
-  font-size: 1.06em;
+  font-size: 1.02em;
   font-weight: 600;
-  margin: 1rem 0 0.4rem;
+  margin: 0.9rem 0 0.35rem;
   color: var(--text-primary);
 }
 .markdown-wysiwyg-prose .tiptap p {
@@ -1224,11 +1257,13 @@ html[data-font-scale="lg"] {
   user-select: none;
 }
 .markdown-wysiwyg-prose .tiptap blockquote {
-  margin: 0.75rem 0;
-  padding: 0.5rem 0.9rem;
-  border-left: 3px solid var(--accent);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-  background: color-mix(in srgb, var(--bg-secondary) 62%, var(--card-bg));
+  margin: 0.7rem 0;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 85%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg-secondary) 34%, var(--card-bg));
+  font-size: 12.5px;
+  line-height: 1.65;
   color: var(--text-secondary);
 }
 .markdown-wysiwyg-prose .tiptap code {
@@ -1256,21 +1291,127 @@ html[data-font-scale="lg"] {
   width: 100%;
   border-collapse: collapse;
   margin: 0.85rem 0;
-  font-size: 12.5px;
+  font-size: 12px;
+  line-height: 1.55;
 }
 .markdown-wysiwyg-prose .tiptap th,
 .markdown-wysiwyg-prose .tiptap td {
   border: 1px solid var(--border-subtle);
-  padding: 0.45rem 0.7rem;
+  padding: 0.38rem 0.6rem;
   text-align: left;
+  vertical-align: top;
 }
 .markdown-wysiwyg-prose .tiptap th {
-  background: color-mix(in srgb, var(--bg-secondary) 60%, var(--card-bg));
+  background: color-mix(in srgb, var(--bg-secondary) 34%, var(--card-bg));
   font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-secondary);
 }
 .markdown-wysiwyg-prose .tiptap hr {
   border: none;
   border-top: 1px solid var(--border-subtle);
   margin: 1.25rem 0;
 }
+
+/**
+ * 主题切换 View Transitions 宣纸墨韵羽化扩散 + 边缘主题色柔光（方案 2）。
+ *
+ * 背景：硬边 clip-path: circle() 边缘锐利割裂，与纸面/石面克制美学不符。
+ * 设计意图：通过 CSS @property 驱动大羽化径向渐变 mask-image 模拟墨韵晕开，同时用独立
+ *          theme-reveal-aura 过渡层在羽化前沿同步伴随一缕新主题强调色柔光并随铺满消散。
+ * 关键约束：仅在 data-theme-transitioning="true" 时激活；动画结束或中断必须清理临时属性与样式变量。
+ */
+@property --theme-reveal-p {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@keyframes theme-ink-reveal {
+  from { --theme-reveal-p: 0; }
+  to { --theme-reveal-p: 1; }
+}
+
+@keyframes theme-aura-reveal {
+  0% {
+    --theme-reveal-p: 0;
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  76% {
+    opacity: 0.72;
+  }
+  100% {
+    --theme-reveal-p: 1;
+    opacity: 0;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+html[data-theme-transitioning="true"]::view-transition-new(root) {
+  z-index: 9999;
+  -webkit-mask-image: radial-gradient(
+    circle at var(--theme-reveal-x, 50%) var(--theme-reveal-y, 50%),
+    #000 max(0px, calc(var(--theme-reveal-p) * var(--theme-reveal-end, 1600px) - var(--theme-reveal-feather, 200px))),
+    transparent calc(var(--theme-reveal-p) * var(--theme-reveal-end, 1600px))
+  );
+  mask-image: radial-gradient(
+    circle at var(--theme-reveal-x, 50%) var(--theme-reveal-y, 50%),
+    #000 max(0px, calc(var(--theme-reveal-p) * var(--theme-reveal-end, 1600px) - var(--theme-reveal-feather, 200px))),
+    transparent calc(var(--theme-reveal-p) * var(--theme-reveal-end, 1600px))
+  );
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  animation: theme-ink-reveal 780ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.theme-reveal-aura {
+  display: none;
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  background: transparent;
+}
+html[data-theme-transitioning="true"] .theme-reveal-aura {
+  display: block;
+  view-transition-name: theme-reveal-aura;
+}
+::view-transition-old(theme-reveal-aura) {
+  display: none;
+}
+::view-transition-new(theme-reveal-aura) {
+  z-index: 10000;
+  pointer-events: none;
+  mix-blend-mode: normal;
+  background: radial-gradient(
+    circle at var(--theme-reveal-x, 50%) var(--theme-reveal-y, 50%),
+    transparent max(0px, calc(var(--theme-reveal-p) * var(--theme-reveal-end, 1600px) - var(--theme-reveal-feather, 200px))),
+    color-mix(in srgb, var(--theme-reveal-accent, var(--accent)) 28%, transparent) max(0px, calc(var(--theme-reveal-p) * var(--theme-reveal-end, 1600px) - calc(var(--theme-reveal-feather, 200px) * 0.42))),
+    transparent calc(var(--theme-reveal-p) * var(--theme-reveal-end, 1600px) + 32px)
+  );
+  animation: theme-aura-reveal 780ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+html[data-theme-transitioning="true"] .app-shell,
+html[data-theme-transitioning="true"] .app-shell * {
+  transition: none !important;
+}
+
+/* Lucide 图标默认线宽收细至 1.7（对齐 NavigationRail 质感；显式指定非 2 线宽如 1.65/2.4 不受影响） */
+.lucide:not([stroke-width]),
+.lucide[stroke-width="2"] {
+  stroke-width: 1.7;
+}
+
 

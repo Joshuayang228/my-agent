@@ -7,7 +7,7 @@
  * 不保留任何手动送礼/刷信物按钮；用户送礼通过主会话 Chat（companion_receive_gift）自然完成。
  * 关键约束：保留 previewKeepsakes / previewGifts 供 Playground 离线预览；保留与 TA 聊聊入口。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   MessageSquareShare,
   Gift,
@@ -18,14 +18,20 @@ import { DetailHeader } from '../foundation/DetailHeader'
 import { EmptyState } from '../foundation/EmptyState'
 import { ErrorState } from '../foundation/ErrorState'
 import { ImagePreviewImage } from '../foundation/ImagePreviewImage'
-import { SurfaceCard } from '../foundation/SurfaceCard'
+import { MediaGalleryCard } from '../foundation/MediaGalleryCard'
 import { TabStrip } from '../foundation/TabStrip'
 import { LAYOUT_CLASSES, contentGutterStyle, mediaFrameStyle } from '../../shared/content-layout'
+import { readWorldPanelCache, writeWorldPanelCache } from '../../shared/world-panel-cache'
 import type {
   CompanionKeepsakeRecord,
   CompanionGiftRecord,
   CompanionGiftItem,
 } from '../../shared/types'
+
+interface KeepsakesCachePayload {
+  keepsakes: CompanionKeepsakeRecord[]
+  gifts: CompanionGiftRecord[]
+}
 
 interface WorldKeepsakesPanelProps {
   roleId?: string
@@ -105,9 +111,12 @@ export function WorldKeepsakesPanel({
   onPreviewRetry,
   initialSubTab = 'keepsakes',
 }: WorldKeepsakesPanelProps) {
+  const isPreview = previewKeepsakes !== undefined || previewGifts !== undefined
+  const cachedCabinet = !isPreview ? readWorldPanelCache<KeepsakesCachePayload>('keepsakes', roleId) : null
   const [activeTab, setActiveTab] = useState<'keepsakes' | 'gifts'>(initialSubTab)
-  const [keepsakes, setKeepsakes] = useState<CompanionKeepsakeRecord[]>(previewKeepsakes ?? [])
-  const [gifts, setGifts] = useState<CompanionGiftRecord[]>(previewGifts ?? [])
+  const [keepsakes, setKeepsakes] = useState<CompanionKeepsakeRecord[]>(() => previewKeepsakes ?? cachedCabinet?.keepsakes ?? [])
+  const [gifts, setGifts] = useState<CompanionGiftRecord[]>(() => previewGifts ?? cachedCabinet?.gifts ?? [])
+  const hasCachedRef = useRef(cachedCabinet !== null)
   const [loadError, setLoadError] = useState('')
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -132,29 +141,37 @@ export function WorldKeepsakesPanel({
     }
   }, [previewGifts])
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (opts?: { silent?: boolean }) => {
     if (previewKeepsakes !== undefined || previewGifts !== undefined) return
+    const silent = Boolean(opts?.silent && hasCachedRef.current)
     setLoadError('')
-    onLoadingChange?.(true)
+    if (!silent) onLoadingChange?.(true)
     try {
+      let nextKeepsakes = keepsakes
+      let nextGifts = gifts
       if (window.electronAPI?.companion?.listKeepsakes) {
-        const records = await window.electronAPI.companion.listKeepsakes(roleId)
-        setKeepsakes(records)
+        nextKeepsakes = await window.electronAPI.companion.listKeepsakes(roleId)
+        setKeepsakes(nextKeepsakes)
       }
       if (window.electronAPI?.companion?.listReceivedGifts) {
-        const giftRecords = await window.electronAPI.companion.listReceivedGifts(roleId)
-        setGifts(giftRecords)
+        nextGifts = await window.electronAPI.companion.listReceivedGifts(roleId)
+        setGifts(nextGifts)
       }
+      writeWorldPanelCache<KeepsakesCachePayload>('keepsakes', roleId, { keepsakes: nextKeepsakes, gifts: nextGifts })
+      hasCachedRef.current = true
     } catch (err) {
-      setLoadError('礼物柜读取失败，请重试。')
+      if (!silent) setLoadError('礼物柜读取失败，请重试。')
       console.warn('Failed to load gift cabinet:', err)
     } finally {
-      onLoadingChange?.(false)
+      if (!silent) onLoadingChange?.(false)
     }
   }, [previewKeepsakes, previewGifts, roleId, onLoadingChange])
 
+  const lastRefreshToken = useRef(refreshToken)
   useEffect(() => {
-    void loadData()
+    const isManualRefresh = refreshToken !== lastRefreshToken.current
+    lastRefreshToken.current = refreshToken
+    void loadData({ silent: !isManualRefresh && hasCachedRef.current })
   }, [loadData, refreshToken])
 
   // 监听礼物实时广播（由 Chat 或关系里程碑触发）
@@ -282,25 +299,22 @@ export function WorldKeepsakesPanel({
         ) : (
           <div className={`${LAYOUT_CLASSES.cardGrid} items-stretch`} data-testid="keepsake-shelf">
             {keepsakes.map((item) => (
-              <SurfaceCard
+              <MediaGalleryCard
                 key={item.id}
                 as="button"
-                padding="none"
+                media={<GiftCoverImage src={item.imageUrl} alt={item.name} />}
                 onClick={() => setSelectedId(item.id)}
                 aria-label={`查看礼物：${item.name}`}
                 data-testid={`keepsake-card-${item.id}`}
               >
-                <GiftCoverImage src={item.imageUrl} alt={item.name} />
-                <div className="flex flex-1 flex-col gap-2 p-3.5">
-                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{formatDate(item.acquiredAt)}</span>
-                  <span className="break-words font-display text-[15px] font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
-                    {item.name}
-                  </span>
-                  <span className="line-clamp-2 break-words text-[12px] leading-5" style={{ color: 'var(--text-secondary)' }}>
-                    {item.description}
-                  </span>
-                </div>
-              </SurfaceCard>
+                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{formatDate(item.acquiredAt)}</span>
+                <span className="break-words font-display text-[15px] font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                  {item.name}
+                </span>
+                <span className="line-clamp-2 break-words text-[12px] leading-5" style={{ color: 'var(--text-secondary)' }}>
+                  {item.description}
+                </span>
+              </MediaGalleryCard>
             ))}
           </div>
         )
@@ -353,30 +367,27 @@ export function WorldKeepsakesPanel({
         ) : (
           <div className={`${LAYOUT_CLASSES.cardGrid} items-stretch`} data-testid="received-gift-shelf">
             {gifts.map((gift) => (
-              <SurfaceCard
+              <MediaGalleryCard
                 key={gift.id}
                 as="button"
-                padding="none"
+                media={<GiftCoverImage src={gift.imageUrl} alt={gift.giftName} />}
                 onClick={() => setSelectedId(gift.id)}
                 aria-label={`查看礼物：${gift.giftName}`}
                 data-testid={`received-gift-card-${gift.id}`}
               >
-                <GiftCoverImage src={gift.imageUrl} alt={gift.giftName} />
-                <div className="flex flex-1 flex-col gap-2 p-3.5">
-                  <span className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    <span>{formatDate(gift.createdAt)}</span>
-                    <Badge tone={gift.giverName && gift.giverName !== '你' ? 'neutral' : 'accent'}>
-                      来自 {gift.giverName || '你'}
-                    </Badge>
-                  </span>
-                  <span className="break-words font-display text-[15px] font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
-                    {gift.giftName}
-                  </span>
-                  <span className="line-clamp-2 break-words text-[12px] leading-5" style={{ color: 'var(--text-secondary)' }}>
-                    {gift.userNote || gift.companionReaction}
-                  </span>
-                </div>
-              </SurfaceCard>
+                <span className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <span>{formatDate(gift.createdAt)}</span>
+                  <Badge tone={gift.giverName && gift.giverName !== '你' ? 'neutral' : 'accent'}>
+                    来自 {gift.giverName || '你'}
+                  </Badge>
+                </span>
+                <span className="break-words font-display text-[15px] font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                  {gift.giftName}
+                </span>
+                <span className="line-clamp-2 break-words text-[12px] leading-5" style={{ color: 'var(--text-secondary)' }}>
+                  {gift.userNote || gift.companionReaction}
+                </span>
+              </MediaGalleryCard>
             ))}
           </div>
         )

@@ -8,7 +8,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await page.getByTestId('primary-sidebar').getByRole('button', { name: '设置', exact: true }).click()
     const settings = page.getByTestId('settings-panel')
     await expect(settings.getByTestId('settings-main')).toHaveCSS('scrollbar-gutter', 'stable')
-    const sections = ['appearance', 'companion', 'model', 'memory', 'data', 'permissions', 'skills', 'mcp', 'about']
+    const sections = ['appearance', 'companion', 'model', 'memory', 'skills', 'mcp', 'permissions', 'data', 'about']
     let typography: string[] | undefined
     let absoluteLeft: number | undefined
     for (const section of sections) {
@@ -96,7 +96,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await page.getByTestId('playground-nav').getByRole('button', { name: '设置', exact: true }).click()
     const candidate = page.getByTestId('settings-candidate')
     await candidate.getByTestId(`settings-candidate-theme-${theme}`).click()
-    const sections = ['appearance', 'companion', 'model', 'memory', 'data', 'permissions', 'skills', 'mcp', 'about']
+    const sections = ['appearance', 'companion', 'model', 'memory', 'skills', 'mcp', 'permissions', 'data', 'about']
     let typography: string[] | undefined
     for (const section of sections) {
       const nav = width >= 768 ? candidate.getByTestId(`settings-candidate-nav-${section}`) : candidate.getByTestId('settings-candidate-mobile-nav').getByRole('tab').nth(sections.indexOf(section))

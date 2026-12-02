@@ -1,6 +1,6 @@
 import type { ContentProvenance } from './content-integrity'
 
-export const DEBUG_EVIDENCE_VIEWS = ['schedule', 'recent', 'activity', 'now', 'character', 'location', 'residence', 'footprints', 'growth', 'moments', 'relations', 'proactive', 'wardrobe', 'items', 'links', 'context', 'profile', 'memories'] as const
+export const DEBUG_EVIDENCE_VIEWS = ['schedule', 'recent', 'activity', 'now', 'character', 'location', 'residence', 'footprints', 'growth', 'moments', 'diary', 'gifts', 'relations', 'proactive', 'wardrobe', 'items', 'links', 'context', 'profile', 'memories'] as const
 export type DebugEvidenceView = typeof DEBUG_EVIDENCE_VIEWS[number]
 export interface DebugEvidenceQuery {
   view: DebugEvidenceView

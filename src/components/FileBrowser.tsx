@@ -28,7 +28,6 @@ import { ActionButton } from './foundation/ActionButton'
 import { EmptyState } from './foundation/EmptyState'
 import { ErrorState } from './foundation/ErrorState'
 import { TextField } from './foundation/TextField'
-import { ImagePreviewImage } from './foundation/ImagePreviewImage'
 import { SpreadsheetPreview } from './chat/right-dock/preview/SpreadsheetPreview'
 import { HtmlAnnotatePreview } from './chat/right-dock/preview/HtmlAnnotatePreview'
 import { DocxPreview } from './chat/right-dock/preview/DocxPreview'
@@ -36,6 +35,7 @@ import { PdfPreview, type PdfPreviewPage } from './chat/right-dock/preview/PdfPr
 import { PptxPreview } from './chat/right-dock/preview/PptxPreview'
 import { MarkdownWysiwygEditor } from './chat/right-dock/preview/MarkdownWysiwygEditor'
 import { CodeMirrorEditor } from './chat/right-dock/preview/CodeMirrorEditor'
+import { ImageAnnotatePreview } from './chat/right-dock/preview/ImageAnnotatePreview'
 import type { AnnotationQueueItem, PptxSlideData, SpreadsheetSheetData } from './chat/right-dock/preview/annotation-format'
 
 export interface FileBrowserPreviewEntry {
@@ -61,6 +61,8 @@ export interface FileBrowserPreviewData {
   tree: FileBrowserPreviewEntry[]
   files: Record<string, FileBrowserPreviewFile>
   initialPath?: string
+  /** Playground 隔离预览中展示外开动作钮时传入空回调，不触发真实系统调用。 */
+  onOpenExternal?: (path: string) => void
 }
 
 type FileEntry = FileBrowserPreviewEntry
@@ -143,9 +145,15 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
     LAYOUT_BOUNDS.fileTreeRatio,
   )
   const splitRef = useRef<HTMLDivElement>(null)
+  const [refreshSpinning, setRefreshSpinning] = useState(false)
+  const spinTimerRef = useRef<number | undefined>(undefined)
   const displayProjectPath = previewData?.projectLabel ?? projectPath
   const showTree = mode !== 'preview'
   const showPreview = mode !== 'files'
+
+  useEffect(() => () => {
+    if (spinTimerRef.current !== undefined) window.clearTimeout(spinTimerRef.current)
+  }, [])
 
   const loadTree = useCallback(async () => {
     if (mode === 'preview') return
@@ -168,6 +176,16 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
       if (version === treeVersion.current) setLoading(false)
     }
   }, [mode, previewData, projectPath])
+
+  const handleManualRefresh = useCallback(() => {
+    setRefreshSpinning(true)
+    if (spinTimerRef.current !== undefined) window.clearTimeout(spinTimerRef.current)
+    spinTimerRef.current = window.setTimeout(() => {
+      setRefreshSpinning(false)
+      spinTimerRef.current = undefined
+    }, 520)
+    void loadTree()
+  }, [loadTree])
 
   useEffect(() => {
     void loadTree()
@@ -222,8 +240,8 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
           <span className="min-w-0 flex-1 truncate text-[12px] font-medium" style={{ color: 'var(--text-primary)' }} title={displayProjectPath || undefined}>
             {displayProjectPath ? (displayProjectPath.split(/[/\\]/).filter(Boolean).pop() || displayProjectPath) : '未选择项目'}
           </span>
-          <IconButton label="刷新" size={24} style={{ color: 'var(--text-muted)' }} onClick={() => { void loadTree() }}>
-            <RefreshCw size={12} className={loading ? 'animate-spin' : undefined} />
+          <IconButton label="刷新" size={24} style={{ color: 'var(--text-muted)' }} onClick={handleManualRefresh}>
+            <RefreshCw size={12} className={loading || refreshSpinning ? 'animate-spin' : undefined} />
           </IconButton>
           {treeHeaderActions}
         </div>
@@ -235,9 +253,9 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
         </div>
       ) : (
         <>
-          {showTree && <div className="border-b px-2.5 py-2" style={{ borderColor: 'var(--border-subtle)' }}>
+          {showTree && <div className="flex items-center gap-1.5 px-2.5 pb-1.5 pt-2.5">
             <div
-              className="flex items-center gap-2 rounded-[var(--radius-input)] border px-2.5 py-1.5 transition focus-within:border-[var(--accent)]"
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-input)] border px-2.5 py-1.5 transition focus-within:border-[var(--accent)]"
               style={{ borderColor: 'color-mix(in srgb, var(--border-color) 75%, transparent)', background: 'color-mix(in srgb, var(--card-bg) 85%, transparent)' }}
             >
               <Search size={12} className="shrink-0" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
@@ -246,10 +264,17 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
                 aria-label="搜索文件名"
                 value={filter}
                 onChange={(e: ChangeEvent<HTMLInputElement>) => setFilter(e.target.value)}
-                placeholder="搜索文件名..."
+                placeholder={embedded && hideProjectHeader && displayProjectPath
+                  ? `搜索 ${displayProjectPath.split(/[/\\]/).filter(Boolean).pop() || displayProjectPath} 文件…`
+                  : '搜索文件名...'}
                 className="w-full text-xs"
               />
             </div>
+            {embedded && hideProjectHeader && (
+              <IconButton label="刷新" size={28} style={{ color: 'var(--text-muted)' }} onClick={handleManualRefresh}>
+                <RefreshCw size={12} className={loading || refreshSpinning ? 'animate-spin' : undefined} />
+              </IconButton>
+            )}
           </div>}
 
           {/* Alice 式：树上、预览下；中间可拖 */}
@@ -330,6 +355,7 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
                             htmlContent={preview.content}
                             mtimeMs={preview.mtimeMs}
                             readOnly={Boolean(previewData)}
+                            onOpenExternal={!previewData ? () => { void openExternal() } : previewData.onOpenExternal ? () => previewData.onOpenExternal?.(preview.path) : undefined}
                             onDirtyChange={onDirtyChange}
                             onRegisterSaveHandler={onRegisterSaveHandler}
                             onSendToChat={onTakeToChat}
@@ -341,6 +367,7 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
                             filePath={preview.path}
                             sheets={preview.sheets}
                             mtimeMs={preview.mtimeMs}
+                            onOpenExternal={!previewData ? () => { void openExternal() } : previewData.onOpenExternal ? () => previewData.onOpenExternal?.(preview.path) : undefined}
                             onDirtyChange={onDirtyChange}
                             onRegisterSaveHandler={onRegisterSaveHandler}
                             onSendToChat={onTakeToChat}
@@ -354,7 +381,7 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
                             docxBase64={preview.docxBase64}
                             nativePdfAvailable={preview.nativePdfAvailable}
                             notices={preview.notices}
-                            onOpenExternal={!previewData ? () => { void openExternal() } : undefined}
+                            onOpenExternal={!previewData ? () => { void openExternal() } : previewData.onOpenExternal ? () => previewData.onOpenExternal?.(preview.path) : undefined}
                             onSendToChat={onTakeToChat}
                             onQueueAnnotation={onQueueAnnotation}
                           />
@@ -364,6 +391,7 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
                             filePath={preview.path}
                             pages={preview.pages}
                             pdfBase64={preview.pdfBase64}
+                            onOpenExternal={!previewData ? () => { void openExternal() } : previewData.onOpenExternal ? () => previewData.onOpenExternal?.(preview.path) : undefined}
                             onSendToChat={onTakeToChat}
                             onQueueAnnotation={onQueueAnnotation}
                           />
@@ -373,6 +401,7 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
                             filePath={preview.path}
                             slides={preview.slides}
                             nativePdfAvailable={preview.nativePdfAvailable}
+                            onOpenExternal={!previewData ? () => { void openExternal() } : previewData.onOpenExternal ? () => previewData.onOpenExternal?.(preview.path) : undefined}
                             onSendToChat={onTakeToChat}
                             onQueueAnnotation={onQueueAnnotation}
                           />
@@ -382,18 +411,15 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
                   }
                   if (preview.kind === 'image') {
                     return (
-                      <div className="workspace-surface-stage flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto p-6">
-                        <div className="workspace-surface-paper workspace-image-checker flex max-h-[calc(100%-2rem)] max-w-full items-center justify-center overflow-hidden rounded-[var(--radius-card)] border p-2">
-                          <ImagePreviewImage
-                            src={preview.dataUrl}
-                            alt={fileName}
-                            className="max-h-[420px] max-w-full rounded-[var(--radius-md)] object-contain"
-                            buttonClassName="flex max-h-full max-w-full items-center justify-center"
-                          />
-                        </div>
-                        <p className="select-none text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                          {fileName} · 点击图片放大查看
-                        </p>
+                      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                        <ImageAnnotatePreview
+                          filePath={preview.path}
+                          fileName={fileName}
+                          dataUrl={preview.dataUrl}
+                          onOpenExternal={!previewData ? () => { void openExternal() } : undefined}
+                          onSendToChat={onTakeToChat}
+                          onQueueAnnotation={onQueueAnnotation}
+                        />
                       </div>
                     )
                   }
@@ -445,6 +471,7 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
                           filePath={preview.path}
                           content={preview.content}
                           mtimeMs={preview.mtimeMs}
+                          onOpenExternal={!previewData ? () => { void openExternal() } : undefined}
                           onDirtyChange={onDirtyChange}
                           onRegisterSaveHandler={onRegisterSaveHandler}
                           onSendToChat={onTakeToChat}
@@ -467,8 +494,11 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
                         content={preview.content}
                         languageHint={preview.languageHint}
                         mtimeMs={preview.mtimeMs}
+                        onOpenExternal={!previewData ? () => { void openExternal() } : undefined}
                         onDirtyChange={onDirtyChange}
                         onRegisterSaveHandler={onRegisterSaveHandler}
+                        onSendToChat={onTakeToChat}
+                        onQueueAnnotation={onQueueAnnotation}
                       />
                     </div>
                   )

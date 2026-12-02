@@ -43,7 +43,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await expect(context.locator('.debug-context-message')).toHaveCount(12)
     await expect(first.locator('pre')).toBeVisible()
     await context.getByRole('tab', { name: '工具', exact: true }).click()
-    await expect(context.getByRole('region', { name: '保存的工具' })).toContainText('不代表当前可执行权限')
+    await expect(context.getByRole('region', { name: '保存的工具' })).toContainText('当次调用保存的工具定义')
     await expect(context.getByRole('region', { name: '保存的工具' })).toContainText('demo_read')
     await context.getByRole('button', { name: '重试读取样张', exact: true }).click()
     await expect(context.getByRole('tab', { name: '工具', exact: true })).toHaveAttribute('aria-selected', 'true')

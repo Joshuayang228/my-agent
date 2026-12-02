@@ -8,8 +8,9 @@
 
 import { useState, type CSSProperties } from 'react'
 import { AdoptionMark } from './AdoptionMark'
-import { DESIGN_THEME_ASSETS } from '../../shared/design-asset-registry'
 import { THEME_STUDIES } from './foundation-themes'
+import { ActionButton } from '../foundation/ActionButton'
+import { SwitchTrack } from '../foundation/Switch'
 import { TabStrip } from '../foundation/TabStrip'
 import { LayoutLanguageSamples, OpacityLanguageSamples } from './LayoutLanguageSamples'
 
@@ -27,12 +28,6 @@ const COLORS = [
   ['--success', '成功', '完成与可用'],
   ['--danger', '危险', '失败与拒绝'],
   ['--warning', '警告', '需要留意'],
-] as const
-
-const COLOR_ROLES = [
-  { id: 'surface', label: '表面', note: '先分层，再谈装饰', items: ['主底', '次底', '三级底', '内凹'] },
-  { id: 'interaction', label: '状态', note: '用明度和边界表达变化', items: ['默认', 'hover', 'pressed', 'focus / disabled'] },
-  { id: 'semantic', label: '语义', note: '颜色只承担必要的提示', items: ['成功', '警告', '危险', '信息'] },
 ] as const
 
 const RADII = [
@@ -56,22 +51,21 @@ const MOTION_EASINGS = {
 } as const
 
 
-const PRODUCTION_THEMES = DESIGN_THEME_ASSETS.map((asset) => ({ id: asset.id, label: asset.labelZh }))
 type Sub = 'colors' | 'themes' | 'layout' | 'opacity' | 'radius'
 type MotionEasing = keyof typeof MOTION_EASINGS
 
 type ThemeStyle = CSSProperties & Record<`--study-${string}`, string>
 
-function SectionHeading({ title, hint }: { title: string; hint: string }) {
+function SectionHeading({ title, hint }: { title: string; hint?: string }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <h3 className="text-[13px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>{title}</h3>
-      <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{hint}</span>
+      {hint && <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{hint}</span>}
     </div>
   )
 }
 
-function ThemeStudyCard({ study, selected, onSelect }: { study: typeof THEME_STUDIES[number]; selected: boolean; onSelect: () => void }) {
+function ThemeStudyCard({ study }: { study: typeof THEME_STUDIES[number] }) {
   const { colors } = study
   const style: ThemeStyle = {
     '--study-app': colors.app,
@@ -93,10 +87,10 @@ function ThemeStudyCard({ study, selected, onSelect }: { study: typeof THEME_STU
       data-testid={`theme-study-${study.id}`}
       style={{
         ...style,
-        borderColor: selected ? 'var(--study-accent)' : 'var(--border-subtle)',
+        borderColor: 'var(--border-subtle)',
         background: 'var(--study-app)',
         color: 'var(--study-text)',
-        boxShadow: selected ? '0 0 0 2px color-mix(in srgb, var(--study-accent) 22%, transparent), 0 1rem 2.5rem color-mix(in srgb, var(--study-text) 10%, transparent)' : '0 0.75rem 2rem color-mix(in srgb, var(--study-text) 6%, transparent)',
+        boxShadow: '0 0.75rem 2rem color-mix(in srgb, var(--study-text) 6%, transparent)',
       }}
     >
       <div className="flex items-start justify-between gap-3 px-4 pb-3 pt-4">
@@ -107,21 +101,6 @@ function ThemeStudyCard({ study, selected, onSelect }: { study: typeof THEME_STU
           </div>
           <p className="mt-1 truncate text-[10px]" style={{ color: 'var(--study-muted)' }}>{study.description}</p>
         </div>
-        {selected ? (
-          <span className="shrink-0 rounded-full border px-2.5 py-1 text-[10px]" title="当前正在比较这套主题" style={{ borderColor: 'var(--study-accent)', color: 'var(--study-accent)', background: 'color-mix(in srgb, var(--study-accent) 12%, transparent)' }}>
-            当前比较
-          </span>
-        ) : (
-          <button
-            type="button"
-            aria-pressed={false}
-            onClick={onSelect}
-            className="shrink-0 rounded-full border px-2.5 py-1 text-[10px] transition"
-            style={{ borderColor: 'var(--study-border)', color: 'var(--study-muted)' }}
-          >
-            设为比较
-          </button>
-        )}
       </div>
 
       <div className="flex h-1.5" aria-hidden="true">
@@ -147,7 +126,7 @@ function ThemeStudyCard({ study, selected, onSelect }: { study: typeof THEME_STU
             <div className="h-1.5 w-32 max-w-full rounded-full" style={{ background: 'var(--study-text)', opacity: 0.7 }} />
             <div className="mt-2 h-1.5 w-44 max-w-full rounded-full" style={{ background: 'var(--study-muted)', opacity: 0.42 }} />
             <div className="mt-3 flex items-center gap-2">
-              <button type="button" className="rounded-lg px-2.5 py-1.5 text-[9px]" style={{ background: 'var(--study-accent)', color: study.mode === '深色' ? '#1b1b1b' : '#fff' }}>继续</button>
+              <span className="inline-block rounded-lg px-2.5 py-1.5 text-[9px]" style={{ background: 'var(--study-accent)', color: study.mode === '深色' ? '#1b1b1b' : '#fff' }}>继续</span>
               <span className="rounded-lg border px-2.5 py-1.5 text-[9px]" style={{ borderColor: 'var(--study-border)', color: 'var(--study-muted)' }}>稍后</span>
             </div>
           </div>
@@ -158,9 +137,8 @@ function ThemeStudyCard({ study, selected, onSelect }: { study: typeof THEME_STU
           </div>
         </div>
       </div>
-      <div className="flex items-center justify-between gap-2 border-t px-4 py-2" style={{ borderColor: 'var(--study-border)', color: 'var(--study-muted)' }}>
+      <div className="flex items-center border-t px-4 py-2" style={{ borderColor: 'var(--study-border)', color: 'var(--study-muted)' }}>
         <span className="truncate text-[9px]">{study.material}</span>
-        <span className="font-mono text-[9px] opacity-70">底 · 面 · 卡 · 强调</span>
       </div>
     </article>
   )
@@ -201,10 +179,8 @@ function MaterialPreview({ kind, title, note, children }: { kind: string; title:
 
 export function DesignSystemPanel() {
   const [sub, setSub] = useState<Sub>('colors')
-  const [customRadius, setCustomRadius] = useState(16)
   const [motionPlaying, setMotionPlaying] = useState(true)
   const [motionEasing, setMotionEasing] = useState<MotionEasing>('standard')
-  const [selectedStudy, setSelectedStudy] = useState('porcelain-blue')
 
   const read = (name: string) => {
     if (typeof document === 'undefined') return ''
@@ -227,20 +203,7 @@ export function DesignSystemPanel() {
 
       {sub === 'colors' && (
         <div className="space-y-5">
-          <SectionHeading title="颜色角色" hint="先分层，再决定颜色是否有必要" />
-          <div className="grid gap-3 md:grid-cols-3" data-testid="color-role-groups">
-            {COLOR_ROLES.map((group) => (
-              <section key={group.id} className="rounded-2xl border p-4" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }}>
-                <div className="flex items-baseline justify-between gap-2">
-                  <h4 className="text-[11px] font-semibold" style={{ color: 'var(--text-primary)' }}>{group.label}</h4>
-                  <span className="text-[9px]" style={{ color: 'var(--text-muted)' }}>{group.note}</span>
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-1.5">
-                  {group.items.map((item, index) => <div key={item} className="rounded-lg px-2.5 py-2 text-[10px]" style={{ background: index === 0 ? 'var(--accent-subtle)' : 'var(--bg-tertiary)', color: index === 0 ? 'var(--accent-fg)' : 'var(--text-secondary)' }}>{item}</div>)}
-                </div>
-              </section>
-            ))}
-          </div>
+          <SectionHeading title="颜色变量" />
 
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" data-testid="production-color-tokens">
             {COLORS.map(([name, label, usage]) => {
@@ -259,10 +222,7 @@ export function DesignSystemPanel() {
           </div>
 
           <section className="rounded-2xl border p-4" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }}>
-            <div className="flex items-baseline justify-between gap-3">
-              <h4 className="text-[11px] font-semibold" style={{ color: 'var(--text-primary)' }}>状态如何借颜色表达</h4>
-              <span className="text-[9px]" style={{ color: 'var(--text-muted)' }}>颜色之外还要有边界、字重和位置</span>
-            </div>
+            <h4 className="text-[11px] font-semibold" style={{ color: 'var(--text-primary)' }}>状态如何借颜色表达</h4>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="color-interaction-matrix">
               {[['默认', 'var(--accent-subtle)', '--accent-subtle'], ['hover', 'color-mix(in srgb, var(--accent) 18%, var(--bg-secondary))', '--accent-hover'], ['pressed', 'var(--accent-emphasis)', '--accent-emphasis'], ['focus / disabled', 'var(--bg-tertiary)', '--bg-tertiary']].map(([label, background, token]) => (
                 <div key={label} className="rounded-xl border px-3 py-2.5 text-[10px]" style={{ borderColor: label.startsWith('focus') ? 'var(--accent-fg)' : 'var(--border-subtle)', background, color: label === 'pressed' ? 'var(--accent-fg)' : 'var(--text-secondary)' }}>
@@ -276,42 +236,25 @@ export function DesignSystemPanel() {
 
       {sub === 'themes' && (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <SectionHeading title="主题候选" hint="四个方向，共用同一套产品样张" />
-            <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>只影响本页</span>
-          </div>
-          <div className="flex items-center justify-between gap-3 rounded-2xl border px-4 py-3" data-testid="theme-study-selection" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }}>
-            <span className="shrink-0 text-[10px]" style={{ color: 'var(--text-muted)' }}>正在比较</span>
-            <span className="truncate text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>{THEME_STUDIES.find((study) => study.id === selectedStudy)?.label} · {THEME_STUDIES.find((study) => study.id === selectedStudy)?.material}</span>
-          </div>
+          <SectionHeading title="主题对照" />
           <div className="grid gap-4 xl:grid-cols-2" data-testid="theme-study-grid">
-            {THEME_STUDIES.map((study) => <ThemeStudyCard key={study.id} study={study} selected={study.id === selectedStudy} onSelect={() => setSelectedStudy(study.id)} />)}
-          </div>
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border px-4 py-3" data-testid="production-theme-strip" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }}>
-            <span className="mr-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>正式主题</span>
-            {PRODUCTION_THEMES.map((theme) => <span key={theme.id} className="rounded-full border px-2 py-1 text-[10px]" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>{theme.label}</span>)}
+            {THEME_STUDIES.map((study) => <ThemeStudyCard key={study.id} study={study} />)}
           </div>
         </div>
       )}
 
       {sub === 'radius' && (
         <div className="space-y-5">
-          <SectionHeading title="形态、材质与动效" hint="高级感来自比例和节奏，不来自效果叠加" />
+          <SectionHeading title="形态、材质与动效" />
           <section className="rounded-2xl border p-4" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }}>
             <h4 className="text-[12px] font-semibold">圆角规范</h4>
             <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-5" data-testid="radius-role-grid">
               {RADII.map((item) => <div key={item.name} className="text-center"><div className="mx-auto mb-2 h-14 w-14 border" style={{ borderColor: 'var(--accent-fg)', background: 'var(--accent-subtle)', borderRadius: `var(${item.name})` }} /><div className="text-[10px] font-medium" style={{ color: 'var(--text-secondary)' }}>{item.label}</div><div className="mt-0.5 font-mono text-[9px]" style={{ color: 'var(--text-muted)' }}>{read(item.name) || '—'}</div><div className="mt-1 text-[9px]" style={{ color: 'var(--text-muted)' }}>{item.usage}</div></div>)}
             </div>
-            <div className="mt-5 flex flex-wrap items-center gap-3 border-t pt-4" data-testid="radius-controls" style={{ borderColor: 'var(--border-subtle)' }}>
-              <span className="shrink-0 text-[11px] font-semibold" style={{ color: 'var(--text-primary)' }}>圆角实验</span>
-              <input type="range" min="0" max="32" step="1" value={customRadius} aria-label="自定义圆角" onChange={(event) => setCustomRadius(Number(event.target.value))} className="min-w-[10rem] flex-1 accent-[var(--accent-emphasis)]" />
-              <span className="w-10 shrink-0 text-right font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{customRadius}px</span>
-              <div className="flex h-9 w-24 items-center justify-center border text-[9px]" style={{ borderColor: 'var(--accent-fg)', background: 'var(--accent-subtle)', borderRadius: `${customRadius}px`, color: 'var(--text-secondary)' }}>实时样张</div>
-            </div>
           </section>
 
           <section className="space-y-3" data-testid="material-studies">
-            <div className="flex items-baseline justify-between gap-3"><h4 className="text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>材质与蒙版</h4><span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>蒙版只服务浮层，不给普通卡片加戏</span></div>
+            <h4 className="text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>材质与蒙版</h4>
             <div className="grid gap-3 md:grid-cols-3">
               <MaterialPreview kind="solid" title="纯面" note="默认" >
                 <div className="h-16 w-40 rounded-xl border" style={{ borderColor: 'var(--border-color)', background: 'var(--card-bg)', boxShadow: '0 1rem 2rem color-mix(in srgb, var(--text-primary) 7%, transparent)' }} />
@@ -327,8 +270,36 @@ export function DesignSystemPanel() {
           </section>
 
           <section className="space-y-3" data-testid="motion-samples">
-            <div className="flex flex-wrap items-center gap-2"><h4 className="text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>动效节奏</h4>{(Object.keys(MOTION_EASINGS) as MotionEasing[]).map((easing) => <button key={easing} type="button" onClick={() => setMotionEasing(easing)} className="rounded-full border px-2.5 py-1 text-[10px] transition" style={{ borderColor: motionEasing === easing ? 'var(--accent-fg)' : 'var(--border-subtle)', color: motionEasing === easing ? 'var(--accent-fg)' : 'var(--text-muted)', background: motionEasing === easing ? 'var(--accent-subtle)' : undefined }}>{MOTION_EASINGS[easing].label}</button>)}<button type="button" role="switch" aria-checked={motionPlaying} aria-label="动效播放" onClick={() => setMotionPlaying((playing) => !playing)} className="ml-auto flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px]" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)', color: 'var(--text-secondary)' }}><span className="relative h-4 w-7 rounded-full" style={{ background: motionPlaying ? 'var(--accent-emphasis)' : 'var(--bg-tertiary)' }}><span className="absolute top-0.5 h-3 w-3 rounded-full bg-white transition" style={{ left: motionPlaying ? 'calc(100% - 0.875rem)' : '0.125rem' }} /></span>动效 {motionPlaying ? '开' : '关'}</button></div>
+            <div className="flex flex-wrap items-center gap-2"><h4 className="text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>动效节奏</h4>{(Object.keys(MOTION_EASINGS) as MotionEasing[]).map((easing) => <ActionButton key={easing} variant="plain" size="sm" onClick={() => setMotionEasing(easing)} className="!min-h-0 rounded-full border px-2.5 py-1 text-[10px]" style={{ borderColor: motionEasing === easing ? 'var(--accent-fg)' : 'var(--border-subtle)', color: motionEasing === easing ? 'var(--accent-fg)' : 'var(--text-muted)', background: motionEasing === easing ? 'var(--accent-subtle)' : undefined }}>{MOTION_EASINGS[easing].label}</ActionButton>)}<ActionButton variant="plain" size="sm" role="switch" aria-checked={motionPlaying} aria-label="动效播放" onClick={() => setMotionPlaying((playing) => !playing)} className="ml-auto !min-h-0 flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px]" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)', color: 'var(--text-secondary)' }}><SwitchTrack checked={motionPlaying} size="sm" />动效 {motionPlaying ? '开' : '关'}</ActionButton></div>
             <div className="flex flex-wrap gap-3">{MOTIONS.map((item) => <MotionTokenSample key={item.name} {...item} value={read(item.name)} easing={motionEasing} playing={motionPlaying} />)}</div>
+          </section>
+
+          <section className="rounded-2xl border p-4" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }} data-testid="z-index-scale">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h4 className="text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>层级阶梯（Z-Index）</h4>
+              <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>唯一事实源来自 src/index.css，组件内统一引用语义变量，禁止手写任意数字层级</span>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                ['--z-base', '页面基础', '侧栏与主区基准'],
+                ['--z-sticky', '粘性栏', '吸顶表头与条幅'],
+                ['--z-floating', '悬浮胶囊', '批注浮条与回底'],
+                ['--z-drawer', '抽屉层', '工作区文件树抽屉'],
+                ['--z-popover', '弹出层', '菜单与批注详情卡'],
+                ['--z-modal', '模态框', '未保存确认与预览'],
+                ['--z-overlay-select', '高阶选框', 'Portal 下拉选择'],
+                ['--z-toast', '全局通知', 'Toast 提示队列'],
+              ].map(([name, label, usage]) => (
+                <div key={name} className="rounded-xl border px-3 py-2" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>{label}</span>
+                    <span className="font-mono text-[10px]" style={{ color: 'var(--accent-fg)' }}>{read(name) || '—'}</span>
+                  </div>
+                  <div className="mt-1 font-mono text-[9.5px]" style={{ color: 'var(--text-muted)' }}>{name}</div>
+                  <div className="mt-0.5 text-[9.5px]" style={{ color: 'var(--text-secondary)' }}>{usage}</div>
+                </div>
+              ))}
+            </div>
           </section>
         </div>
       )}

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 首次配置 Electron E2E。
  *
  * 背景：首次旅程必须经过真实 preload / IPC / LLM 路由，但不能依赖开发者的 API Key。
@@ -265,19 +265,11 @@ test('首次进入通过模型路由配置后开始对话', async () => {
   await expect(page.locator('#startup-splash')).toBeHidden()
   await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
   const debug = page.getByTestId('dev-panel')
-  await debug.getByRole('navigation').getByRole('button', { name: '上下文', exact: true }).click()
-  await debug.getByRole('combobox', { name: '选择保存的调用', exact: true }).selectOption(saved!.id)
-  const context = debug.getByRole('article', { name: '上下文保存范围', exact: true })
-  await expect(context).toContainText(saved!.id)
-  await context.getByText('来源与完整保存结构', { exact: true }).click()
-  await expect(context.locator('.debug-context-source pre')).toHaveText(JSON.stringify({ id: saved!.id, requestMessages: saved!.requestMessages, requestTools: saved!.requestTools, requestExtra: saved!.requestExtra }, null, 2))
-  await expect(debug).toContainText('新日志不保存消息正文')
-  await context.getByRole('button', { name: '查看这次调用', exact: true }).click()
-  const calls = debug.getByTestId('llm-calls-panel')
-  await calls.getByRole('tab', { name: '完整 JSON', exact: true }).click()
-  await expect(calls).toContainText(saved!.id)
-  await calls.getByRole('tab', { name: '响应', exact: true }).click()
-  await expect(calls).toContainText('响应正文未持久化')
+  await debug.getByRole('navigation').getByRole('button', { name: '当前上下文', exact: true }).click()
+  await expect(debug.getByTestId('debug-context-live')).toBeVisible()
+  await debug.getByRole('navigation').getByRole('button', { name: '调用链', exact: true }).click()
+  const calls = debug.getByTestId('unified-trace-workbench')
+  await expect(calls).toContainText('本次运行内存快照')
   await debug.getByRole('button', { name: '返回聊天', exact: true }).click()
   await electronApp.close()
   electronApp = await electron.launch({ args: [path.join(__dirname, '../../dist-electron/index.js'), '--user-data-dir=' + userDataDir, '--no-sandbox'], env: { ...process.env, NODE_ENV: 'production', LLM_API_KEY: '', LLM_BASE_URL: '', LLM_MODEL: '' } })

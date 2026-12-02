@@ -1,39 +1,75 @@
 import { buildImageDraftPrompt, buildWorldAssetImageDraftPrompt } from './shared/request-draft-prompts'
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react'
+import { flushSync } from 'react-dom'
 import type {
   ChatMessage,
   AgentStreamEvent,
   ImageAttachment,
   MemoryCitation,
   BackgroundTaskInfo,
-  ModelConnectionProfile,
-  ModelRouteProfile,
+  SkillInfo,
+  LLMCallSummary,
 } from './shared/types'
-import { enabledConnectionModelIds } from './shared/llm-model-fetch'
+import type { DiagnosticHistoryRecord } from './shared/debug-history'
+import type { DebugTraceSpan } from './shared/debug-traces'
+import {
+  buildSlashCommands,
+  parseSlashPopupQuery,
+  parseSubmittedSlashCommand,
+  type SlashCommandItem,
+} from './shared/slash-commands'
+import {
+  resolveChatModelMenuGroups,
+  promoteChatModelInRoutes,
+  type ChatModelMenuGroups,
+} from './shared/model-routing'
+import {
+  getActiveAppShortcut,
+  matchesShortcutEvent,
+  parseCustomShortcuts,
+  setActiveAppShortcuts,
+} from './shared/shortcuts'
+import { ChatModelSwitcherMenu } from './components/chat/ChatModelSwitcherMenu'
 import { MarkdownRenderer } from './components/MarkdownRenderer'
 import { SettingsPanel } from './components/SettingsPanel'
+import type { ThemeTransitionOrigin } from './components/settings/AppearanceSettingsContent'
 import { DevPanel } from './components/DevPanel'
 import { PlaygroundPage } from './components/PlaygroundPage'
 import { MemoryPanel } from './components/MemoryPanel'
 import { CompanionSceneBackdrop } from './components/CompanionSceneBackdrop'
 import { ToastProvider, useToast } from './components/Toast'
 import { SkillsPanel } from './components/SkillsPanel'
+import { SchedulerPanel } from './components/SchedulerPanel'
 import { ChatRightDock } from './components/chat/right-dock/ChatRightDock'
 import MentionPopup from './components/MentionPopup'
+import { SlashCommandPopup } from './components/chat/SlashCommandPopup'
+import { ConversationDebugAside } from './components/chat/ConversationDebugAside'
 import { PermissionConfirmCard } from './components/chat/PermissionConfirmCard'
 import { ChatWelcome } from './components/chat/ChatWelcome'
 import { ChatComposer } from './components/chat/ChatComposer'
+import { ChatAnnotationChip } from './components/chat/ChatAnnotationChip'
+import { formatAnnotationQueueForChat } from './components/chat/right-dock/preview/annotation-format'
+import {
+  clearWorkspaceAnnotations,
+  subscribeInsertAnnotationRef,
+  useWorkspaceAnnotations,
+} from './components/chat/right-dock/preview/annotation-store'
 import { ChatAttachmentTray } from './components/chat/ChatAttachments'
-import { ChatApprovalControl } from './components/chat/ChatApprovalControl'
+import { ChatApprovalControl, type ChatApprovalMode } from './components/chat/ChatApprovalControl'
 import { ChatMessageFrame } from './components/chat/ChatMessageFrame'
 import { ActionButton } from './components/foundation/ActionButton'
 import { IconButton } from './components/foundation/IconButton'
+import { ModalShell } from './components/foundation/ModalShell'
+import { FloatingMenuItem, PopoverSurface } from './components/foundation/PopoverSurface'
+import { SurfaceCard } from './components/foundation/SurfaceCard'
 import { ImagePreviewImage } from './components/foundation/ImagePreviewImage'
+import { TextField } from './components/foundation/TextField'
+import { Tooltip } from './components/foundation/Tooltip'
 import {
-  Volume2, Paperclip,
+  ArrowUp, ListTree, Target, Volume2, Paperclip,
   Folder, FolderOpen, Ban, PanelRight,
   ChevronDown, ChevronRight, Sparkles,
-  Copy, Check, X, Pencil, RotateCcw, GitBranch, Trash2,
+  Copy, Check, X, Pencil, RefreshCw, GitBranch, Trash2,
   Search, PanelLeftOpen, File,
 } from 'lucide-react'
 import { buildColdStartCopy } from './shared/companion-presence'
@@ -41,6 +77,7 @@ import { formatCompanionErrorBubble } from './shared/companion-error-voice'
 import {
   ReasoningCallback,
   ToolCallbackList,
+  FileArtifactCards,
   ContentCallbackCue,
   contentPhase,
   applyReasoningEvent,
@@ -51,6 +88,8 @@ import {
   completeReasoning,
   findLiveToolHostId,
   resolveToolsForAssistant,
+  extractWrittenFileArtifacts,
+  resolveWorkspaceFilePath,
   groupVisibleMessages,
   buildProcessSummaryText,
   type ReasoningCallbackState,
@@ -61,6 +100,7 @@ import {
   NavigationRail,
   loadRailWorldShortcuts,
   saveRailWorldShortcuts,
+  type RailShortcutId,
   WorldHub,
   isWorldView,
   worldTabFromView,
@@ -72,7 +112,7 @@ import { ResizeHandle } from './components/shell/ResizeHandle'
 import { ChatScrollToBottomButton, ChatTurnRail, formatTurnPreview } from './components/chat/ChatScrollNavigator'
 import { LAYOUT_BOUNDS, LAYOUT_KEYS, usePersistedNumber } from './shared/panel-layout'
 import { LAYOUT_CLASSES, layoutProfileStyle } from './shared/content-layout'
-import { normalizeThemeId } from './shared/design-asset-registry'
+import { DESIGN_THEME_REGISTRY, normalizeThemeId } from './shared/design-asset-registry'
 
 let messageIdCounter = 0
 function genId() {
@@ -144,7 +184,28 @@ function App() {
 
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
+  const [queuedMessages, setQueuedMessages] = useState<Array<{ id: string; text: string }>>([])
+  const [goalMode, setGoalMode] = useState(false)
+  const [slashDismissed, setSlashDismissed] = useState(false)
+  const [installedSkills, setInstalledSkills] = useState<SkillInfo[]>([])
+  const manualAbortRef = useRef(false)
   const [pendingImages, setPendingImages] = useState<ImageAttachment[]>([])
+  const pendingAnnotations = useWorkspaceAnnotations()
+
+  useEffect(() => subscribeInsertAnnotationRef((refToken) => {
+    setActiveView('chat')
+    setInput((prev) => {
+      const sep = prev.length > 0 && !/\s$/.test(prev) ? ' ' : ''
+      return `${prev}${sep}${refToken} `
+    })
+    requestAnimationFrame(() => {
+      const el = inputRef.current
+      if (!el) return
+      el.focus()
+      const end = el.value.length
+      el.setSelectionRange(end, end)
+    })
+  }), [])
   const [isStreaming, setIsStreaming] = useState(false)
   const [activeTools, setActiveTools] = useState<ToolCallbackItem[]>([])
   const [activeView, setActiveView] = useState<ShellView>('chat')
@@ -152,12 +213,20 @@ function App() {
   const settingsNavigationPending = useRef(false)
   const seenTaskNotifications = useRef(new Set<string>())
   const [settingsEntry, setSettingsEntry] = useState<'default' | 'role-shelf' | 'model'>('default')
+  const [debugInitialPage, setDebugInitialPage] = useState<'overview' | 'runs'>('overview')
+  const [debugInitialCallId, setDebugInitialCallId] = useState<string | undefined>(undefined)
+  const [chatDebugOpen, setChatDebugOpen] = useState(false)
+  const [chatDebugCalls, setChatDebugCalls] = useState<LLMCallSummary[]>([])
+  const [chatDebugHistory, setChatDebugHistory] = useState<DiagnosticHistoryRecord[]>([])
+  const [chatDebugLiveSpans, setChatDebugLiveSpans] = useState<DebugTraceSpan[]>([])
+  const [chatDebugLoading, setChatDebugLoading] = useState(false)
   const settingsReturnView = useRef<ShellView>('chat')
   const [worldTab, setWorldTab] = useState<WorldTab>('moments')
   const [unreadMomentsCount, setUnreadMomentsCount] = useState(0)
   const activeViewRef = useRef(activeView)
   activeViewRef.current = activeView
   const worldTabRef = useRef(worldTab)
+  const themeTransitionSeqRef = useRef(0)
   worldTabRef.current = worldTab
   const [theme, setTheme] = useState<string>(() => {
     return normalizeThemeId(localStorage.getItem('theme'))
@@ -166,13 +235,119 @@ function App() {
   // 浏览器预览没有 preload 桥接，只能查看隔离的 Playground / Debug 壳；真实伙伴、设置和写入能力仍必须走 Electron。
   // 入口在浏览器中默认可见，避免把“没有桌面连接”和“没有开发入口”混成同一个故障；Electron 仍以持久化开发者设置为准。
   const [developerMode, setDeveloperMode] = useState(() => import.meta.env.MODE === 'ui-e2e' || !window.electronAPI)
-  const [approvalMode, setApprovalMode] = useState<'confirm-all' | 'auto' | 'full-access'>('confirm-all')
+  const [approvalMode, setApprovalMode] = useState<ChatApprovalMode>('confirm-all')
 
   const [modeChangeNotice, setModeChangeNotice] = useState<string | null>(null)
   const [currentProject, setCurrentProject] = useState<{ path: string; name: string } | null>(null)
   const [recentProjects, setRecentProjects] = useState<{ path: string; name: string }[]>([])
   const [projectMenuOpen, setProjectMenuOpen] = useState(false)
   const [workspaceDirtyCount, setWorkspaceDirtyCount] = useState(0)
+  const [workspaceOpenRequest, setWorkspaceOpenRequest] = useState<{ path: string; seq: number } | null>(null)
+  const workspaceOpenSeqRef = useRef(0)
+  const autoOpenedArtifactsRef = useRef<Set<string>>(new Set())
+  const openFileInWorkspace = useCallback((rawPath: string) => {
+    const resolved = resolveWorkspaceFilePath(rawPath, currentProject?.path ?? null) ?? rawPath
+    if (!resolved) return
+    setActiveView('chat')
+    setChatDebugOpen(false)
+    setShowFileBrowser(true)
+    setRightDockCollapsed(false)
+    const seq = ++workspaceOpenSeqRef.current
+    setWorkspaceOpenRequest({ path: resolved, seq })
+  }, [currentProject?.path])
+
+  useEffect(() => {
+    if (!isStreaming) return
+    let lastUserIdx = -1
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === 'user') {
+        lastUserIdx = i
+        break
+      }
+    }
+    const liveHostId = findLiveToolHostId(messages, activeTools, isStreaming)
+    const turnMessages = lastUserIdx >= 0 ? messages.slice(lastUserIdx + 1) : messages
+    const resolvedFromTurn = turnMessages
+      .filter((m) => m.role === 'assistant')
+      .flatMap((m) => resolveToolsForAssistant(m, messages, { liveHostId, liveTools: activeTools }))
+    const completedTools = [...resolvedFromTurn, ...activeTools].filter((t) => t.status === 'done')
+    const written = extractWrittenFileArtifacts(completedTools, currentProject?.path ?? null)
+      .filter((artifact) => artifact.kind !== 'image')
+    const previewFirstKinds = new Set(['html', 'markdown', 'spreadsheet', 'document', 'pdf', 'presentation'])
+    const ordered = [
+      ...written.filter((artifact) => previewFirstKinds.has(artifact.kind)),
+      ...written.filter((artifact) => !previewFirstKinds.has(artifact.kind)),
+    ]
+    for (const artifact of ordered) {
+      // 单轮最多自动展开 2 个文件，避免批量改码时刷爆右侧工作区；其余仍保留在消息内可点击卡片中。
+      if (autoOpenedArtifactsRef.current.size >= 2) break
+      if (autoOpenedArtifactsRef.current.has(artifact.resolvedPath)) continue
+      autoOpenedArtifactsRef.current.add(artifact.resolvedPath)
+      openFileInWorkspace(artifact.resolvedPath)
+    }
+  }, [isStreaming, activeTools, messages, currentProject?.path, openFileInWorkspace])
+
+  const slashCommands = useMemo(() => buildSlashCommands(installedSkills), [installedSkills])
+
+  useEffect(() => {
+    if (!developerMode) setChatDebugOpen(false)
+  }, [developerMode])
+
+  useEffect(() => {
+    if (!chatDebugOpen || activeView !== 'chat' || !activeSessionId) {
+      if (!activeSessionId) {
+        setChatDebugCalls([])
+        setChatDebugHistory([])
+        setChatDebugLiveSpans([])
+      }
+      return
+    }
+    let cancelled = false
+    setChatDebugLoading(true)
+    const debugApi = window.electronAPI?.debug
+    void Promise.allSettled([
+      debugApi?.llmLogsQuery({
+        sessionId: activeSessionId,
+        includeSubagents: true,
+        limit: 100,
+      }),
+      debugApi?.historyQuery({
+        kind: 'span',
+        sessionId: activeSessionId,
+        limit: 200,
+      }),
+      debugApi?.traces(),
+    ]).then(([callsRes, historyRes, tracesRes]) => {
+      if (cancelled) return
+      const calls = callsRes.status === 'fulfilled' ? (callsRes.value?.records ?? []) : []
+      const history = historyRes.status === 'fulfilled' ? (historyRes.value?.records ?? []) : []
+      const allLiveSpans = tracesRes.status === 'fulfilled' ? (tracesRes.value?.spans ?? []) : []
+      const sessionSpanIds = new Set<string>(calls.map((c) => c.id))
+      for (const span of allLiveSpans) {
+        if (span.attributes?.sessionId === activeSessionId) sessionSpanIds.add(span.id)
+      }
+      const liveForSession = allLiveSpans.filter((span) => (
+        span.attributes?.sessionId === activeSessionId
+        || (span.parentId && sessionSpanIds.has(span.parentId))
+        || (span.links?.some((link) => sessionSpanIds.has(link)))
+      ))
+      setChatDebugCalls(calls)
+      setChatDebugHistory(history)
+      setChatDebugLiveSpans(liveForSession)
+    }).finally(() => {
+      if (!cancelled) setChatDebugLoading(false)
+    })
+    return () => { cancelled = true }
+  }, [chatDebugOpen, activeView, activeSessionId, isStreaming, messages.length])
+
+  useEffect(() => {
+    if (activeView !== 'chat') return
+    let cancelled = false
+    void window.electronAPI?.skills?.list().then((list) => {
+      if (!cancelled && Array.isArray(list)) setInstalledSkills(list)
+    }).catch(() => { /* ignore in browser preview */ })
+    return () => { cancelled = true }
+  }, [activeView])
   const workspaceUnsavedGuardRef = useRef<((actionLabel: string, onProceed: () => void) => void) | null>(null)
   const runWithWorkspaceGuard = useCallback((actionLabel: string, onProceed: () => void) => {
     const guard = workspaceUnsavedGuardRef.current
@@ -186,7 +361,11 @@ function App() {
     guard(actionLabel, onProceed)
   }, [workspaceDirtyCount])
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
-  const [availableChatModels, setAvailableChatModels] = useState<Array<{ connectionId: string; connectionName: string; model: string }>>([])
+  const [chatModelGroups, setChatModelGroups] = useState<ChatModelMenuGroups>({
+    primaryModels: [],
+    otherModels: [],
+    activePrimary: null,
+  })
   /** 确认请求串行队列（M12-C4）：并发 tool_confirm 不得互相覆盖 */
   const [confirmQueue, setConfirmQueue] = useState<Array<{
     requestId: string
@@ -206,7 +385,7 @@ function App() {
     thumbSrc?: string | null
     imageCount?: number
   } | null>(null)
-  const [railWorldShortcuts, setRailWorldShortcuts] = useState<WorldTab[]>(() => loadRailWorldShortcuts())
+  const [railWorldShortcuts, setRailWorldShortcuts] = useState<RailShortcutId[]>(() => loadRailWorldShortcuts())
   const [showFirstContact, setShowFirstContact] = useState(false)
   const [activeRoleId, setActiveRoleId] = useState('luffy')
 
@@ -262,28 +441,9 @@ function App() {
     if (!api?.get) return
     try {
       const s = await api.get()
-      if (s.llmEffectiveModel) setCurrentModel(s.llmEffectiveModel)
-      const connections = JSON.parse(s.modelConnections || '[]') as ModelConnectionProfile[]
-      if (!Array.isArray(connections)) return
-      const options: Array<{ connectionId: string; connectionName: string; model: string }> = []
-      const seen = new Set<string>()
-      for (const conn of connections) {
-        if (!conn.enabled || !conn.baseUrl?.trim()) continue
-        const modelIds = enabledConnectionModelIds(conn)
-        for (const modelId of modelIds) {
-          const trimmed = modelId.trim()
-          if (!trimmed) continue
-          const key = `${conn.id}::${trimmed}`
-          if (seen.has(key)) continue
-          seen.add(key)
-          options.push({
-            connectionId: conn.id,
-            connectionName: conn.name || conn.id,
-            model: trimmed,
-          })
-        }
-      }
-      setAvailableChatModels(options)
+      const groups = resolveChatModelMenuGroups(s.modelConnections || '[]', s.modelRoutes || '[]')
+      setChatModelGroups(groups)
+      setCurrentModel(s.llmEffectiveModel || groups.activePrimary?.model || '')
     } catch {
       // 模型清单读取异常时保持当前模型展示
     }
@@ -335,7 +495,7 @@ function App() {
   const [sidebarSearchOpen, setSidebarSearchOpen] = useState(false)
   const [showFileBrowser, setShowFileBrowser] = useState(false)
   const [rightDockCollapsed, setRightDockCollapsed] = useState(false)
-  const [rightDockWide, setRightDockWide] = useState(false)
+  const [rightDockFullscreen, setRightDockFullscreen] = useState(false)
   const [viewportWidth, setViewportWidth] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1280))
   const sidebarAutoCollapsedRef = useRef(false)
   const manualSidebarWithDockRef = useRef(false)
@@ -357,6 +517,7 @@ function App() {
   }, [])
 
   const dockActive = activeView === 'chat' && showFileBrowser && !rightDockCollapsed
+  const isRightDockFullscreen = dockActive && rightDockFullscreen
   useEffect(() => {
     if (!dockActive) {
       manualSidebarWithDockRef.current = false
@@ -366,7 +527,7 @@ function App() {
       }
       return
     }
-    const targetDockWidth = rightDockWide ? Math.max(rightDockWidth, Math.round(viewportWidth * 0.6)) : rightDockWidth
+    const targetDockWidth = rightDockWidth
     if (sidebarOpen && !manualSidebarWithDockRef.current) {
       const centerRemaining = viewportWidth - 54 - sidebarWidth - targetDockWidth
       if (centerRemaining < 440) {
@@ -380,7 +541,7 @@ function App() {
         setSidebarOpen(true)
       }
     }
-  }, [dockActive, viewportWidth, sidebarWidth, rightDockWidth, rightDockWide, sidebarOpen])
+  }, [dockActive, viewportWidth, sidebarWidth, rightDockWidth, sidebarOpen])
   const [mentionOpen, setMentionOpen] = useState(false)
   const [mentionQuery, setMentionQuery] = useState('')
   const [mentionAnchor, setMentionAnchor] = useState({ top: 0, left: 0 })
@@ -481,7 +642,8 @@ function App() {
     loadSessions()
     window.electronAPI.settings.get().then((s) => {
       setCurrentModel(s.llmEffectiveModel || '')
-      if (s.executionMode) setApprovalMode(s.executionMode as 'confirm-all' | 'auto' | 'full-access')
+      setActiveAppShortcuts(parseCustomShortcuts(s.customShortcuts))
+      if (s.executionMode) setApprovalMode(s.executionMode as ChatApprovalMode)
       setDeveloperMode(import.meta.env.MODE === 'ui-e2e' || s.developerMode === 'true')
       if (s.llmConnectionReady !== 'true') {
         setActiveView('settings')
@@ -692,14 +854,33 @@ function App() {
     setSessions(list)
   }
 
-  const createNewSession = async () => {
-    const session = await window.electronAPI.session.create()
-    await loadSessions()
-    switchSession(session.id)
+  const createNewSession = () => {
+    // 背景：点击「+ 新对话」或按 Ctrl+N 仅切回空白草稿态，不在用户发送首条消息前落盘空会话，避免历史列表堆积大量空「新对话」。
+    // 设计意图：复用 sendMessage() 在 activeSessionId === null 时的懒创建路径，把会话持久化推迟到首条提示词发出时。
+    // 关键约束：切回草稿态必须清空当前流式指针、消息与工具态并聚焦输入框；禁止在此调用 session.create()。
+    autoOpenedArtifactsRef.current.clear()
+    manualAbortRef.current = false
+    setQueuedMessages([])
+    setGoalMode(false)
+    streamingSessionRef.current = null
+    setActiveSessionId(null)
+    setMessages([])
+    setActiveTools([])
+    setEventLog([])
+    setInput('')
+    setIsStreaming(false)
+    setReasoning(resetReasoning())
+    setUsage(null)
+    setToolCollapse({})
+    requestAnimationFrame(() => inputRef.current?.focus())
   }
 
   const switchSession = async (sessionId: string) => {
     if (sessionId === activeSessionId) return
+    autoOpenedArtifactsRef.current.clear()
+    manualAbortRef.current = false
+    setQueuedMessages([])
+    setGoalMode(false)
     streamingSessionRef.current = null
     setActiveSessionId(sessionId)
     setMessages([])
@@ -726,6 +907,10 @@ function App() {
   const deleteSession = async (sessionId: string) => {
     await window.electronAPI.session.delete(sessionId)
     if (activeSessionId === sessionId) {
+      autoOpenedArtifactsRef.current.clear()
+      manualAbortRef.current = false
+      setQueuedMessages([])
+      setGoalMode(false)
       streamingSessionRef.current = null
       setActiveSessionId(null)
       setMessages([])
@@ -781,7 +966,7 @@ function App() {
       })
       window.electronAPI.settings.get().then((s) => {
         setCurrentModel(s.llmEffectiveModel || '')
-        if (s.executionMode) setApprovalMode(s.executionMode as 'confirm-all' | 'auto' | 'full-access')
+        if (s.executionMode) setApprovalMode(s.executionMode as ChatApprovalMode)
         setDeveloperMode(import.meta.env.MODE === 'ui-e2e' || s.developerMode === 'true')
       })
     }
@@ -836,11 +1021,11 @@ function App() {
         e.preventDefault()
         void navigate(activeView === 'playground' ? 'chat' : 'playground')
       }
-      if (e.ctrlKey && !e.shiftKey && e.key === 'n') {
+      if (matchesShortcutEvent(e, getActiveAppShortcut('newChat'))) {
         e.preventDefault()
         void navigate('chat', () => { void shortcutContext.current.createNewSession() })
       }
-      if (e.ctrlKey && e.key === ',') {
+      if (matchesShortcutEvent(e, getActiveAppShortcut('openSettings'))) {
         e.preventDefault()
         void navigate(activeView === 'settings' ? 'chat' : 'settings')
       }
@@ -856,7 +1041,7 @@ function App() {
         e.preventDefault()
         void navigate(activeView === 'skills' ? 'chat' : 'skills')
       }
-      if (e.ctrlKey && !e.shiftKey && e.key === 'f') {
+      if (matchesShortcutEvent(e, getActiveAppShortcut('searchChat'))) {
         e.preventDefault()
         setSearchOpen(v => {
           if (!v) setTimeout(() => searchInputRef.current?.focus(), 50)
@@ -864,7 +1049,7 @@ function App() {
           return !v
         })
       }
-      if (e.ctrlKey && e.key === 'b') {
+      if (matchesShortcutEvent(e, getActiveAppShortcut('toggleSidebar'))) {
         e.preventDefault()
         setSidebarOpen(v => !v)
       }
@@ -947,6 +1132,52 @@ function App() {
     setShowScrollToBottom(false)
     setActiveTurnId(null)
   }, [activeSessionId])
+
+  const handleThemeChange = useCallback((nextTheme: string, origin?: ThemeTransitionOrigin) => {
+    const normalized = normalizeThemeId(nextTheme)
+    if (normalized === normalizeThemeId(theme)) return
+    const apply = () => {
+      document.documentElement.setAttribute('data-theme', normalized)
+      localStorage.setItem('theme', normalized)
+      flushSync(() => setTheme(normalized))
+    }
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const startTransition = (document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void>; finished: Promise<void> }
+    }).startViewTransition?.bind(document)
+    if (reducedMotion || !startTransition) {
+      apply()
+      return
+    }
+    const seq = ++themeTransitionSeqRef.current
+    const x = origin?.x ?? window.innerWidth / 2
+    const y = origin?.y ?? window.innerHeight / 2
+    const feather = 200
+    const maxDist = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y),
+    )
+    const endRadius = Math.ceil(maxDist + feather)
+    const rootStyle = document.documentElement.style
+    rootStyle.setProperty('--theme-reveal-x', `${x}px`)
+    rootStyle.setProperty('--theme-reveal-y', `${y}px`)
+    rootStyle.setProperty('--theme-reveal-end', `${endRadius}px`)
+    rootStyle.setProperty('--theme-reveal-feather', `${feather}px`)
+    rootStyle.setProperty('--theme-reveal-accent', DESIGN_THEME_REGISTRY[normalized].colors.accent)
+    document.documentElement.setAttribute('data-theme-transitioning', 'true')
+    const transition = startTransition(apply)
+    transition.finished
+      .finally(() => {
+        if (seq !== themeTransitionSeqRef.current) return
+        document.documentElement.removeAttribute('data-theme-transitioning')
+        rootStyle.removeProperty('--theme-reveal-x')
+        rootStyle.removeProperty('--theme-reveal-y')
+        rootStyle.removeProperty('--theme-reveal-end')
+        rootStyle.removeProperty('--theme-reveal-feather')
+        rootStyle.removeProperty('--theme-reveal-accent')
+      })
+      .catch(() => {})
+  }, [theme])
 
   useEffect(() => {
     const normalizedTheme = normalizeThemeId(theme)
@@ -1038,7 +1269,7 @@ function App() {
       }
 
       case 'execution_mode_changed':
-        setApprovalMode(ev.mode === 'plan-first' ? 'confirm-all' : ev.mode)
+        setApprovalMode(ev.mode)
         setModeChangeNotice(ev.reason)
         toast(ev.reason, 'warning')
         break
@@ -1067,20 +1298,135 @@ function App() {
     window.speechSynthesis.speak(utterance)
   }, [])
 
-  const sendMessage = async (overrideText?: string) => {
+  const executeSlashCommand = async (item: SlashCommandItem, args = '') => {
+    setSlashDismissed(false)
+    if (item.group === 'skill') {
+      const prefix = `请使用「${item.skillName ?? item.command}」技能：`
+      if (args) {
+        setInput('')
+        await sendMessage(`${prefix}${args}`)
+      } else {
+        setInput(prefix)
+        requestAnimationFrame(() => inputRef.current?.focus())
+      }
+      return
+    }
+    switch (item.command) {
+      case 'new':
+        setInput('')
+        createNewSession()
+        toast('已开启新对话', 'info')
+        return
+      case 'image':
+        setInput(args || buildImageDraftPrompt())
+        requestAnimationFrame(() => inputRef.current?.focus())
+        return
+      case 'schedule':
+        setInput('')
+        setActiveView('scheduler')
+        return
+      case 'model':
+        setInput('')
+        setModelMenuOpen(true)
+        return
+      case 'compact': {
+        setInput('')
+        if (!activeSessionId) {
+          toast('当前还没有可压缩的对话', 'info')
+          return
+        }
+        if (isStreaming) {
+          toast('请等待当前回复完成后再压缩', 'warning')
+          return
+        }
+        try {
+          const res = await window.electronAPI?.chat.compact(activeSessionId)
+          if (res?.ok && res.messages) {
+            setMessages(res.messages)
+            toast(`上下文已压缩：${res.preTokens ?? 0} → ${res.postTokens ?? 0} tokens`, 'success')
+          } else {
+            toast(res?.error || '当前对话暂无需压缩', 'info')
+          }
+        } catch {
+          toast('上下文压缩失败，请稍后重试', 'error')
+        }
+        return
+      }
+      case 'plan':
+        setApprovalMode('plan-first')
+        void window.electronAPI?.settings.set('executionMode', 'plan-first')
+        setInput('')
+        if (args) {
+          await sendMessage(args)
+        } else {
+          toast('已切换到先计划模式', 'info')
+          requestAnimationFrame(() => inputRef.current?.focus())
+        }
+        return
+      case 'goal':
+        setGoalMode(true)
+        setInput('')
+        if (args) {
+          await sendMessage(args, { goalMode: true })
+        } else {
+          toast('已开启目标模式，请输入目标与验收标准', 'info')
+          requestAnimationFrame(() => inputRef.current?.focus())
+        }
+        return
+    }
+  }
+
+  const sendMessage = async (overrideText?: string, sendOpts?: { goalMode?: boolean }) => {
     const text = (overrideText ?? input).trim()
-    const hasAttachments = pendingImages.length > 0 || attachedFiles.length > 0 || mentionedFiles.length > 0
+    const shouldAttachAnnotations = overrideText === undefined && pendingAnnotations.length > 0
+    const hasAttachments = pendingImages.length > 0 || attachedFiles.length > 0 || mentionedFiles.length > 0 || shouldAttachAnnotations
+    if (overrideText === undefined && !hasAttachments && text.startsWith('/')) {
+      const parsed = parseSubmittedSlashCommand(text, slashCommands)
+      if (parsed) {
+        await executeSlashCommand(parsed.item, parsed.args)
+        return
+      }
+    }
+    if (overrideText === undefined && isStreaming) {
+      if (text) {
+        setQueuedMessages((prev) => [...prev, { id: crypto.randomUUID(), text }])
+        setInput('')
+      }
+      return
+    }
     if ((!text && !hasAttachments) || isStreaming) return
+    manualAbortRef.current = false
+    const effectiveGoalMode = sendOpts?.goalMode ?? goalMode
 
     let sid = activeSessionId
     if (!sid) {
       const session = await window.electronAPI.session.create()
       sid = session.id
       setActiveSessionId(sid)
-      await loadSessions()
+      // 乐观置顶新会话：listSessions() 过滤 0 消息记录，此时 chat.send 尚未写库，
+      // 先插占位摘要保证侧栏立即反馈，回合结束后由 finally 中的 loadSessions() 同步权威标题与计数。
+      const now = Date.now()
+      const previewTitle = (text || '新对话').slice(0, 30)
+      setSessions((prev) => [
+        {
+          id: session.id,
+          title: previewTitle,
+          createdAt: session.createdAt ?? now,
+          updatedAt: now,
+          messageCount: 1,
+          roleId: session.roleId ?? activeRoleId,
+          sessionKind: session.sessionKind === 'summon' ? 'summon' : 'main',
+        },
+        ...prev.filter((item) => item.id !== session.id),
+      ])
     }
 
     let fullContent = text
+    if (shouldAttachAnnotations) {
+      const annotationBlock = formatAnnotationQueueForChat(pendingAnnotations)
+      fullContent = text ? `${text}\n\n${annotationBlock}` : annotationBlock
+      clearWorkspaceAnnotations()
+    }
     if (attachedFiles.length > 0) {
       const fileContext = attachedFiles.map(f => `--- 附件: ${f.name} ---\n${f.content}`).join('\n\n')
       fullContent = text ? `${text}\n\n${fileContext}` : fileContext
@@ -1122,6 +1468,7 @@ function App() {
     setMessages(prev => [...prev, userMsg])
     setInput('')
     setPendingImages([])
+    autoOpenedArtifactsRef.current.clear()
     streamingSessionRef.current = sid
     turnCitationsRef.current = []
     setBgStreamingSessionId(sid)
@@ -1150,7 +1497,7 @@ function App() {
     })
 
     try {
-      await window.electronAPI.chat.send(sid, userMsg)
+      await window.electronAPI.chat.send(sid, userMsg, effectiveGoalMode ? { goalMode: true } : undefined)
       // 快速拒绝时 invoke 回执先于流事件；两者都完成后才解除监听和发送锁。
       // error 不一定写入会话库，不能用空历史覆盖；invoke 拒绝则不等待不会产生的 done。
       await eventsCompleted
@@ -1184,8 +1531,20 @@ function App() {
     }
   }
 
+  useEffect(() => {
+    if (isStreaming || manualAbortRef.current || queuedMessages.length === 0) return
+    const [next, ...rest] = queuedMessages
+    setQueuedMessages(rest)
+    void sendMessage(next.text)
+  }, [isStreaming, queuedMessages])
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+    const shortcut = localStorage.getItem('chatSendShortcut') === 'ctrl-enter' ? 'ctrl-enter' : 'enter'
+    const shouldSend = shortcut === 'ctrl-enter'
+      ? (e.ctrlKey || e.metaKey)
+      : !e.shiftKey
+    if (shouldSend) {
       e.preventDefault()
       sendMessage()
     }
@@ -1468,6 +1827,7 @@ function App() {
           onChange: (e) => {
             const val = e.target.value
             setInput(val)
+            setSlashDismissed(false)
             const pos = e.target.selectionStart ?? val.length
             const charBefore = val[pos - 1]
             const charBeforeThat = pos >= 2 ? val[pos - 2] : ' '
@@ -1499,17 +1859,37 @@ function App() {
               }
             }
           },
-          placeholder: attachedFiles.length > 0
-            ? '描述附件内容或输入问题...'
-            : currentProject
-              ? `和${currentPersonaName || '伙伴'}说说，或输入 @ 引用项目文件…`
-              : `和${currentPersonaName || '伙伴'}说说…`,
+          placeholder: isStreaming
+            ? '回复中，输入内容按回车加入待发送队列…'
+            : attachedFiles.length > 0
+              ? '描述附件内容或输入问题...'
+              : currentProject
+                ? `和${currentPersonaName || '伙伴'}说说，或输入 @ 引用项目文件…`
+                : `和${currentPersonaName || '伙伴'}说说…`,
         }}
         streaming={isStreaming}
-        sendDisabled={!input.trim() && pendingImages.length === 0 && attachedFiles.length === 0 && mentionedFiles.length === 0}
+        sendDisabled={!input.trim() && pendingImages.length === 0 && attachedFiles.length === 0 && mentionedFiles.length === 0 && pendingAnnotations.length === 0}
+        canQueue={Boolean(input.trim())}
+        onQueue={() => { void sendMessage() }}
+        floatingOverlay={(() => {
+          if (mentionOpen || slashDismissed) return null
+          const slashQuery = parseSlashPopupQuery(input)
+          if (slashQuery === null) return null
+          return (
+            <SlashCommandPopup
+              query={slashQuery}
+              commands={slashCommands}
+              onSelect={(item) => { void executeSlashCommand(item) }}
+              onClose={() => setSlashDismissed(true)}
+            />
+          )
+        })()}
         modelLabel={currentModel || '未配置模型'}
         onSend={() => { void sendMessage() }}
-        onStop={() => { void window.electronAPI.chat.abort(activeSessionId || undefined) }}
+        onStop={() => {
+          manualAbortRef.current = true
+          void window.electronAPI.chat.abort(activeSessionId || undefined)
+        }}
         onAttach={() => {
           const inp = document.createElement('input')
           inp.type = 'file'
@@ -1522,7 +1902,86 @@ function App() {
           setTimeout(() => inputRef.current?.focus(), 0)
         }}
         prefix={(
-          <ChatAttachmentTray
+          <>
+            {goalMode && (
+              <div
+                data-testid="chat-goal-mode-banner"
+                className="mb-2 flex items-center gap-2 rounded-[var(--radius-sm)] border px-2.5 py-1 text-[12px]"
+                style={{
+                  borderColor: 'color-mix(in srgb, var(--accent) 30%, var(--border-subtle))',
+                  background: 'color-mix(in srgb, var(--accent-subtle) 55%, transparent)',
+                }}
+              >
+                <Target size={13} className="shrink-0" style={{ color: 'var(--accent-fg)' }} aria-hidden="true" />
+                <span className="font-medium" style={{ color: 'var(--accent-fg)' }}>目标模式</span>
+                <span className="min-w-0 flex-1 truncate text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  持续分步推进并自检，直到验收达标
+                </span>
+                <Tooltip label="退出目标模式" side="top" align="center">
+                  <IconButton
+                    label="退出目标模式"
+                    title=""
+                    size={24}
+                    onClick={() => setGoalMode(false)}
+                    className="text-[var(--text-muted)]"
+                  >
+                    <X size={13} aria-hidden="true" />
+                  </IconButton>
+                </Tooltip>
+              </div>
+            )}
+            {queuedMessages.length > 0 && (
+              <div
+                data-testid="chat-queued-messages"
+                className="mb-2 flex flex-col gap-1 border-b pb-2"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                {queuedMessages.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex min-w-0 items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1 text-[12px]"
+                    style={{ background: 'color-mix(in srgb, var(--bg-secondary) 60%, transparent)' }}
+                  >
+                    <span className="shrink-0 text-[11px]" style={{ color: 'var(--accent-fg)' }}>
+                      待发送
+                    </span>
+                    <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--text-primary)' }}>
+                      {item.text}
+                    </span>
+                    {!isStreaming && (
+                      <Tooltip label="立即发送" side="top" align="center">
+                        <IconButton
+                          label="立即发送"
+                          title=""
+                          size={24}
+                          onClick={() => {
+                            manualAbortRef.current = false
+                            setQueuedMessages((prev) => prev.filter((q) => q.id !== item.id))
+                            void sendMessage(item.text)
+                          }}
+                          className="text-[var(--text-muted)]"
+                        >
+                          <ArrowUp size={13} aria-hidden="true" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                    <Tooltip label="取消排队" side="top" align="center">
+                      <IconButton
+                        label="取消排队"
+                        title=""
+                        size={24}
+                        onClick={() => setQueuedMessages((prev) => prev.filter((q) => q.id !== item.id))}
+                        className="text-[var(--text-muted)] hover:!text-[var(--danger)]"
+                      >
+                        <X size={13} aria-hidden="true" />
+                      </IconButton>
+                    </Tooltip>
+                  </div>
+                ))}
+              </div>
+            )}
+            <ChatAnnotationChip items={pendingAnnotations} />
+            <ChatAttachmentTray
             images={pendingImages.map((img, idx) => ({ id: `${img.fileName ?? 'image'}-${idx}`, src: img.dataUrl, fileName: img.fileName || 'image.png' }))}
             files={[
               ...attachedFiles.map((f, idx) => ({ id: `att-${f.name}-${idx}`, name: f.name, sizeBytes: f.content?.length })),
@@ -1538,6 +1997,7 @@ function App() {
               }
             }}
           />
+          </>
         )}
         approvalControl={<ChatApprovalControl value={approvalMode} onChange={async mode => {
           if (!window.electronAPI) throw new Error('Settings unavailable')
@@ -1563,46 +2023,46 @@ function App() {
               <ChevronDown size={10} style={{ color: 'var(--text-muted)' }} />
             </button>
 
-            {projectMenuOpen && (
-              <div
-                className="absolute bottom-full left-0 z-50 mb-1 w-56 rounded-lg border p-1 shadow-lg"
-                style={{ borderColor: 'var(--border-color)', background: 'var(--dropdown-bg)' }}
-              >
+            <PopoverSurface
+              open={projectMenuOpen}
+              onClose={() => setProjectMenuOpen(false)}
+              placement="top-left"
+              role="menu"
+              ariaLabel="项目目录"
+              closeOnOutsideClick={false}
+              className="mb-1 w-56"
+            >
                 <div className="px-2.5 pb-1.5 pt-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>项目目录</div>
 
-                {recentProjects.map((proj) => (
-                  <button
-                    key={proj.path}
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setProjectMenuOpen(false)
-                      if (currentProject?.path === proj.path) return
-                      runWithWorkspaceGuard('切换项目', () => {
-                        void window.electronAPI.project.set(proj.path).then(() => {
-                          setCurrentProject(proj)
+                {recentProjects.map((proj) => {
+                  const active = currentProject?.path === proj.path
+                  return (
+                    <FloatingMenuItem
+                      key={proj.path}
+                      active={active}
+                      title={proj.path}
+                      icon={<Folder size={12} />}
+                      trailing={active ? <Check size={12} style={{ color: 'var(--accent-fg)' }} /> : undefined}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setProjectMenuOpen(false)
+                        if (active) return
+                        runWithWorkspaceGuard('切换项目', () => {
+                          void window.electronAPI.project.set(proj.path).then(() => {
+                            setCurrentProject(proj)
+                          })
                         })
-                      })
-                    }}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] transition"
-                    style={{
-                      color: currentProject?.path === proj.path ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                      background: currentProject?.path === proj.path ? 'var(--accent-subtle)' : undefined,
-                    }}
-                    onMouseEnter={(e) => { if (currentProject?.path !== proj.path) (e.currentTarget as HTMLButtonElement).style.background = 'var(--hover-overlay)' }}
-                    onMouseLeave={(e) => { if (currentProject?.path !== proj.path) (e.currentTarget as HTMLButtonElement).style.background = '' }}
-                    title={proj.path}
-                  >
-                    <Folder size={12} />
-                    <span className="truncate">{proj.name}</span>
-                    {currentProject?.path === proj.path && <Check size={12} style={{ color: 'var(--accent-fg)' }} />}
-                  </button>
-                ))}
+                      }}
+                    >
+                      {proj.name}
+                    </FloatingMenuItem>
+                  )
+                })}
 
                 <div className="mx-1.5 my-1 h-px" style={{ background: 'var(--border-subtle)' }} />
 
-                <button
-                  type="button"
+                <FloatingMenuItem
+                  icon={<FolderOpen size={12} />}
                   onClick={(e) => {
                     e.stopPropagation()
                     setProjectMenuOpen(false)
@@ -1616,15 +2076,12 @@ function App() {
                       })
                     })
                   }}
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] transition hover:bg-[var(--hover-overlay)]"
-                  style={{ color: 'var(--text-secondary)' }}
                 >
-                  <FolderOpen size={12} />
-                  <span>添加新项目</span>
-                </button>
+                  添加新项目
+                </FloatingMenuItem>
 
-                <button
-                  type="button"
+                <FloatingMenuItem
+                  icon={<Ban size={12} />}
                   onClick={(e) => {
                     e.stopPropagation()
                     setProjectMenuOpen(false)
@@ -1636,14 +2093,10 @@ function App() {
                       })
                     })
                   }}
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] transition hover:bg-[var(--hover-overlay)]"
-                  style={{ color: 'var(--text-muted)' }}
                 >
-                  <Ban size={12} />
-                  <span>不使用项目</span>
-                </button>
-              </div>
-            )}
+                  不使用项目
+                </FloatingMenuItem>
+            </PopoverSurface>
           </div>
         )}
         modelControl={(
@@ -1665,89 +2118,30 @@ function App() {
               <ChevronDown size={11} style={{ color: 'var(--text-muted)' }} />
             </button>
 
-            {modelMenuOpen && (
-              <div
-                onMouseDown={(e) => e.stopPropagation()}
-                className="absolute bottom-full right-0 z-50 mb-1.5 w-60 rounded-lg border p-1 shadow-lg"
-                style={{ borderColor: 'var(--border-color)', background: 'var(--dropdown-bg)' }}
-              >
-                <div className="px-2.5 pb-1.5 pt-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>切换对话模型</div>
-
-                {availableChatModels.length > 0 ? (
-                  <div className="max-h-56 overflow-y-auto">
-                    {availableChatModels.map((item) => {
-                      const active = currentModel === item.model
-                      return (
-                        <button
-                          key={`${item.connectionId}::${item.model}`}
-                          type="button"
-                          onClick={async (e) => {
-                            e.stopPropagation()
-                            try {
-                              const s = await window.electronAPI.settings.get()
-                              const prevRoutes = (JSON.parse(s.modelRoutes || '[]') as ModelRouteProfile[])
-                              const routesList = Array.isArray(prevRoutes) ? prevRoutes : []
-                              const selectedRoute: ModelRouteProfile = {
-                                purpose: 'primary',
-                                connectionId: item.connectionId,
-                                model: item.model,
-                                enabled: true,
-                              }
-                              const remainingPrimary = routesList.filter(
-                                (r) => r.purpose === 'primary' && !(r.connectionId === item.connectionId && r.model.trim() === item.model),
-                              )
-                              const nonPrimary = routesList.filter((r) => r.purpose !== 'primary')
-                              const nextRoutes = [selectedRoute, ...remainingPrimary, ...nonPrimary]
-                              await window.electronAPI.settings.saveModelConfiguration({
-                                connections: s.modelConnections || '[]',
-                                routes: JSON.stringify(nextRoutes),
-                              })
-                              setCurrentModel(item.model)
-                            } catch {
-                              toast('切换模型失败，请前往模型设置检查连接', 'error')
-                            }
-                            setModelMenuOpen(false)
-                          }}
-                          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] transition"
-                          style={{
-                            color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                            background: active ? 'var(--accent-subtle)' : undefined,
-                          }}
-                          onMouseEnter={(e) => { if (!active) (e.currentTarget as HTMLButtonElement).style.background = 'var(--hover-overlay)' }}
-                          onMouseLeave={(e) => { if (!active) (e.currentTarget as HTMLButtonElement).style.background = '' }}
-                          title={`${item.connectionName} · ${item.model}`}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate font-medium">{item.model}</div>
-                            <div className="truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>{item.connectionName}</div>
-                          </div>
-                          {active && <Check size={12} className="shrink-0" style={{ color: 'var(--accent-fg)' }} />}
-                        </button>
-                      )
-                    })}
-                  </div>
-                ) : (
-                  <div className="px-2.5 py-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    当前仅有：{currentModel || '未配置模型'}
-                  </div>
-                )}
-
-                <div className="mx-1.5 my-1 h-px" style={{ background: 'var(--border-subtle)' }} />
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setModelMenuOpen(false)
-                    openModelSettings()
-                  }}
-                  className="flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[12px] text-[var(--text-secondary)] transition hover:bg-[var(--hover-overlay)] hover:text-[var(--text-primary)]"
-                >
-                  <span>管理模型设置…</span>
-                  <ChevronRight size={12} style={{ color: 'var(--text-muted)' }} />
-                </button>
-              </div>
-            )}
+            <ChatModelSwitcherMenu
+              open={modelMenuOpen}
+              currentModel={currentModel}
+              primaryModels={chatModelGroups.primaryModels}
+              otherModels={chatModelGroups.otherModels}
+              activePrimary={chatModelGroups.activePrimary}
+              onSelectModel={async (item) => {
+                try {
+                  const s = await window.electronAPI.settings.get()
+                  const nextRoutes = promoteChatModelInRoutes(s.modelRoutes || '[]', item)
+                  await window.electronAPI.settings.saveModelConfiguration({
+                    connections: s.modelConnections || '[]',
+                    routes: JSON.stringify(nextRoutes),
+                  })
+                  setCurrentModel(item.model)
+                  await refreshAvailableChatModels()
+                } catch {
+                  toast('切换模型失败，请前往模型设置检查连接', 'error')
+                }
+                setModelMenuOpen(false)
+              }}
+              onOpenSettings={openModelSettings}
+              onClose={() => setModelMenuOpen(false)}
+            />
           </div>
         )}
       />
@@ -1756,6 +2150,7 @@ function App() {
 
   return (
     <>
+    <div aria-hidden="true" className="theme-reveal-aura" />
     <div className="app-shell relative flex h-screen select-none" style={{ display: standaloneView ? 'none' : undefined, background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
       {/* 全宽固定氛围底图：Chat 与人物世界共享左侧栏强磨砂透色；人物世界右侧保持不透明底色防与头图重影 */}
       {chatBackdropEnabled && (activeView === 'chat' || isWorldView(activeView)) ? (
@@ -1882,20 +2277,18 @@ function App() {
       {/* 会话右键菜单 */}
       {contextMenu && (
         <div
-          className="fixed inset-0 z-50"
+          className="fixed inset-0 z-[var(--z-popover)]"
           onClick={() => setContextMenu(null)}
           onContextMenu={(e) => { e.preventDefault(); setContextMenu(null) }}
         >
-          <div
-            className="absolute rounded-lg border p-1 shadow-lg"
-            style={{
-              left: contextMenu.x,
-              top: contextMenu.y,
-              background: 'var(--dropdown-bg)',
-              borderColor: 'var(--border-color)',
-              minWidth: 160,
-            }}
-            onClick={(e) => e.stopPropagation()}
+          <PopoverSurface
+            open={Boolean(contextMenu)}
+            onClose={() => setContextMenu(null)}
+            placement="fixed"
+            role="menu"
+            ariaLabel="会话操作菜单"
+            closeOnOutsideClick={false}
+            style={{ left: contextMenu.x, top: contextMenu.y, minWidth: 160 }}
           >
             {[
               { label: '重命名', action: () => { const s = sessions.find(s => s.id === contextMenu.sessionId); if (s) { setRenamingId(s.id); setRenameValue(s.title) }; setContextMenu(null) } },
@@ -1903,21 +2296,21 @@ function App() {
               { label: '重新生成标题', action: () => { regenerateTitle(contextMenu.sessionId); setContextMenu(null) } },
               { label: '删除', action: () => { deleteSession(contextMenu.sessionId); setContextMenu(null) }, danger: true },
             ].map((item) => (
-              <button
+              <FloatingMenuItem
                 key={item.label}
+                danger={'danger' in item && Boolean(item.danger)}
+                className="text-[13px]"
                 onClick={item.action}
-                className="flex w-full cursor-pointer items-center rounded-md px-2.5 py-1.5 text-left text-[13px] transition hover:bg-[var(--hover-overlay)]"
-                style={{ color: 'danger' in item && item.danger ? 'var(--danger)' : 'var(--text-secondary)' }}
               >
                 {item.label}
-              </button>
+              </FloatingMenuItem>
             ))}
-          </div>
+          </PopoverSurface>
         </div>
       )}
 
       {/* ── 主区域 ── */}
-      <div className={`${activeView === 'chat' ? 'chat-shape-scope ' : ''}relative z-[1] flex min-w-0 flex-1 flex-col overflow-hidden`} style={activeView === 'chat' ? layoutProfileStyle('chat') : undefined}>
+      <div className={`${activeView === 'chat' ? 'chat-shape-scope ' : ''}${isRightDockFullscreen ? 'hidden ' : 'flex '}relative z-[1] min-w-0 flex-1 flex-col overflow-hidden`} style={activeView === 'chat' ? layoutProfileStyle('chat') : undefined}>
         {/* 收起侧栏后的展开按钮：常驻于主区域左上角，覆盖 Chat / 人物世界 / 记忆 / 技能全部视图 */}
         {activeView === 'chat' && !sidebarOpen && sidebarReopenReady && (
           <IconButton
@@ -1931,7 +2324,7 @@ function App() {
               setSidebarOpen(true)
               requestAnimationFrame(() => sidebarShellRef.current?.querySelector<HTMLButtonElement>('button[aria-label="收起侧栏"]')?.focus())
             }}
-            className="pointer-events-auto absolute left-3 top-3 z-30 hover:bg-[var(--hover-overlay)]"
+            className="pointer-events-auto absolute left-3 top-3 z-[var(--z-floating)] hover:bg-[var(--hover-overlay)]"
             style={{ color: 'var(--text-muted)' }}
             title="展开侧边栏 (Ctrl+B)"
           >
@@ -1940,15 +2333,43 @@ function App() {
         )}
         {/* Chat 工具槽常驻，避免工作区入口随项目或聊天阶段消失；其它全页视图仍自带导航。 */}
         {activeView === 'chat' && (
-          <div data-testid="chat-toolbar" className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-12 items-center justify-end px-3">
+          <div data-testid="chat-toolbar" className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-12 items-center justify-end gap-1 px-3">
             <div className="min-w-0 flex-1" aria-hidden="true" />
+            {developerMode && (
+              <Tooltip label={chatDebugOpen ? '收起对话调用链' : '对话调用链'} side="bottom" align="end">
+                <IconButton
+                  onClick={() => {
+                    const next = !chatDebugOpen
+                    setChatDebugOpen(next)
+                    if (next && showFileBrowser && !rightDockCollapsed) {
+                      setRightDockCollapsed(true)
+                    }
+                  }}
+                  size={32}
+                  data-testid="chat-debug-toggle"
+                  className="pointer-events-auto relative transition hover:bg-[var(--hover-overlay)]"
+                  style={{
+                    color: chatDebugOpen ? 'var(--accent-fg)' : 'var(--text-muted)',
+                    background: chatDebugOpen ? 'var(--accent-subtle)' : undefined,
+                  }}
+                  aria-expanded={chatDebugOpen}
+                  label={chatDebugOpen ? '收起对话调用链' : '对话调用链'}
+                  title=""
+                >
+                  <ListTree size={16} />
+                </IconButton>
+              </Tooltip>
+            )}
               <IconButton
                 onClick={() => {
                   if (!showFileBrowser) {
+                    setChatDebugOpen(false)
                     setShowFileBrowser(true)
                     setRightDockCollapsed(false)
                   } else {
-                    setRightDockCollapsed((current) => !current)
+                    const nextCollapsed = !rightDockCollapsed
+                    if (!nextCollapsed) setChatDebugOpen(false)
+                    setRightDockCollapsed(nextCollapsed)
                   }
                 }}
                 size={32}
@@ -2047,6 +2468,8 @@ function App() {
                     }, []),
                 )}
               />
+            ) : activeView === 'scheduler' ? (
+              <SchedulerPanel />
             ) : (
               <div className="flex-1 overflow-y-auto scrollbar-thin">
                 {activeView === 'skills' && (
@@ -2064,13 +2487,14 @@ function App() {
         {activeView === 'chat' && searchOpen && (
           <div className="flex h-9 items-center gap-2 border-b px-3" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}>
             <Search size={14} style={{ color: 'var(--text-muted)' }} />
-            <input
+            <TextField
               ref={searchInputRef}
+              appearance="embedded"
+              aria-label="搜索消息"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchQuery(e.target.value)}
               placeholder="搜索消息..."
-              className="flex-1 bg-transparent text-[13px] outline-none"
-              style={{ color: 'var(--text-primary)' }}
+              className="min-w-0 flex-1 text-[13px]"
             />
             {searchQuery && (
               <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
@@ -2082,7 +2506,7 @@ function App() {
         )}
 
         {/* 消息列表 + 左侧轮次跳转导航轨 */}
-        {activeView === 'chat' && <div className="relative flex min-h-0 flex-1 flex-col">
+        {activeView === 'chat' && <div className="relative z-0 flex min-h-0 flex-1 flex-col">
         <ChatTurnRail
           turns={userTurns}
           activeTurnId={activeTurnId ?? userTurns[userTurns.length - 1]?.id ?? null}
@@ -2102,14 +2526,14 @@ function App() {
           <div className="mx-auto flex min-h-full w-full flex-1 flex-col" style={{ maxWidth: 'var(--layout-width)' }} data-testid="chat-content">
             {/* 欢迎屏 — 无头像时段问候 + 角色台词 + 居中输入框（上盖托盘）+ 等宽毛玻璃朋友圈悬浮切片卡 */}
             {messages.length === 0 && (
-              <div className="flex flex-1 flex-col items-center justify-center pb-14 pt-4">
+              <div className="flex flex-1 flex-col items-center justify-center pt-[clamp(36px,7vh,72px)] pb-6">
                 <ChatWelcome
                   title={coldStart.title}
                   subtitle={coldStart.subtitle}
                   roleName={currentPersonaName}
                   composer={(
                     <div
-                      className="relative w-full"
+                      className="relative z-[var(--z-floating)] w-full"
                       style={{ ...layoutProfileStyle('chat'), background: 'transparent' }}
                       data-testid="chat-composer-area"
                     >
@@ -2172,10 +2596,24 @@ function App() {
                   : []
                 const allIntermediateTools = intermediateResolved.flatMap((item) => item.tools)
                 const intermediateImageTools = allIntermediateTools.filter((item) => Boolean(item.generatedImages?.length))
+                const turnTools = isUser
+                  ? []
+                  : applyToolCollapse(
+                      resolveToolsForAssistant(msg, messages, {
+                        liveHostId: liveToolHostId,
+                        liveTools: activeTools,
+                        expandHistoric: false,
+                      }),
+                    )
+                const fileArtifacts = isUser
+                  ? []
+                  : extractWrittenFileArtifacts([...allIntermediateTools, ...turnTools], currentProject?.path ?? null)
                 const navigateToWorldTab = (targetTab: 'moments' | 'culture' | 'wardrobe' | 'home' | 'footprints') => {
                   setActiveView('world')
                   setWorldTab(targetTab)
                 }
+
+                const isLastAssistantMsg = !isUser && messages[messages.length - 1]?.id === msg.id && !isStreaming
 
                 return (
                   <div
@@ -2192,39 +2630,44 @@ function App() {
                       timestamp={msg.timestamp}
                       editing={isUser && editingMsgId === msg.id}
                       actions={isUser ? (
-                        <div className="absolute -bottom-5 right-2 flex items-center gap-1 opacity-0 transition group-hover:opacity-100">
-                          {!isStreaming && editingMsgId !== msg.id && (
-                            <MsgBtn onClick={() => { setEditingMsgId(msg.id); setEditingContent(msg.content) }} title="编辑"><Pencil size={12} /></MsgBtn>
-                          )}
-                          {!isStreaming && (
-                            <>
-                              <MsgBtn onClick={async () => {
-                                if (!activeSessionId) return
-                                const forked = await window.electronAPI?.session.fork(activeSessionId, msg.id)
-                                if (forked) {
-                                  const list = await window.electronAPI?.session.list() || []
-                                  setSessions(list)
-                                  setActiveSessionId(forked.id)
-                                  setMessages(forked.messages)
-                                }
-                              }} title="分支"><GitBranch size={12} /></MsgBtn>
-                              <MsgBtn onClick={async () => {
-                                setMessages(prev => prev.filter(m => m.id !== msg.id))
-                                await window.electronAPI?.session.deleteMessage(msg.id)
-                              }} title="删除" danger><Trash2 size={12} /></MsgBtn>
-                            </>
-                          )}
-                        </div>
+                        editingMsgId === msg.id ? null : (
+                          <div className="absolute -bottom-7 right-1 flex items-center gap-1.5 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+                            {msg.content && (
+                              <MsgBtn onClick={() => copyToClipboard(msg.content, msg.id)} title="复制">
+                                {copiedId === msg.id ? <Check size={14} /> : <Copy size={14} />}
+                              </MsgBtn>
+                            )}
+                            {!isStreaming && (
+                              <>
+                                <MsgBtn onClick={() => { setEditingMsgId(msg.id); setEditingContent(msg.content) }} title="编辑"><Pencil size={14} /></MsgBtn>
+                                <MsgBtn onClick={async () => {
+                                  if (!activeSessionId) return
+                                  const forked = await window.electronAPI?.session.fork(activeSessionId, msg.id)
+                                  if (forked) {
+                                    const list = await window.electronAPI?.session.list() || []
+                                    setSessions(list)
+                                    setActiveSessionId(forked.id)
+                                    setMessages(forked.messages)
+                                  }
+                                }} title="分支"><GitBranch size={14} /></MsgBtn>
+                                <MsgBtn onClick={async () => {
+                                  setMessages(prev => prev.filter(m => m.id !== msg.id))
+                                  await window.electronAPI?.session.deleteMessage(msg.id)
+                                }} title="删除" danger><Trash2 size={14} /></MsgBtn>
+                              </>
+                            )}
+                          </div>
+                        )
                       ) : (
-                        <div className="absolute -bottom-5 left-0 flex items-center gap-1 opacity-0 transition group-hover:opacity-100">
+                        <div className={`absolute -bottom-7 left-0 flex items-center gap-1.5 transition group-hover:opacity-100 group-focus-within:opacity-100 ${isLastAssistantMsg ? 'opacity-65' : 'opacity-0'}`}>
                           {msg.content && (
                             <>
                               <MsgBtn onClick={() => copyToClipboard(msg.content, msg.id)} title="复制">
-                                {copiedId === msg.id ? <Check size={12} /> : <Copy size={12} />}
+                                {copiedId === msg.id ? <Check size={14} /> : <Copy size={14} />}
                               </MsgBtn>
-                              <MsgBtn onClick={() => speakText(msg.content)} title="朗读"><Volume2 size={12} /></MsgBtn>
-                              {messages[messages.length - 1]?.id === msg.id && !isStreaming && (
-                                <MsgBtn onClick={() => regenerateLastResponse()} title="重新生成"><RotateCcw size={12} /></MsgBtn>
+                              <MsgBtn onClick={() => speakText(msg.content)} title="朗读"><Volume2 size={14} /></MsgBtn>
+                              {isLastAssistantMsg && (
+                                <MsgBtn onClick={() => regenerateLastResponse()} title="重新生成"><RefreshCw size={14} /></MsgBtn>
                               )}
                             </>
                           )}
@@ -2239,30 +2682,67 @@ function App() {
                                   setActiveSessionId(forked.id)
                                   setMessages(forked.messages)
                                 }
-                              }} title="分支"><GitBranch size={12} /></MsgBtn>
+                              }} title="分支"><GitBranch size={14} /></MsgBtn>
                               <MsgBtn onClick={async () => {
                                 setMessages(prev => prev.filter(m => m.id !== msg.id))
                                 await window.electronAPI?.session.deleteMessage(msg.id)
-                              }} title="删除" danger><Trash2 size={12} /></MsgBtn>
+                              }} title="删除" danger><Trash2 size={14} /></MsgBtn>
                             </>
                           )}
                         </div>
                       )}>
                       {isUser ? <>
                         {editingMsgId === msg.id ? (
-                          <div className="flex flex-col gap-2 rounded-2xl border px-4 py-3" style={{ background: 'var(--msg-user-bg)', borderColor: 'var(--border-color)' }}>
-                            <textarea
+                          <SurfaceCard
+                            padding="none"
+                            className="flex flex-col gap-2 !rounded-[var(--radius-card)] px-3.5 py-2.5 backdrop-blur-md"
+                            style={{
+                              background: 'color-mix(in srgb, var(--card-bg) 74%, transparent)',
+                              borderColor: 'var(--border-color)',
+                            }}
+                          >
+                            <TextField
+                              multiline
+                              appearance="embedded"
+                              aria-label="编辑消息"
                               value={editingContent}
-                              onChange={(e) => setEditingContent(e.target.value)}
-                              className="theme-input w-full resize-none rounded border px-2 py-1 text-[13px] outline-none"
-                              rows={3}
+                              ref={(el) => {
+                                if (!(el instanceof HTMLTextAreaElement)) return
+                                el.style.height = 'auto'
+                                el.style.height = `${Math.min(el.scrollHeight, 192)}px`
+                              }}
+                              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setEditingContent(e.target.value)}
+                              onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+                                if (e.nativeEvent.isComposing) return
+                                if (e.key === 'Escape') {
+                                  e.preventDefault()
+                                  setEditingMsgId(null)
+                                  return
+                                }
+                                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && editingContent.trim()) {
+                                  e.preventDefault()
+                                  submitEditedMessage(msg.id)
+                                }
+                              }}
+                              className="max-h-48 w-full resize-none overflow-y-auto px-0.5 py-0.5 text-[13px] leading-6"
+                              rows={1}
                               autoFocus
                             />
-                            <div className="flex justify-end gap-1">
-                              <button onClick={() => setEditingMsgId(null)} className="rounded px-2 py-0.5 text-xs transition" style={{ color: 'var(--text-secondary)' }}>取消</button>
-                              <button onClick={() => submitEditedMessage(msg.id)} className="rounded px-2 py-0.5 text-xs font-medium text-white" style={{ background: 'var(--accent-emphasis)' }}>提交</button>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <ActionButton variant="plain" size="sm" onClick={() => setEditingMsgId(null)}>
+                                取消
+                              </ActionButton>
+                              <ActionButton
+                                variant="solid"
+                                tone="accent"
+                                size="sm"
+                                onClick={() => submitEditedMessage(msg.id)}
+                                disabled={!editingContent.trim()}
+                              >
+                                提交
+                              </ActionButton>
                             </div>
-                          </div>
+                          </SurfaceCard>
                         ) : (
                           <>
                             {msg.images && msg.images.length > 0 && (
@@ -2338,12 +2818,14 @@ function App() {
                             className="mb-2"
                           />
                         ) : null}
-                        {(msg.content || (isStreaming && isLastMsg)) && (
+                        {msg.content && (
                         <div className="mb-3" style={{ color: 'var(--text-primary)' }}>
-                          {msg.content ? <MarkdownRenderer content={msg.content} /> : null}
-                          {isStreaming && msg.id === messages.filter(m => m.role === 'assistant').at(-1)?.id && (
-                            <span className="animate-typing-cursor ml-0.5 inline-block h-4 w-0.5" style={{ background: 'var(--accent)' }} />
-                          )}
+                          <MarkdownRenderer
+                            content={msg.content}
+                            onOpenFile={openFileInWorkspace}
+                            projectPath={currentProject?.path ?? null}
+                            knownArtifacts={fileArtifacts}
+                          />
                         </div>
                         )}
                         {intermediateImageTools.length > 0 && (
@@ -2355,25 +2837,22 @@ function App() {
                             className="mt-2"
                           />
                         )}
-                        {(() => {
-                          // Alice：tool_call 跟在本回合 assistant 正文后；历史从 toolCalls+后续 tool 还原
-                          const turnTools = applyToolCollapse(
-                            resolveToolsForAssistant(msg, messages, {
-                              liveHostId: liveToolHostId,
-                              liveTools: activeTools,
-                              expandHistoric: false,
-                            }),
-                          )
-                          return turnTools.length > 0 ? (
-                            <ToolCallbackList
-                              tools={turnTools}
-                              sessionId={activeSessionId}
-                              onToggleCollapse={toggleToolCollapse}
-                              onNavigateToWorld={navigateToWorldTab}
-                              className="mt-1"
-                            />
-                          ) : null
-                        })()}
+                        {fileArtifacts.length > 0 && (
+                          <FileArtifactCards
+                            artifacts={fileArtifacts}
+                            onOpenFile={openFileInWorkspace}
+                            className="mt-2"
+                          />
+                        )}
+                        {turnTools.length > 0 ? (
+                          <ToolCallbackList
+                            tools={turnTools}
+                            sessionId={activeSessionId}
+                            onToggleCollapse={toggleToolCollapse}
+                            onNavigateToWorld={navigateToWorldTab}
+                            className="mt-1"
+                          />
+                        ) : null}
 
                       </>}
                     </ChatMessageFrame>
@@ -2384,14 +2863,9 @@ function App() {
 
             {/* 助手消息尚未出现时，思考过程与回复生成中提示共用助手列，与正式回复严格左对齐 */}
             {(() => {
-              const showPendingReasoning = (messages.length > 0 || isStreaming) && reasoning.chunks.length > 0 && visibleMessages[visibleMessages.length - 1]?.role !== 'assistant'
-              const pendingContentPhase = contentPhase(
-                Boolean(
-                  messages[messages.length - 1]?.role === 'assistant'
-                  && messages[messages.length - 1]?.content,
-                ),
-                isStreaming,
-              )
+              const lastVisibleIsAssistant = visibleMessages[visibleMessages.length - 1]?.role === 'assistant'
+              const showPendingReasoning = (messages.length > 0 || isStreaming) && reasoning.chunks.length > 0 && !lastVisibleIsAssistant
+              const pendingContentPhase = contentPhase(lastVisibleIsAssistant, isStreaming)
               if (!showPendingReasoning && pendingContentPhase !== 'active') return null
               return (
                 <div className="mt-4">
@@ -2425,9 +2899,9 @@ function App() {
 
         {/* 输入区 — 对话开始后固定落回底部，空态时由 ChatWelcome 居中承载 */}
         {activeView === 'chat' && messages.length > 0 && (
-          <div className={`relative shrink-0 ${LAYOUT_CLASSES.gutter} pb-5 pt-2`} style={{ ...layoutProfileStyle('chat'), background: 'transparent' }} data-testid="chat-composer-area">
+          <div className={`relative z-[var(--z-floating)] shrink-0 ${LAYOUT_CLASSES.gutter} pb-5 pt-2`} style={{ ...layoutProfileStyle('chat'), background: 'transparent' }} data-testid="chat-composer-area">
             <ChatScrollToBottomButton visible={showScrollToBottom} onClick={scrollToBottom} />
-            <div className="mx-auto w-full" style={{ maxWidth: 'var(--layout-width)' }}>
+            <div className="relative z-20 mx-auto w-full" style={{ maxWidth: 'var(--layout-width)' }}>
               {chatComposerInner}
             </div>
           </div>
@@ -2437,22 +2911,17 @@ function App() {
       {/* 右坞：文件 / 审阅 / 终端；Debug 统一进入全页工作区 */}
       {showFileBrowser && (
         <>
-          {activeView === 'chat' && !rightDockCollapsed && <ResizeHandle
+          {activeView === 'chat' && !rightDockCollapsed && !isRightDockFullscreen && <ResizeHandle
             orientation="vertical"
             title="拖动调整右坞宽度"
             onDelta={(dx) => {
-              const base = rightDockWide ? Math.max(rightDockWidth, Math.round(viewportWidth * 0.6)) : rightDockWidth
-              if (rightDockWide) setRightDockWide(false)
-              setRightDockWidth(base - dx)
+              setRightDockWidth(rightDockWidth - dx)
             }}
           />}
           {(() => {
             const occupiedLeft = 54 + (sidebarOpen && activeView === 'chat' ? sidebarWidth : 0)
             const maxDockForCenter = Math.max(LAYOUT_BOUNDS.rightDockWidth.min, viewportWidth - occupiedLeft - 360)
-            const desiredDockWidth = rightDockWide
-              ? Math.max(rightDockWidth, Math.round(viewportWidth * 0.6))
-              : rightDockWidth
-            const effectiveRightDockWidth = Math.max(LAYOUT_BOUNDS.rightDockWidth.min, Math.min(desiredDockWidth, maxDockForCenter))
+            const effectiveRightDockWidth = Math.max(LAYOUT_BOUNDS.rightDockWidth.min, Math.min(rightDockWidth, maxDockForCenter))
             return (
               <ChatRightDock
                 key={currentProject?.path || 'no-project'}
@@ -2461,13 +2930,19 @@ function App() {
                 showFiles={showFileBrowser}
                 collapsed={rightDockCollapsed || activeView !== 'chat'}
                 width={effectiveRightDockWidth}
-                wide={rightDockWide}
-                onToggleWide={() => setRightDockWide((prev) => !prev)}
-                onCloseFiles={() => { setRightDockCollapsed(false); setRightDockWide(false); setShowFileBrowser(false) }}
+                fullscreen={isRightDockFullscreen}
+                onToggleFullscreen={() => setRightDockFullscreen((prev) => !prev)}
+                onCloseFiles={() => { setRightDockFullscreen(false); setRightDockCollapsed(false); setShowFileBrowser(false) }}
                 onRegisterUnsavedGuard={(guard) => { workspaceUnsavedGuardRef.current = guard }}
                 onDirtyCountChange={setWorkspaceDirtyCount}
-                onTakeToChat={({ text }) => {
+                openFileRequest={workspaceOpenRequest}
+                onTakeToChat={({ text, directSend }) => {
+                  setRightDockFullscreen(false)
                   setActiveView('chat')
+                  if (directSend) {
+                    void sendMessage(text)
+                    return
+                  }
                   setInput(text)
                   requestAnimationFrame(() => {
                     const el = inputRef.current
@@ -2483,24 +2958,54 @@ function App() {
         </>
       )}
 
+      {/* 开发者模式对话侧边 Debug 抽屉：不离开聊天现场即可实时检查当前会话调用链 */}
+      {activeView === 'chat' && developerMode && chatDebugOpen && !isRightDockFullscreen && (
+        <div
+          className="relative z-[var(--z-base)] flex h-full w-[420px] max-w-[46vw] shrink-0 flex-col overflow-hidden border-l"
+          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}
+        >
+          <ConversationDebugAside
+            sessionId={activeSessionId}
+            persistedCalls={chatDebugCalls}
+            historyRecords={chatDebugHistory}
+            liveSpans={chatDebugLiveSpans}
+            persistedLoading={chatDebugLoading}
+            onOpenFullDebug={(callId) => {
+              setDebugInitialPage('runs')
+              setDebugInitialCallId(callId)
+              setActiveView('debug')
+            }}
+            onClose={() => setChatDebugOpen(false)}
+          />
+        </div>
+      )}
+
       {/* Memory / Skills / Debug / Playground 均为主区域全页视图 */}
     </div>
 
       {standaloneView && <div className="app-shell view-transition flex h-screen min-w-0 select-none" style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
-        {activeView === 'debug' ? <DevPanel eventLog={eventLog} onClose={() => setActiveView('chat')} /> : activeView === 'settings' ? <div className="flex h-full w-full min-h-0 min-w-0 flex-1 flex-col">
+        {activeView === 'debug' ? <DevPanel eventLog={eventLog} initialPage={debugInitialPage} initialCallId={debugInitialCallId} onClose={() => { setDebugInitialPage('overview'); setDebugInitialCallId(undefined); setActiveView('chat') }} /> : activeView === 'settings' ? <div className="flex h-full w-full min-h-0 min-w-0 flex-1 flex-col">
           <SettingsPanel
             initialEntry={settingsEntry}
             onClose={closeSettings}
             saveBeforeLeaveRef={settingsSaveBeforeLeave}
             currentTheme={theme}
-            onThemeChange={setTheme}
+            onThemeChange={handleThemeChange}
           />
         </div> : <PlaygroundPage onClose={() => setActiveView('chat')} />}
       </div>}
 
       {/* 确认对话框（串行队列：一次只展示队首，应答后出队） */}
-      {confirmDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+      <ModalShell
+        open={Boolean(confirmDialog)}
+        onClose={() => {}}
+        closeOnBackdrop={false}
+        closeOnEscape={false}
+        backdropTone="dim"
+        barePanel
+        ariaLabel="权限确认"
+      >
+        {confirmDialog && (
           <PermissionConfirmCard
             toolName={confirmDialog.name}
             args={confirmDialog.args}
@@ -2514,22 +3019,26 @@ function App() {
               setConfirmQueue(q => q.slice(1))
             }}
           />
-        </div>
-      )}
+        )}
+      </ModalShell>
     </>
   )
 }
 
 function MsgBtn({ onClick, title, children, danger }: { onClick: () => void; title: string; children: React.ReactNode; danger?: boolean }) {
   return (
-    <button
-      onClick={onClick}
-      className="rounded px-1 text-[10px] transition"
-      style={{ color: 'var(--text-muted)' }}
-      onMouseEnter={(e) => { e.currentTarget.style.color = danger ? 'var(--danger)' : 'var(--accent-fg)' }}
-      onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-muted)' }}
-      title={title}
-    >{children}</button>
+    <Tooltip label={title} side="bottom" align="center">
+      <IconButton
+        label={title}
+        title=""
+        size={24}
+        onClick={onClick}
+        className={`rounded-[var(--radius-sm)] ${danger ? 'hover:!text-[var(--danger)]' : 'hover:!text-[var(--text-primary)]'}`}
+        style={{ color: 'var(--text-muted)' }}
+      >
+        {children}
+      </IconButton>
+    </Tooltip>
   )
 }
 

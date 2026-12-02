@@ -5,8 +5,10 @@ import { EmptyState } from '../../../foundation/EmptyState'
 import { ErrorState } from '../../../foundation/ErrorState'
 import { IconButton } from '../../../foundation/IconButton'
 import { SegmentedControl } from '../../../foundation/SegmentedControl'
+import { WorkspaceSubtoolbar } from '../../../foundation/WorkspaceSubtoolbar'
 import { AnnotationBar } from './AnnotationBar'
 import { formatPdfPageAnnotation, type AnnotationQueueItem } from './annotation-format'
+import { toggleFileAnnotateMode, useFileAnnotateMode } from './annotation-store'
 
 export interface PdfPreviewPage {
   pageNumber: number
@@ -29,6 +31,7 @@ interface PdfPreviewProps {
   hideAnnotationBar?: boolean
   /** 供外部（如 PPT 原版视图）同步当前页码变化 */
   onPageChange?: (pageNumber: number, totalPages: number) => void
+  onOpenExternal?: () => void
   onSendToChat?: (text: string) => void
   onQueueAnnotation?: (item: Omit<AnnotationQueueItem, 'id' | 'createdAt'>) => void
 }
@@ -73,6 +76,7 @@ export function PdfPreview({
   leadingControl,
   hideAnnotationBar = false,
   onPageChange,
+  onOpenExternal,
   onSendToChat,
   onQueueAnnotation,
 }: PdfPreviewProps) {
@@ -83,6 +87,7 @@ export function PdfPreview({
   const [pdfNumPages, setPdfNumPages] = useState(0)
   const [pdfLoading, setPdfLoading] = useState(false)
   const [pdfRenderError, setPdfRenderError] = useState<string | null>(null)
+  const annotateMode = useFileAnnotateMode(filePath)
   const [selectedText, setSelectedText] = useState('')
   const [pageDimensions, setPageDimensions] = useState<{ width: number; height: number } | null>(null)
 
@@ -97,8 +102,8 @@ export function PdfPreview({
     setZoomIndex(1)
     setSelectedText('')
     setPdfRenderError(null)
-    setMode(pdfBytes ? 'native' : 'text')
-  }, [filePath, pages, pdfBytes])
+    setMode(pdfBase64 ? 'native' : 'text')
+  }, [filePath, pdfBase64, pages.length])
 
   // 加载 PDFDocumentProxy（仅在存在真实 pdfBytes 时执行）
   useEffect(() => {
@@ -260,74 +265,80 @@ export function PdfPreview({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid="pdf-preview">
-      <div className="workspace-subtoolbar grid shrink-0 select-none grid-cols-3 items-center gap-2 border-b px-3 text-[11px]">
-        <div className="flex items-center justify-start gap-2">
-          {leadingControl ? leadingControl : pdfBytes && pages.length > 0 ? (
+    <div className="relative flex h-full min-h-0 flex-col" data-testid="pdf-preview">
+      <WorkspaceSubtoolbar
+        leading={
+          leadingControl ? leadingControl : pdfBytes && pages.length > 0 ? (
             <SegmentedControl
               ariaLabel="PDF 视图切换"
               value={effectiveMode}
               onChange={(id) => setMode(id as 'native' | 'text')}
               items={[
-                { id: 'native', label: '原版预览' },
-                { id: 'text', label: '文字页' },
+                { id: 'native', label: '预览' },
+                { id: 'text', label: '文本' },
               ]}
             />
           ) : (
             <span className="truncate font-medium" style={{ color: 'var(--text-secondary)' }}>
-              {pdfBytes ? 'PDF 原版' : 'PDF 文字页'}
+              {pdfBytes ? 'PDF 原版' : 'PDF 文本'}
             </span>
-          )}
-        </div>
-
-        <div className="flex items-center justify-center gap-1">
-          <IconButton
-            label="上一页"
-            size={24}
-            disabled={safeIndex <= 0}
-            onClick={() => setPageIndex((i) => Math.max(0, i - 1))}
-          >
-            <ChevronLeft size={14} />
-          </IconButton>
-          <span className="min-w-[52px] text-center font-mono text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-            {safeIndex + 1} / {totalPages}
-          </span>
-          <IconButton
-            label="下一页"
-            size={24}
-            disabled={safeIndex >= totalPages - 1}
-            onClick={() => setPageIndex((i) => Math.min(totalPages - 1, i + 1))}
-          >
-            <ChevronRight size={14} />
-          </IconButton>
-        </div>
-
-        <div className="flex items-center justify-end gap-1">
-          <IconButton
-            label="缩小"
-            size={24}
-            disabled={zoomIndex <= 0}
-            onClick={() => setZoomIndex((z) => Math.max(0, z - 1))}
-          >
-            <ZoomOut size={13} />
-          </IconButton>
-          <span className="min-w-[38px] text-center font-mono text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-            {zoom}%
-          </span>
-          <IconButton
-            label="放大"
-            size={24}
-            disabled={zoomIndex >= ZOOM_STEPS.length - 1}
-            onClick={() => setZoomIndex((z) => Math.min(ZOOM_STEPS.length - 1, z + 1))}
-          >
-            <ZoomIn size={13} />
-          </IconButton>
-        </div>
-      </div>
+          )
+        }
+        annotateAction={(onSendToChat || onQueueAnnotation)
+          ? { active: annotateMode, onToggle: () => toggleFileAnnotateMode(filePath) }
+          : undefined}
+        center={
+          <>
+            <IconButton
+              label="上一页"
+              size={24}
+              disabled={safeIndex <= 0}
+              onClick={() => setPageIndex((i) => Math.max(0, i - 1))}
+            >
+              <ChevronLeft size={14} />
+            </IconButton>
+            <span className="min-w-[52px] text-center text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+              {safeIndex + 1} / {totalPages}
+            </span>
+            <IconButton
+              label="下一页"
+              size={24}
+              disabled={safeIndex >= totalPages - 1}
+              onClick={() => setPageIndex((i) => Math.min(totalPages - 1, i + 1))}
+            >
+              <ChevronRight size={14} />
+            </IconButton>
+          </>
+        }
+        trailing={
+          <>
+            <IconButton
+              label="缩小"
+              size={24}
+              disabled={zoomIndex <= 0}
+              onClick={() => setZoomIndex((z) => Math.max(0, z - 1))}
+            >
+              <ZoomOut size={13} />
+            </IconButton>
+            <span className="min-w-[38px] text-center text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+              {zoom}%
+            </span>
+            <IconButton
+              label="放大"
+              size={24}
+              disabled={zoomIndex >= ZOOM_STEPS.length - 1}
+              onClick={() => setZoomIndex((z) => Math.min(ZOOM_STEPS.length - 1, z + 1))}
+            >
+              <ZoomIn size={13} />
+            </IconButton>
+          </>
+        }
+        onOpenExternal={onOpenExternal}
+      />
 
       <div
         ref={selectionScopeRef}
-        className="workspace-surface-stage min-h-0 flex-1 overflow-auto p-5 sm:p-6"
+        className="workspace-surface-stage min-h-0 flex-1 overflow-auto px-5 pb-28 pt-1.5 sm:px-6"
         onMouseUp={captureSelection}
         onKeyUp={captureSelection}
       >
@@ -379,7 +390,7 @@ export function PdfPreview({
                   style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
                 >
                   <span className="truncate">{fileName}</span>
-                  <span className="shrink-0 font-mono tabular-nums">第 {current.pageNumber} 页</span>
+                  <span className="shrink-0 tabular-nums">第 {current.pageNumber} 页</span>
                 </div>
                 <div className="whitespace-pre-wrap text-[13px] leading-7" style={{ color: 'var(--text-primary)' }}>
                   {current.fallbackText || '（空白页或纯图片扫描页）'}
@@ -393,11 +404,11 @@ export function PdfPreview({
       {!hideAnnotationBar && (onSendToChat || onQueueAnnotation) && (
         <AnnotationBar
           testId="pdf-annotation-bar"
-          anchorLabel={selectedText ? `第 ${safeIndex + 1} 页 · 已划选 ${selectedText.length} 字` : `第 ${safeIndex + 1} 页`}
+          filePath={filePath}
+          anchorLabel={selectedText ? `第 ${safeIndex + 1} 页 · 已划选 ${selectedText.length} 字` : null}
           selectionActive={Boolean(selectedText)}
-          quickTriggerLabel="批注本页"
-          excerpt={selectedText || `共 ${totalPages} 页 · ${fileName}`}
-          emptyHint="划选页面文字即可引用批注，或点击右侧针对本页提问"
+          excerpt={selectedText || undefined}
+          emptyHint="划选页面文字即可引用批注"
           placeholder="例如：帮我总结这一页的核心结论和待办项…"
           onClearAnchor={selectedText ? () => setSelectedText('') : undefined}
           onAddToQueue={onQueueAnnotation ? (comment) => {

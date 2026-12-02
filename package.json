@@ -30,7 +30,10 @@
     "assets:check": "node scripts/asset-registry-check.mjs && vitest run __tests__/unit/registered-model-request.test.ts __tests__/unit/prompt-assets.test.ts __tests__/unit/prompt-call-coverage.test.ts __tests__/unit/prompt-registration-coverage.test.ts __tests__/unit/prompt-dependencies.test.ts __tests__/unit/model-context-assets.test.ts __tests__/unit/icon-registry.test.ts __tests__/unit/ui-component-registry.test.ts __tests__/unit/design-asset-registry.test.ts __tests__/unit/subagent-asset-registry.test.ts __tests__/unit/product-experience-registry.test.ts __tests__/unit/foundation-enforcement-gate.test.ts",
     "prepare": "node scripts/install-git-hooks.mjs",
     "docs:self-review": "node scripts/docs-self-review.mjs",
-    "docs:self-review:prompt": "node scripts/docs-review-prompt.mjs"
+    "docs:self-review:prompt": "node scripts/docs-review-prompt.mjs",
+    "debug:inspect": "node scripts/debug-inspect.mjs",
+    "eval:cli": "node scripts/eval-cli.mjs",
+    "eval:mcp": "node scripts/eval-mcp-server.mjs"
   },
   "dependencies": {
     "@codemirror/lang-css": "^6.3.1",

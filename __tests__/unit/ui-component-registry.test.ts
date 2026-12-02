@@ -30,8 +30,8 @@ function rendersSharedTabs(source: string, componentName = 'TabStrip', moduleSuf
 }
 
 describe('UI component asset registry', () => {
-  it('保存运行与问候证据在正式容器及候选中使用同一阅读层', () => {
-    for (const [file, suffix] of [['src/components/debug/SavedEvidencePanel.tsx', './HistoryEvidenceReading'], ['src/components/playground/DebugCapabilityCandidate.tsx', '/debug/HistoryEvidenceReading']]) {
+  it('保存运行与问候证据在正式容器中使用共享阅读层', () => {
+    for (const [file, suffix] of [['src/components/debug/SavedEvidencePanel.tsx', './HistoryEvidenceReading']]) {
       const source = readFileSync(file, 'utf8')
       expect(rendersSharedTabs(source, 'HistoryEvidenceReading', suffix), file).toBe(true)
       expect(rendersSharedTabs(source, 'ProactiveDeliveryReading', suffix), file).toBe(true)
@@ -39,119 +39,113 @@ describe('UI component asset registry', () => {
     expect(UI_COMPONENT_REGISTRY['developer.saved-evidence']).toMatchObject({ layer: 'experience', status: 'adopted', sourcePath: 'src/components/debug/HistoryEvidenceReading.tsx' })
   })
 
-  it('正式 Skill 验收与候选共用报告摘要和逐项阅读', () => {
-    for (const [file, suffix] of [['src/components/debug/PersonaEvalPanel.tsx', './QualityReportReading'], ['src/components/debug/SkillEvalPanel.tsx', './QualityReportReading'], ['src/components/playground/DebugQualityCandidate.tsx', '/debug/QualityReportReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'QualityReportReading', suffix), file).toBe(true)
+  it('正式 Skill 验收共用报告摘要和逐项阅读', () => {
+    for (const [file, suffix] of [['src/components/debug/PersonaEvalPanel.tsx', './QualityReportReading'], ['src/components/debug/SkillEvalPanel.tsx', './QualityReportReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'QualityReportReading', suffix), file).toBe(true)
     expect(UI_COMPONENT_REGISTRY['developer.quality-report-reading'].status).toBe('adopted')
   })
-  it('正式运行事件与候选共用时间线和单条摘要', () => {
-    for (const [file, suffix] of [['src/components/debug/EventsEvidenceContent.tsx', './EventReading'], ['src/components/playground/DebugEventsCandidate.tsx', '/debug/EventReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'EventReading', suffix), file).toBe(true)
+  it('正式运行事件共用时间线和单条摘要', () => {
+    for (const [file, suffix] of [['src/components/debug/EventsEvidenceContent.tsx', './EventReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'EventReading', suffix), file).toBe(true)
     expect(UI_COMPONENT_REGISTRY['developer.event-reading'].status).toBe('adopted')
   })
-  it('正式调用链与候选共用树及单 Span 详情', () => {
-    for (const [file, suffix] of [['src/components/debug/TracesEvidenceContent.tsx', './TraceReading'], ['src/components/playground/DebugTracesCandidate.tsx', '/debug/TraceReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'TraceReading', suffix), file).toBe(true)
+  it('正式调用链共用树及单 Span 详情', () => {
+    for (const [file, suffix] of [['src/components/debug/TracesEvidenceContent.tsx', './TraceReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'TraceReading', suffix), file).toBe(true)
     expect(UI_COMPONENT_REGISTRY['developer.trace-reading'].status).toBe('adopted')
   })
-  it('正式用户记忆与候选共用分组和全文阅读', () => {
-    for (const [file, suffix] of [['src/components/debug/MemoryEvidenceContent.tsx', './MemoryReading'], ['src/components/playground/DebugMemoryCandidate.tsx', '/debug/MemoryReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'MemoryReading', suffix), file).toBe(true)
+  it('正式用户记忆共用分组和全文阅读', () => {
+    for (const [file, suffix] of [['src/components/debug/MemoryEvidenceContent.tsx', './MemoryReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'MemoryReading', suffix), file).toBe(true)
     expect(UI_COMPONENT_REGISTRY['developer.memory-reading'].status).toBe('adopted')
   })
-  it('正式用户画像与候选共用来源摘要和详情', () => {
-    for (const [file, suffix] of [['src/components/debug/ProfileEvidenceContent.tsx', './ProfileReading'], ['src/components/playground/DebugProfileCandidate.tsx', '/debug/ProfileReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'ProfileReading', suffix), file).toBe(true)
+  it('正式用户画像共用来源摘要和详情', () => {
+    for (const [file, suffix] of [['src/components/debug/ProfileEvidenceContent.tsx', './ProfileReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'ProfileReading', suffix), file).toBe(true)
     expect(UI_COMPONENT_REGISTRY['developer.profile-reading'].status).toBe('adopted')
   })
-  it('正式生活关联与候选共用单边和来源阅读', () => {
-    for (const [file, suffix] of [['src/components/debug/LinksEvidenceContent.tsx', './LinksReading'], ['src/components/playground/DebugLinksCandidate.tsx', '/debug/LinksReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'LinksReading', suffix), file).toBe(true)
+  it('正式生活关联共用单边和来源阅读', () => {
+    for (const [file, suffix] of [['src/components/debug/LinksEvidenceContent.tsx', './LinksReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'LinksReading', suffix), file).toBe(true)
     expect(UI_COMPONENT_REGISTRY['developer.links-reading'].status).toBe('adopted')
   })
-  it('正式文化角与候选共用作品和多笔记阅读', () => {
-    for (const [file, suffix] of [['src/components/debug/CultureEvidenceContent.tsx', './CultureReading'], ['src/components/playground/DebugCultureCandidate.tsx', '/debug/CultureReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'CultureReading', suffix), file).toBe(true)
+  it('正式文化角共用作品和多笔记阅读', () => {
+    for (const [file, suffix] of [['src/components/debug/CultureEvidenceContent.tsx', './CultureReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'CultureReading', suffix), file).toBe(true)
     expect(UI_COMPONENT_REGISTRY['developer.culture-reading'].status).toBe('adopted')
   })
-  it('正式衣柜与候选共用分组和槽位阅读', () => {
-    for (const [file, suffix] of [['src/components/debug/WardrobeEvidenceContent.tsx', './WardrobeReading'], ['src/components/playground/DebugWardrobeCandidate.tsx', '/debug/WardrobeReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'WardrobeReading', suffix), file).toBe(true)
+  it('正式衣柜共用分组和槽位阅读', () => {
+    for (const [file, suffix] of [['src/components/debug/WardrobeEvidenceContent.tsx', './WardrobeReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'WardrobeReading', suffix), file).toBe(true)
     expect(UI_COMPONENT_REGISTRY['developer.wardrobe-reading'].status).toBe('adopted')
   })
   it('旧版投递边界保留历史对照并标记弃用', () => {
-    for (const [file, suffix] of [['src/components/debug/CompanionEvidencePanel.tsx', './ProactiveEvidenceContent'], ['src/components/playground/DebugProactiveCandidate.tsx', '/debug/ProactiveEvidenceContent']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'ProactiveEvidenceContent', suffix), file).toBe(true)
+    for (const [file, suffix] of [['src/components/debug/CompanionEvidencePanel.tsx', './ProactiveEvidenceContent']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'ProactiveEvidenceContent', suffix), file).toBe(true)
     expect(UI_COMPONENT_REGISTRY['developer.proactive-evidence'].status).toBe('deprecated')
   })
-  it('正式通讯录与候选共用关系方向和共同事件阅读', () => {
-    for (const [file, suffix] of [['src/components/debug/RelationsEvidenceContent.tsx', './RelationsReading'], ['src/components/playground/DebugRelationsCandidate.tsx', '/debug/RelationsReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'RelationsReading', suffix), file).toBe(true)
+  it('正式通讯录共用关系方向和共同事件阅读', () => {
+    for (const [file, suffix] of [['src/components/debug/RelationsEvidenceContent.tsx', './RelationsReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'RelationsReading', suffix), file).toBe(true)
     expect(UI_COMPONENT_REGISTRY['developer.relations-reading'].status).toBe('adopted')
   })
-  it('正式朋友圈与候选共用动态正文和互动阅读', () => {
-    for (const [file, suffix] of [['src/components/debug/MomentsEvidenceContent.tsx', './MomentsReading'], ['src/components/playground/DebugMomentsCandidate.tsx', '/debug/MomentsReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'MomentsReading', suffix), file).toBe(true)
+  it('正式朋友圈共用动态正文和互动阅读', () => {
+    for (const [file, suffix] of [['src/components/debug/MomentsEvidenceContent.tsx', './MomentsReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'MomentsReading', suffix), file).toBe(true)
     expect(UI_COMPONENT_REGISTRY['developer.moments-reading'].status).toBe('adopted')
   })
-  it('正式成长与候选共用来源分区和正文阅读', () => {
-    for (const [file, suffix] of [['src/components/debug/GrowthEvidenceContent.tsx', './GrowthReading'], ['src/components/playground/DebugGrowthCandidate.tsx', '/debug/GrowthReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'GrowthReading', suffix), file).toBe(true)
+  it('正式成长共用来源分区和正文阅读', () => {
+    for (const [file, suffix] of [['src/components/debug/GrowthEvidenceContent.tsx', './GrowthReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'GrowthReading', suffix), file).toBe(true)
     expect(UI_COMPONENT_REGISTRY['developer.growth-reading'].status).toBe('adopted')
   })
-  it('正式足迹与候选共用旅行分组和单条阅读', () => {
-    for (const [file, suffix] of [['src/components/debug/FootprintsEvidenceContent.tsx', './FootprintsReading'], ['src/components/playground/DebugFootprintsCandidate.tsx', '/debug/FootprintsReading']]) {
+  it('正式足迹共用旅行分组和单条阅读', () => {
+    for (const [file, suffix] of [['src/components/debug/FootprintsEvidenceContent.tsx', './FootprintsReading']]) {
       expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'FootprintsReading', suffix), file).toBe(true)
     }
     const asset = UI_COMPONENT_REGISTRY['developer.footprints-reading']
     expect(asset.status).toBe('adopted')
     expect(readFileSync(asset.sourcePath, 'utf8')).not.toContain('electronAPI')
   })
-  it('正式家居与候选共用层级和单条阅读', () => {
-    for (const [file, suffix] of [['src/components/debug/ResidenceEvidenceContent.tsx', './ResidenceReading'], ['src/components/playground/DebugResidenceCandidate.tsx', '/debug/ResidenceReading']]) {
+  it('正式家居共用层级和单条阅读', () => {
+    for (const [file, suffix] of [['src/components/debug/ResidenceEvidenceContent.tsx', './ResidenceReading']]) {
       expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'ResidenceReading', suffix), file).toBe(true)
     }
     const asset = UI_COMPONENT_REGISTRY['developer.residence-reading']
     expect(asset.status).toBe('adopted')
     expect(readFileSync(asset.sourcePath, 'utf8')).not.toContain('electronAPI')
   })
-  it('正式位置与候选渲染共享位置快照阅读', () => {
-    for (const [file, suffix] of [['src/components/debug/LocationEvidenceContent.tsx', './LocationStateReading'], ['src/components/playground/DebugLocationCandidate.tsx', '/debug/LocationStateReading']]) {
+  it('正式位置渲染共享位置快照阅读', () => {
+    for (const [file, suffix] of [['src/components/debug/LocationEvidenceContent.tsx', './LocationStateReading']]) {
       expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'LocationStateReading', suffix), file).toBe(true)
     }
     const asset = UI_COMPONENT_REGISTRY['developer.location-state-reading']
     expect(asset.status).toBe('adopted')
     expect(readFileSync(asset.sourcePath, 'utf8')).not.toContain('electronAPI')
   })
-  it('人物档案正式与候选渲染共享完整定义阅读', () => {
-    for (const [file, suffix] of [['src/components/debug/CharacterEvidenceContent.tsx', './CharacterDefinitionReading'], ['src/components/playground/DebugCharacterCandidate.tsx', '/debug/CharacterDefinitionReading']]) {
+  it('人物档案渲染共享完整定义阅读', () => {
+    for (const [file, suffix] of [['src/components/debug/CharacterEvidenceContent.tsx', './CharacterDefinitionReading']]) {
       expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'CharacterDefinitionReading', suffix), file).toBe(true)
     }
     const asset = UI_COMPONENT_REGISTRY['developer.character-definition-reading']
     expect(asset.status).toBe('adopted')
     expect(readFileSync(asset.sourcePath, 'utf8')).not.toContain('electronAPI')
   })
-  it('正式此刻和候选绑定同一纯快照阅读组件', () => {
-    for (const [file, suffix] of [['src/components/debug/NowEvidenceContent.tsx', './NowStateReading'], ['src/components/playground/DebugNowCandidate.tsx', '/debug/NowStateReading']]) {
+  it('正式此刻绑定同一纯快照阅读组件', () => {
+    for (const [file, suffix] of [['src/components/debug/NowEvidenceContent.tsx', './NowStateReading']]) {
       expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'NowStateReading', suffix), file).toBe(true)
     }
     const asset = UI_COMPONENT_REGISTRY['developer.now-state-reading']
     expect(asset.status).toBe('adopted')
     expect(readFileSync(asset.sourcePath, 'utf8')).not.toContain('electronAPI')
   })
-  it('正式日程与候选实际渲染共享时段阅读', () => {
-    for (const [file, suffix] of [['src/components/debug/ScheduleEvidenceContent.tsx', './ScheduleReading'], ['src/components/playground/DebugScheduleCandidate.tsx', '/debug/ScheduleReading']]) {
+  it('正式日程实际渲染共享时段阅读', () => {
+    for (const [file, suffix] of [['src/components/debug/ScheduleEvidenceContent.tsx', './ScheduleReading']]) {
       expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'ScheduleReading', suffix), file).toBe(true)
     }
     expect(UI_COMPONENT_REGISTRY['developer.schedule-reading'].status).toBe('adopted')
   })
 
-  it('系统和能力候选使用正式共享阅读结构', () => {
-    expect(rendersSharedTabs(readFileSync('src/components/playground/DebugSystemCandidate.tsx', 'utf8'), 'DiagnosticSections', '/debug/DebugSystemContent')).toBe(true)
-    expect(rendersSharedTabs(readFileSync('src/components/playground/DebugToolsCandidate.tsx', 'utf8'), 'DebugCapabilitiesContent', '/debug/DebugCapabilitiesContent')).toBe(true)
+  it('系统和能力模块不反向引用 playground', () => {
     for (const key of ['developer.debug-system-content', 'developer.debug-capabilities-content'] as const) {
       expect(UI_COMPONENT_REGISTRY[key].status).toBe('adopted')
       expect(readFileSync(UI_COMPONENT_REGISTRY[key].sourcePath, 'utf8')).not.toContain('playground/')
     }
   })
 
-  it('正式上下文与候选共用纯保存范围阅读', () => {
-    for (const file of ['src/components/debug/ContextInspectorPanel.tsx', 'src/components/playground/DebugContextCandidate.tsx']) {
-      expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'SavedContextContent', '/debug/SavedContextContent') || rendersSharedTabs(readFileSync(file, 'utf8'), 'SavedContextContent', './SavedContextContent'), file).toBe(true)
-    }
+  it('保存上下文阅读组件保持纯呈现无 IPC 耦合', () => {
     const asset = UI_COMPONENT_REGISTRY['developer.saved-context-content']
     const source = readFileSync(asset.sourcePath, 'utf8')
     expect(source).not.toContain('electronAPI')
     expect(source).not.toContain('playground/')
-    expect(asset.status).toBe('adopted')
   })
   it('正式 Debug 和展厅页头实际绑定共享纯呈现定义', () => {
     for (const file of ['src/components/DevPanel.tsx', 'src/components/playground/PlaygroundLayout.tsx']) {
@@ -177,8 +171,8 @@ describe('UI component asset registry', () => {
     expect(UI_COMPONENT_REGISTRY['layout.moments-experience-candidate'].status).toBe('playground')
     expect(UI_COMPONENT_REGISTRY['layout.contacts-candidate'].status).toBe('playground')
   })
-  it('正式事项与候选绑定同一纯时间线阅读组件', () => {
-    for (const [file, suffix] of [['src/components/debug/LifeEventEvidenceContent.tsx', './EventTimelineReading'], ['src/components/playground/DebugEvidenceCandidate.tsx', '/debug/EventTimelineReading']]) {
+  it('正式事项绑定纯时间线阅读组件', () => {
+    for (const [file, suffix] of [['src/components/debug/LifeEventEvidenceContent.tsx', './EventTimelineReading']]) {
       expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'EventTimelineReading', suffix), file).toBe(true)
     }
     const asset = UI_COMPONENT_REGISTRY['developer.event-timeline-reading']
@@ -261,7 +255,7 @@ describe('UI component asset registry', () => {
   it('模型与 MCP 表单实际绑定 Foundation 输入和选择控件，未使用导入与同名遮蔽不算复用', () => {
     const expectedFields = [
       ['src/components/settings/ModelRoutingSettings.tsx', []],
-      ['src/components/settings/ModelConnectionCard.tsx', ['TextField']],
+      ['src/components/settings/ModelConnectionCard.tsx', ['SelectField', 'TextField']],
       ['src/components/settings/ModelAdvancedSettings.tsx', ['TextField']],
       ['src/components/settings/CompanionSettingsContent.tsx', ['SelectField', 'TextField']],
       ['src/components/settings/ModelUsageArrangements.tsx', ['SelectField']],
@@ -411,10 +405,13 @@ describe('UI component asset registry', () => {
     expect(UI_COMPONENT_REGISTRY['behavior.tabs'].sourcePath).toBe('src/components/foundation/TabStrip.tsx')
     for (const path of [
       'src/components/playground/UiControlsPanel.tsx',
-      'src/components/playground/WorkspaceExperienceCandidate.tsx',
-      'src/components/chat/right-dock/ChatRightDock.tsx',
+      'src/components/chat/right-dock/WorkspaceDockHeader.tsx',
       'src/components/chat/right-dock/WorkspaceFilesPanel.tsx',
     ]) expect(rendersSharedTabs(readFileSync(path, 'utf8')), path).toBe(true)
+    for (const path of [
+      'src/components/playground/WorkspaceExperienceCandidate.tsx',
+      'src/components/chat/right-dock/ChatRightDock.tsx',
+    ]) expect(readFileSync(path, 'utf8'), path).toContain('<WorkspaceDockHeader')
     expect(rendersSharedTabs("import { TabStrip } from '../foundation/TabStrip'; const x = <div />")).toBe(false)
     expect(rendersSharedTabs("const TabStrip = () => <div />; const x = <TabStrip />")).toBe(false)
     expect(rendersSharedTabs("import { TabStrip as Tabs } from '../foundation/TabStrip'; const x = <Tabs />")).toBe(true)
@@ -490,12 +487,10 @@ describe('UI component asset registry', () => {
       'layout.primary-sidebar',
       'layout.right-dock',
       'layout.foundation-workbench',
-      'layout.business-states-workbench',
     ]) {
       expect(UI_COMPONENT_REGISTRY[key]).toBeDefined()
     }
     expect(UI_COMPONENT_REGISTRY['layout.foundation-workbench'].layer).toBe('experience')
-    expect(UI_COMPONENT_REGISTRY['layout.business-states-workbench'].layer).toBe('experience')
     expect(UI_COMPONENT_REGISTRY['layout.primary-sidebar'].layer).toBe('experience')
     expect(UI_COMPONENT_REGISTRY['companion.status-bar'].layer).toBe('experience')
     expect(UI_COMPONENT_REGISTRY['companion.memory-citations'].layer).toBe('experience')

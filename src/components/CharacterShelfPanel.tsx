@@ -39,7 +39,9 @@ export function CharacterShelfPanel({ onClose, onSwitched }: CharacterShelfPanel
         window.electronAPI.companion.listUniverses?.() ?? Promise.resolve([]),
       ])
       if (!mounted.current || current !== generation.current) return
-      setList(pros)
+      setList(pros.map((item) => item.id === active.id
+        ? { ...item, avatarDataUrl: item.avatarDataUrl ?? active.avatarDataUrl, themeColor: item.themeColor ?? active.themeColor }
+        : item))
       setActiveId(active.id)
       setUniverses(availableUniverses)
     } catch {
@@ -98,9 +100,23 @@ export function CharacterShelfPanel({ onClose, onSwitched }: CharacterShelfPanel
     finally { if (mounted.current) setSwitchingUniverse(false) }
   }
 
+  const universeToolbar = universes.length > 0 ? (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border px-4 py-2.5" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }}>
+        <span className="text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>当前世界观</span>
+        <SelectField className="w-full text-[12.5px] sm:w-56" aria-label="当前世界观" value={universes.find(item => item.active)?.id || ''} disabled={loading || switchingUniverse || !!switchingId} onChange={event => { void handleUniverseSwitch(event.target.value) }}>
+          {universes.map(item => {
+            const duplicateTitle = universes.filter(entry => entry.title === item.title).length > 1
+            return <option key={item.id} value={item.id}>{duplicateTitle ? `${item.title}（${item.id}）` : item.title}</option>
+          })}
+        </SelectField>
+      </div>
+      {universeError && <p className="px-0.5 text-[12px]" role="alert" style={{ color: 'var(--danger)' }}>{universeError}</p>}
+    </div>
+  ) : undefined
+
   return <div className="h-full min-h-0 overflow-y-auto scrollbar-thin" data-testid="character-shelf-panel">
-    {universes.length > 0 && <div className="mb-4 rounded-lg border p-3" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }}><label className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>当前世界观</label><SelectField className="mt-1 w-full" aria-label="当前世界观" value={universes.find(item => item.active)?.id || ''} disabled={loading || switchingUniverse || !!switchingId} onChange={event => { void handleUniverseSwitch(event.target.value) }}>{universes.map(item => <option key={item.id} value={item.id}>{item.title} · {item.id}</option>)}</SelectField>{universeError && <p className="mt-2 text-xs" role="alert" style={{ color: 'var(--danger)' }}>{universeError}</p>}</div>}
     <CharacterShelfContent characters={list} activeId={activeId} switchingId={switchingId} loading={loading || switchingUniverse} error={error}
-      onSelect={id => { void handleSwitch(id) }} onRefresh={() => { void load() }} onClose={onClose} />
+      toolbar={universeToolbar} onSelect={id => { void handleSwitch(id) }} onRefresh={() => { void load() }} onClose={onClose} />
   </div>
 }

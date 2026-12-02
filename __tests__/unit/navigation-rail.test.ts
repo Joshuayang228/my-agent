@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { NavigationRail, DEFAULT_RAIL_WORLD_SHORTCUTS } from '../../src/components/shell/NavigationRail'
+import { NavigationRail, DEFAULT_RAIL_WORLD_SHORTCUTS, reorderRailShortcuts } from '../../src/components/shell/NavigationRail'
 import { ChatWelcome } from '../../src/components/chat/ChatWelcome'
 
 describe('NavigationRail 与 ChatWelcome 升级门禁', () => {
@@ -21,9 +21,13 @@ describe('NavigationRail 与 ChatWelcome 升级门禁', () => {
     }))
     expect(html).toContain('data-testid="navigation-rail"')
     expect(html).toContain('data-testid="rail-avatar-button"')
+    expect(html).toContain('data-testid="rail-shortcut-scheduler"')
     expect(html).toContain('data-testid="rail-shortcut-moments"')
     expect(html).toContain('data-testid="rail-shortcut-journal"')
     expect(html).toContain('data-testid="rail-shortcut-keepsakes"')
+    expect(html.indexOf('data-testid="rail-nav-chat"')).toBeLessThan(html.indexOf('data-testid="rail-shortcut-scheduler"'))
+    expect(html.indexOf('data-testid="rail-shortcut-scheduler"')).toBeLessThan(html.indexOf('data-testid="rail-shortcut-moments"'))
+    expect(reorderRailShortcuts(['scheduler', 'moments', 'journal'], 'journal', 'scheduler')).toEqual(['journal', 'scheduler', 'moments'])
     expect(html).not.toContain('data-testid="rail-nav-world"')
     expect(html).toContain('data-testid="rail-customize-shortcuts"')
     expect(html).toContain('data-testid="world-unread-badge"')
@@ -61,10 +65,13 @@ describe('NavigationRail 与 ChatWelcome 升级门禁', () => {
     expect(withThumbHtml).not.toContain('打个招呼')
     expect(withThumbHtml).not.toContain('今天想怎么过？')
     expect(withThumbHtml).not.toContain('最近在忙啥呢？')
+    expect(withThumbHtml).not.toContain('聊聊 &gt;')
+    expect(withThumbHtml).not.toContain('>聊聊<')
     expect(withThumbHtml).toContain('路飞')
     expect(withThumbHtml).toContain('在朋友圈')
     expect(withThumbHtml).toContain('aria-label="聊聊这条动态"')
     expect(withThumbHtml).toContain('aria-label="前往朋友圈查看"')
+    expect(withThumbHtml).toContain('去看看')
     expect(withThumbHtml).toContain('data-testid="chat-welcome-moment-thumb"')
     expect(withThumbHtml).toContain('+2')
 
@@ -83,5 +90,6 @@ describe('NavigationRail 与 ChatWelcome 升级门禁', () => {
     expect(textOnlyHtml).not.toContain('data-testid="chat-welcome-moment-thumb"')
     expect(textOnlyHtml).toContain('书里那口锅边偷尝太香了。')
     expect(textOnlyHtml).toContain('aria-label="聊聊这条动态"')
+    expect(textOnlyHtml).toContain('去看看')
   })
 })

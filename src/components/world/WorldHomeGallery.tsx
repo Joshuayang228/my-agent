@@ -4,6 +4,7 @@ import { ActionButton } from '../foundation/ActionButton'
 import { EmptyState } from '../foundation/EmptyState'
 import { ErrorState } from '../foundation/ErrorState'
 import { ImagePreviewImage } from '../foundation/ImagePreviewImage'
+import { MediaGalleryCard, MediaSceneBanner } from '../foundation/MediaGalleryCard'
 import { TabStrip } from '../foundation/TabStrip'
 import { CONTENT_LAYOUT, LAYOUT_CLASSES, mediaFrameStyle, readingContentStyle } from '../../shared/content-layout'
 
@@ -96,36 +97,32 @@ export function WorldHomeGallery({ overviewImage, spaces, objects, imageState = 
         </section>
         : activeSpaceId === 'overview' ? <div className="space-y-4" style={readingContentStyle('chat')}>
           {picture('overview', 'overview', overviewImage)}
-          {spaces.length > 0 && (
-            <div className="rounded-[var(--radius-lg)] border px-4 py-3" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }}>
-              <div className="mb-2 text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>共 {spaces.length} 个居住空间</div>
-              <div className="flex flex-wrap gap-2">
-                {spaces.map((item) => (
-                  <ActionButton key={item.id} size="sm" variant="plain" onClick={() => setSpaceId(item.id)}
-                    className="!rounded-full border gap-1.5 px-3 py-1 text-[12px]"
-                    style={{ borderColor: 'var(--border-subtle)' }}>
-                    {item.icon ?? <Home size={12} aria-hidden="true" />}
-                    <span>{item.name}</span>
-                  </ActionButton>
-                ))}
-              </div>
-            </div>
-          )}
           {renderEditor?.('overview')}
         </div>
         : <div className="space-y-4">
-          {space && picture(space.id, 'scene', space.image, `${space.name}场景`)}
-          {space?.description && <p className="break-words text-[12px] leading-5" style={{ color: 'var(--text-muted)' }}>{space.description}</p>}
-          {space && renderEditor?.(space.id)}
-          {items.length ? <div className={`${LAYOUT_CLASSES.cardGrid} items-start`} data-testid="home-object-grid">
-            {items.map(item => <article key={item.id} aria-label={item.name} className="min-w-0 space-y-2" data-testid="home-object-card">
-              {picture(item.id, 'object', item.image, item.name)}
-              <ActionButton variant="plain" ref={node => { if (node) triggers.current.set(item.id, node); else triggers.current.delete(item.id) }}
-                className="!block min-h-10 w-full !px-0 text-left" aria-label={`查看物件：${item.name}`} title={item.name}
-                onClick={() => { if (scroll.current) positions.current.set(spaceId, scroll.current.scrollTop); setSelectedId(item.id) }}>
-                <span className="line-clamp-2 break-words text-[13px] font-medium">{item.name}</span>
-              </ActionButton>
-            </article>)}
+          {space && (
+            <MediaSceneBanner media={picture(space.id, 'scene', space.image, `${space.name}场景`)}>
+              {space.description && <p className="break-words text-[12px] leading-5" style={{ color: 'var(--text-muted)' }}>{space.description}</p>}
+              {renderEditor?.(space.id)}
+            </MediaSceneBanner>
+          )}
+          {items.length ? <div className={`${LAYOUT_CLASSES.cardGrid} items-stretch`} data-testid="home-object-grid">
+            {items.map(item => (
+              <MediaGalleryCard
+                key={item.id}
+                as="article"
+                interactive
+                aria-label={item.name}
+                data-testid="home-object-card"
+                media={picture(item.id, 'object', item.image, item.name)}
+              >
+                <ActionButton variant="plain" ref={node => { if (node) triggers.current.set(item.id, node); else triggers.current.delete(item.id) }}
+                  className="!block min-h-9 w-full !px-0 text-left" aria-label={`查看物件：${item.name}`} title={item.name}
+                  onClick={() => { if (scroll.current) positions.current.set(spaceId, scroll.current.scrollTop); setSelectedId(item.id) }}>
+                  <span className="line-clamp-2 break-words text-[13px] font-medium">{item.name}</span>
+                </ActionButton>
+              </MediaGalleryCard>
+            ))}
           </div> : null}
         </div>}
     </div>

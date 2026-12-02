@@ -32,7 +32,6 @@ import { ModelTestPanel } from './ModelTestPanel'
 import { PlaygroundPageHeader, PlaygroundSourcePath } from './PlaygroundLayout'
 import { findPlaygroundPersona } from '../../shared/playground-journey-fixtures'
 import { ActionButton } from '../foundation/ActionButton'
-import { DebugExperienceCandidate } from './DebugExperienceCandidate'
 
 const TAB_STORAGE_KEY = 'playground.active-tab'
 
@@ -92,21 +91,17 @@ export function PlaygroundShell({ onClose }: { onClose?: () => void }) {
       case 'world':
       case 'settings':
       case 'workspace':
-      case 'debug':
         return tab
       default:
         return undefined
     }
   })()
 
-  // 背景：Debug 候选需要验收独立工作区；设计意图：替换展厅壳避免双侧栏；约束：返回仅切换展厅，不进入正式 Debug。
-  if (tab === 'debug') return <DebugExperienceCandidate onBack={() => setTab('design-tokens')} />
-
   return (
     <div className="playground-shape-scope flex h-full min-h-0 w-full min-w-0 flex-1" data-testid="playground-shell">
       <aside
-        className="playground-nav flex w-[208px] shrink-0 flex-col overflow-y-auto border-r px-3 py-5"
-        style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}
+        className="playground-nav scrollbar-thin flex w-[220px] shrink-0 flex-col overflow-y-auto border-r px-3 py-4"
+        style={{ borderColor: 'var(--border-subtle)', background: 'color-mix(in srgb, var(--bg-primary) 42%, var(--card-bg))' }}
         aria-label="Playground 一级导航"
         data-testid="playground-nav"
       >
@@ -115,7 +110,7 @@ export function PlaygroundShell({ onClose }: { onClose?: () => void }) {
             <ActionButton
               onClick={onClose}
               variant="plain"
-              className="min-h-8 w-full justify-start gap-1.5 rounded-lg px-2.5 py-2 text-left text-[12px]"
+              className="min-h-8 w-full justify-start gap-1.5 rounded-lg px-2.5 py-2 text-left text-[12.5px]"
               title="返回聊天"
               data-testid="playground-back"
             >
@@ -129,31 +124,30 @@ export function PlaygroundShell({ onClose }: { onClose?: () => void }) {
           const tabs = activeTabs.filter((item) => item.group === group.id)
           return (
             <section key={group.id} className="mb-5" aria-label={group.label}>
-              <div className="mb-2 px-2 text-[10px] font-semibold tracking-[0.08em]" style={{ color: 'var(--text-muted)' }}>
+              <div className="mb-1.5 px-2.5 text-[11px] font-medium tracking-wide" style={{ color: 'var(--text-muted)' }}>
                 {group.label}
               </div>
-              {tabs.map((item) => {
-                const active = tab === item.id
-                const Icon = ICONS[item.id] ?? FileCode2
-                return (
-                  <ActionButton
-                    key={item.id}
-                    onClick={() => setTab(item.id)}
-                    variant="plain"
-                    className={`group flex w-full justify-start gap-2 rounded-lg px-2 py-2 text-left text-[12px] ${active ? 'font-medium' : ''}`}
-                    style={{
-                      color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-                      background: active ? 'var(--hover-overlay)' : undefined,
-                    }}
-                    onMouseEnter={(event) => { if (!active) event.currentTarget.style.background = 'var(--hover-overlay)' }}
-                    onMouseLeave={(event) => { if (!active) event.currentTarget.style.background = '' }}
-                    data-active={active ? 'true' : undefined}
-                  >
-                    <Icon size={15} strokeWidth={1.7} style={{ color: active ? 'var(--text-primary)' : 'var(--text-muted)' }} aria-hidden="true" />
-                    <span className="truncate">{item.label}</span>
-                  </ActionButton>
-                )
-              })}
+              <div className="space-y-0.5">
+                {tabs.map((item) => {
+                  const active = tab === item.id
+                  const Icon = ICONS[item.id] ?? FileCode2
+                  return (
+                    <ActionButton
+                      key={item.id}
+                      onClick={() => setTab(item.id)}
+                      variant="plain"
+                      className={`group flex w-full justify-start gap-2.5 rounded-lg border-0 px-2.5 py-2 text-left text-[13px] transition hover:bg-[var(--hover-overlay)] ${active ? 'font-medium' : 'font-normal'}`}
+                      style={active
+                        ? { color: 'var(--text-primary)', background: 'var(--accent-subtle)' }
+                        : { color: 'var(--text-secondary)' }}
+                      data-active={active ? 'true' : undefined}
+                    >
+                      <Icon size={15} strokeWidth={1.7} style={{ color: active ? 'var(--accent-fg)' : 'var(--text-muted)' }} aria-hidden="true" />
+                      <span className="truncate">{item.label}</span>
+                    </ActionButton>
+                  )
+                })}
+              </div>
             </section>
           )
         })}

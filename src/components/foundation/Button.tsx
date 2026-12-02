@@ -20,10 +20,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     ? { color: 'var(--accent-fg)', background: 'var(--accent-subtle)', borderColor: 'transparent' }
     : tone === 'danger'
       ? { color: 'var(--danger)', background: 'color-mix(in srgb, var(--danger) 10%, transparent)', borderColor: 'color-mix(in srgb, var(--danger) 35%, transparent)' }
-      : { color: 'var(--text-secondary)', background: 'transparent', borderColor: 'var(--border-color)' }
+      : { color: 'var(--text-secondary)', borderColor: 'var(--border-color)' }
 
   return <button {...props} ref={ref} type={props.type ?? 'button'} disabled={disabled || busy}
-    className={`foundation-button inline-flex shrink-0 items-center justify-center rounded border text-[11px] transition disabled:cursor-not-allowed disabled:opacity-45 ${size === 'md' ? 'min-h-8 px-3' : 'min-h-7 px-2.5'} ${className}`}
+    className={`foundation-button inline-flex shrink-0 cursor-pointer items-center justify-center rounded border text-[11px] transition ${tone === 'neutral' ? 'bg-transparent hover:bg-[var(--hover-overlay)] hover:text-[var(--text-primary)] focus-visible:bg-[var(--hover-overlay)]' : ''} disabled:cursor-not-allowed disabled:opacity-45 ${size === 'md' ? 'min-h-8 px-3' : 'min-h-7 px-2.5'} ${className}`}
     style={{ ...colors, ...style }}>
     <span className="grid">
       <span className="col-start-1 row-start-1" style={{ visibility: busy ? 'hidden' : 'visible' }}>{children}</span>

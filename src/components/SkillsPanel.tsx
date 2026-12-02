@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { Pencil, RefreshCw, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type MutableRefObject } from 'react'
+import { Pencil, RefreshCw, Trash2, Wrench } from 'lucide-react'
 import type { SkillInfo, SkillValidationIssue } from '../shared/types'
 import { ActionButton } from './foundation/ActionButton'
 import { ConfirmPanel } from './foundation/ConfirmPanel'
+import { EmptyState } from './foundation/EmptyState'
 import { IconButton } from './foundation/IconButton'
 import { TextField } from './foundation/TextField'
 import { SettingsPageHeader } from './settings/SettingsFields'
@@ -14,7 +15,19 @@ import { LAYOUT_CLASSES } from '../shared/content-layout'
  * 设计意图：共享列表 / 详情展示，控制器只负责真实 IPC、草稿和失败恢复。
  * 关键约束：单次操作同步加锁；页面生命周期令牌屏蔽迟到结果，保存失败不清草稿。
  */
-export function SkillsPanel({ visible, showHeader = true }: { visible: boolean; showHeader?: boolean }) {
+export function SkillsPanel({
+  visible,
+  showHeader = true,
+  hideRefreshButton = false,
+  refreshRef,
+  onRefreshStateChange,
+}: {
+  visible: boolean
+  showHeader?: boolean
+  hideRefreshButton?: boolean
+  refreshRef?: MutableRefObject<(() => void) | null>
+  onRefreshStateChange?: (state: { busy: boolean; visible: boolean }) => void
+}) {
   const [skills, setSkills] = useState<SkillInfo[]>([])
   const [selected, setSelected] = useState<SkillInfo | null>(null)
   const [content, setContent] = useState<string | null>(null)
@@ -133,21 +146,36 @@ export function SkillsPanel({ visible, showHeader = true }: { visible: boolean; 
     }, '操作未能完成，请重试；若已返回列表，请刷新列表。')
   }
 
+  useEffect(() => {
+    if (!refreshRef) return
+    refreshRef.current = () => { void load(true) }
+    return () => { refreshRef.current = null }
+  }, [refreshRef, load])
+
+  useEffect(() => {
+    onRefreshStateChange?.({ busy, visible: !selected })
+  }, [onRefreshStateChange, busy, selected])
+
   if (!visible) return null
+  const refreshButton = (
+    <IconButton label="刷新 Skills" disabled={busy} onClick={() => void load(true)} className="border" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
+      <RefreshCw size={14} className={busy ? 'animate-spin' : ''} />
+    </IconButton>
+  )
   return <div className={`min-w-0 ${LAYOUT_CLASSES.section}`} data-testid="skills-panel" aria-busy={busy}>
-    {(showHeader || !selected) && <div className="flex items-start justify-between gap-3">
-      {showHeader && <SettingsPageHeader title="Skills" description="管理伙伴可以按需使用的工作方法。" />}
-      {!selected && <IconButton label="刷新 Skills" disabled={busy} onClick={() => void load(true)}><RefreshCw size={16} /></IconButton>}
-    </div>}
+    {showHeader && <SettingsPageHeader title="Skills" description="管理伙伴可以按需使用的工作方法。" action={!selected && !hideRefreshButton ? refreshButton : undefined} />}
+    {!showHeader && !hideRefreshButton && !selected && (
+      <div className="flex items-center justify-end gap-3 px-0.5">{refreshButton}</div>
+    )}
     {error && <div role="alert" className="flex flex-wrap items-center gap-3 text-[12px]" style={{ color: 'var(--danger)' }}>
       <span>{error}</span>
       {!selected && <ActionButton disabled={busy} onClick={() => void load()}>重试读取</ActionButton>}
       {selected && content === null && <ActionButton disabled={busy} onClick={() => open(selected)}>重试读取</ActionButton>}
     </div>}
     {!selected && <>
-      {busy && !loaded && <p role="status" className="text-[12px]">正在读取 Skills…</p>}
-      {loaded && skills.length === 0 && <p className="py-10 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>尚未安装 Skill。</p>}
-      <div className="grid gap-3 sm:grid-cols-2">{skills.map((skill) => <SkillListCard key={skill.name} skill={skill} disabled={busy} testId={`skill-card-${skill.name}`} onOpen={() => open(skill)} onEnabledChange={(enabled) => toggle(skill, enabled)} />)}</div>
+      {busy && !loaded && <p role="status" className="text-[12px]" style={{ color: 'var(--text-muted)' }}>正在读取 Skills…</p>}
+      {loaded && skills.length === 0 && <EmptyState as="div" variant="card" icon={<Wrench size={18} />} title="尚未安装 Skill" description="将技能目录放入内置或用户 Skills 目录后，点击右上角刷新即可加载。" />}
+      {skills.length > 0 && <div className="grid gap-3 sm:grid-cols-2">{skills.map((skill) => <SkillListCard key={skill.name} skill={skill} disabled={busy} testId={`skill-card-${skill.name}`} onOpen={() => open(skill)} onEnabledChange={(enabled) => toggle(skill, enabled)} />)}</div>}
     </>}
     {selected && <SkillDetail skill={selected} disabled={busy || editing || pendingDelete} onBack={back} onEnabledChange={(enabled) => toggle(selected, enabled)} testId="skill-detail"
       actions={selected.source === 'user' && content !== null && !pendingDelete ? editing ? <>

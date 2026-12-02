@@ -24,8 +24,13 @@
   line-height: 16px;
   letter-spacing: 0;
   white-space: nowrap;
+  cursor: pointer;
   box-shadow: none;
   transition: background var(--motion-fast), border-color var(--motion-fast);
+}
+
+[data-playground-switcher] > button:disabled {
+  cursor: not-allowed;
 }
 
 [data-playground-switcher] > button:hover:not(:disabled) {
@@ -42,4 +47,25 @@
 [data-playground-switcher] > button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* 设计语言等展厅面板内的 TabStrip 与基础组件切换按钮保持同一有边界视觉，不让未选标签飘在背景上。 */
+.playground-panel [data-foundation="tabs"][data-tab-variant="surface"] {
+  gap: 4px;
+  padding: 2px;
+}
+
+.playground-panel [data-foundation="tabs"][data-tab-variant="surface"] > [role="presentation"] {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+}
+
+.playground-panel [data-foundation="tabs"][data-tab-variant="surface"] > [role="presentation"][data-active="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent) !important;
+}
+
+.playground-panel [data-foundation="tabs"][data-tab-variant="surface"] > [role="presentation"][data-active="true"] > button {
+  color: var(--accent-fg) !important;
 }

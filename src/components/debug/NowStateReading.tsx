@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { ActionButton } from '../foundation/ActionButton'
 
 export const snapshotTime = (value: unknown, timezone: string) => typeof value === 'number' && Number.isFinite(value) && value > 0 && Number.isFinite(new Date(value).getTime())
@@ -12,13 +13,14 @@ export function NowStateReading({ id, title, activity, location, updated, timezo
   id: string; title: string; activity: string; location: string; updated: string; timezone: string; warning?: string; pauseNotice?: string
   fields: readonly (readonly [string, string])[]; catchupSummary?: string; expanded: boolean; onToggle: () => void; related: ReactNode; source: ReactNode
 }) {
+  const Icon = expanded ? ChevronDown : ChevronRight
   return <>
     {warning && <p className="debug-now-state debug-now-warning" role="status">{warning}</p>}
     {pauseNotice && <p className="debug-now-state debug-now-warning" role="status">{pauseNotice}</p>}
     <div className="debug-now-summary" data-record-id={id}>
       <dl><div><dt>当前活动</dt><dd className="debug-now-activity">{activity || '未记录'}</dd></div><div><dt>当前位置</dt><dd>{location || '未设定'}</dd></div></dl>
       <p className="debug-now-meta">运行时解析快照 · {updated === '未记录' ? '更新时间未记录' : `更新于 ${updated}`} · {timezone}</p>
-      <ActionButton variant="plain" aria-label={`${title} · 完整状态`} aria-expanded={expanded} onClick={onToggle}>完整状态</ActionButton>
+      <ActionButton variant="default" size="sm" className="gap-1.5" aria-label={`${title} · 完整状态`} aria-expanded={expanded} onClick={onToggle}><Icon size={14} />完整状态</ActionButton>
     </div>
     {expanded && <article className="debug-now-detail" aria-label="领域证据详情">
       <h3>诊断字段</h3><dl className="debug-candidate-facts">{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

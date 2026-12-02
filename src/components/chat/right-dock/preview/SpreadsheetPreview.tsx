@@ -1,17 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Save, Table2, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { Table2, X } from 'lucide-react'
+import { ActionButton } from '../../../foundation/ActionButton'
 import { Badge } from '../../../foundation/Badge'
 import { EmptyState } from '../../../foundation/EmptyState'
-import { ActionButton } from '../../../foundation/ActionButton'
 import { IconButton } from '../../../foundation/IconButton'
 import { SegmentedControl } from '../../../foundation/SegmentedControl'
-import { AnnotationBar } from './AnnotationBar'
+import { TextField } from '../../../foundation/TextField'
+import { WorkspaceSubtoolbar } from '../../../foundation/WorkspaceSubtoolbar'
+import { AnnotationBar, type AnnotationAnchorRect } from './AnnotationBar'
+import {
+  setActiveWorkspaceAnnotationId,
+  setFileAnnotateMode,
+  toggleFileAnnotateMode,
+  useFileAnnotateMode,
+  useWorkspaceAnnotationState,
+} from './annotation-store'
 import {
   columnIndexToLetter,
   formatCellRange,
   formatSpreadsheetAnnotation,
   isCellInRange,
   normalizeCellRange,
+  parseSpreadsheetAnchorCell,
   type AnnotationQueueItem,
   type CellRange,
   type SpreadsheetSheetData,
@@ -22,6 +32,7 @@ interface SpreadsheetPreviewProps {
   filePath: string
   sheets: SpreadsheetSheetData[]
   mtimeMs?: number
+  onOpenExternal?: () => void
   onDirtyChange?: (dirty: boolean) => void
   onRegisterSaveHandler?: (handler: (() => Promise<{ ok: boolean; error?: string }>) | null) => void
   onSendToChat?: (text: string) => void
@@ -39,12 +50,16 @@ function isNumericCell(value: string): boolean {
  * 设计意图：展示 A/B/C 列标与 1/2/3 行号、表头与轻斑马纹、数字右对齐、外围统一矩形选区描边以及双态渐进批注条。
  * 关键约束：拖拽态在 window mouseup 自动收口，避免拖出表外后锁死选区；大表截断状态与空表分别用清晰状态呈现。
  */
-export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onDirtyChange, onRegisterSaveHandler, onSendToChat, onQueueAnnotation }: SpreadsheetPreviewProps) {
+export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onOpenExternal, onDirtyChange, onRegisterSaveHandler, onSendToChat, onQueueAnnotation }: SpreadsheetPreviewProps) {
+  const { items: annotationItems, pinsVisible, activeAnnotationId } = useWorkspaceAnnotationState()
+  const annotateMode = useFileAnnotateMode(filePath)
   const [sheetIndex, setSheetIndex] = useState(0)
   const [range, setRange] = useState<CellRange | null>(null)
   const [dragging, setDragging] = useState(false)
   const [localSheets, setLocalSheets] = useState(sheets)
   const [editing, setEditing] = useState<{ row: number; col: number; value: string } | null>(null)
+  const [selectionRect, setSelectionRect] = useState<AnnotationAnchorRect | null>(null)
+  const tableRef = useRef<HTMLTableElement>(null)
   const [edits, setEdits] = useState<SpreadsheetCellEditInput[]>([])
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -195,61 +210,119 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onDirtyChange, o
     return `已选 ${rCount} 行 × ${cCount} 列`
   }, [activeSheet, bounds])
 
-  if (!activeSheet || activeSheet.rows.length === 0 || colCount === 0) {
-    return (
-      <div className="workspace-surface-stage flex h-full flex-col" data-testid="spreadsheet-preview-empty">
-        <EmptyState
-          variant="minimal"
-          icon={<Table2 size={18} />}
-          title="工作表为空"
-          description="当前工作表没有可展示的单元格。"
-        />
-      </div>
-    )
-  }
+  useEffect(() => {
+    if (!range || dragging || !tableRef.current) {
+      setSelectionRect(null)
+      return
+    }
+    const cells = tableRef.current.querySelectorAll<HTMLElement>('td[data-selected="true"]')
+    if (cells.length === 0) {
+      setSelectionRect(null)
+      return
+    }
+    let top = Infinity
+    let left = Infinity
+    let bottom = -Infinity
+    let right = -Infinity
+    cells.forEach((cell) => {
+      const rect = cell.getBoundingClientRect()
+      if (rect.width === 0 && rect.height === 0) return
+      top = Math.min(top, rect.top)
+      left = Math.min(left, rect.left)
+      bottom = Math.max(bottom, rect.bottom)
+      right = Math.max(right, rect.right)
+    })
+    if (!Number.isFinite(top) || !Number.isFinite(left)) {
+      setSelectionRect(null)
+      return
+    }
+    setSelectionRect({
+      top,
+      left,
+      bottom,
+      right,
+      width: Math.max(0, right - left),
+      height: Math.max(0, bottom - top),
+    })
+  }, [range, dragging, sheetIndex])
+
+  const isEmptySheet = !activeSheet || activeSheet.rows.length === 0 || colCount === 0
+
+  const cellPins = useMemo(() => {
+    const map = new Map<string, Array<{ id: string; num: number; comment: string }>>()
+    if (!annotateMode || !pinsVisible || !activeSheet) return map
+    annotationItems.forEach((item, idx) => {
+      if (item.filePath !== filePath || !item.anchorLabel) return
+      const parsed = parseSpreadsheetAnchorCell(item.anchorLabel)
+      if (!parsed || parsed.sheetName !== activeSheet.name) return
+      const key = `${parsed.row}:${parsed.col}`
+      const list = map.get(key) ?? []
+      list.push({ id: item.id, num: idx + 1, comment: item.comment })
+      map.set(key, list)
+    })
+    return map
+  }, [annotationItems, annotateMode, activeSheet, filePath, pinsVisible])
 
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid="spreadsheet-preview">
-      <div className="workspace-subtoolbar flex shrink-0 select-none items-center gap-2 border-b px-3">
-        {localSheets.length > 1 ? (
-          <SegmentedControl
-            ariaLabel="工作表切换"
-            value={String(sheetIndex)}
-            onChange={(id) => {
-              setSheetIndex(Number(id))
-              setRange(null)
-              setDragging(false)
-            }}
-            items={localSheets.map((sheet, idx) => ({ id: String(idx), label: sheet.name }))}
-          />
-        ) : (
-          <Badge>{activeSheet.name}</Badge>
-        )}
-        <span className="text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
-          {activeSheet.rows.length} 行 × {colCount} 列
-        </span>
-        {activeSheet.editable && edits.length > 0 && (
-          <span className="text-[10px]" style={{ color: 'var(--warning)' }}>未保存 {edits.length} 项</span>
-        )}
-        {activeSheet.editable && (
-          <ActionButton size="sm" tone="accent" disabled={saving || edits.length === 0} onClick={() => void saveEdits()}>
-            <Save size={12} /> {saving ? '保存中…' : '保存'}
-          </ActionButton>
-        )}
-        {(activeSheet.truncatedRows || activeSheet.truncatedCols) && (
-          <span className="ml-auto truncate text-[10px]" style={{ color: 'var(--warning, var(--text-muted))' }}>
-            已截断预览（原表 {activeSheet.totalRows ?? '?'} × {activeSheet.totalCols ?? '?'}）
-          </span>
-        )}
-      </div>
+    <div className="relative flex h-full min-h-0 flex-col" data-testid="spreadsheet-preview">
+      <WorkspaceSubtoolbar
+        leading={
+          <>
+            {localSheets.length > 1 ? (
+              <SegmentedControl
+                ariaLabel="工作表切换"
+                value={String(sheetIndex)}
+                onChange={(id) => {
+                  setSheetIndex(Number(id))
+                  setRange(null)
+                  setDragging(false)
+                }}
+                items={localSheets.map((sheet, idx) => ({ id: String(idx), label: sheet.name }))}
+              />
+            ) : activeSheet ? (
+              <Badge>{activeSheet.name}</Badge>
+            ) : null}
+            <span className="text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+              {activeSheet ? `${activeSheet.rows.length} 行 × ${colCount} 列` : '0 行 × 0 列'}
+            </span>
+          </>
+        }
+        trailing={
+          (activeSheet?.truncatedRows || activeSheet?.truncatedCols) ? (
+            <span className="truncate text-[10px]" style={{ color: 'var(--warning, var(--text-muted))' }}>
+              已截断预览（原表 {activeSheet.totalRows ?? '?'} × {activeSheet.totalCols ?? '?'}）
+            </span>
+          ) : undefined
+        }
+        annotateAction={!isEmptySheet && (onSendToChat || onQueueAnnotation)
+          ? { active: annotateMode, onToggle: () => toggleFileAnnotateMode(filePath) }
+          : undefined}
+        saveAction={activeSheet?.editable ? {
+          dirty: edits.length > 0,
+          saving,
+          count: edits.length,
+          onSave: () => { void saveEdits() },
+        } : undefined}
+        onOpenExternal={onOpenExternal}
+      />
 
-      <div className="workspace-surface-stage min-h-0 flex-1 overflow-auto p-3">
+      {isEmptySheet ? (
+        <div className="workspace-surface-stage flex min-h-0 flex-1 flex-col" data-testid="spreadsheet-preview-empty">
+          <EmptyState
+            variant="minimal"
+            icon={<Table2 size={18} />}
+            title="工作表为空"
+            description="当前工作表没有可展示的单元格。"
+          />
+        </div>
+      ) : (
+      <div className="workspace-surface-stage min-h-0 flex-1 overflow-auto px-3 pb-28 pt-1.5">
         <div className="workspace-surface-paper overflow-auto rounded-[var(--radius-md)] border select-none">
-          <table className="w-max min-w-full border-collapse text-[11.5px]">
+          <table ref={tableRef} className="w-max min-w-full border-collapse text-[11.5px]">
             <thead>
               <tr>
                 <th
-                  className="sticky top-0 left-0 z-20 w-9 border-r border-b px-1.5 py-1.5 text-center font-mono text-[10px]"
+                  className="sticky top-0 left-0 z-20 w-9 border-r border-b px-1.5 py-1.5 text-center text-[10px] tabular-nums"
                   style={{
                     borderColor: 'var(--border-subtle)',
                     background: 'color-mix(in srgb, var(--bg-secondary) 72%, var(--card-bg))',
@@ -263,7 +336,7 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onDirtyChange, o
                   return (
                   <th
                     key={colIdx}
-                    className="sticky top-0 z-10 min-w-[82px] border-r border-b px-2.5 py-1.5 text-center font-mono text-[10px] font-medium last:border-r-0"
+                    className="sticky top-0 z-10 min-w-[82px] border-r border-b px-2.5 py-1.5 text-center text-[10px] font-medium last:border-r-0"
                     style={{
                       width: colW ? `${colW}px` : undefined,
                       minWidth: colW ? `${Math.min(colW, 240)}px` : undefined,
@@ -285,7 +358,7 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onDirtyChange, o
                 return (
                   <tr key={rowIdx} className="transition-colors hover:bg-[var(--hover-overlay)]">
                     <td
-                      className="sticky left-0 z-10 border-r border-b px-1.5 py-1.5 text-center font-mono text-[10px] tabular-nums"
+                      className="sticky left-0 z-10 border-r border-b px-1.5 py-1.5 text-center text-[10px] tabular-nums"
                       style={{
                         borderColor: 'var(--border-subtle)',
                         background: 'color-mix(in srgb, var(--bg-secondary) 72%, var(--card-bg))',
@@ -321,6 +394,7 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onDirtyChange, o
                         : cellStyle?.bgColor
                           ? `color-mix(in srgb, ${cellStyle.bgColor} 32%, var(--card-bg))`
                           : rowBg
+                      const pins = cellPins.get(cellKey)
                       return (
                         <td
                           key={colIdx}
@@ -344,7 +418,7 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onDirtyChange, o
                             if (!dragging) return
                             setRange((prev) => prev ? { start: prev.start, end: { row: rowIdx, col: colIdx } } : null)
                           }}
-                          className={`max-w-[260px] cursor-cell truncate border-r border-b px-2.5 py-1.5 transition-colors last:border-r-0 ${isHeaderRow || cellStyle?.bold ? 'font-medium' : ''} ${cellStyle?.italic ? 'italic' : ''} ${numeric ? 'text-right font-mono tabular-nums' : ''}`}
+                          className={`relative max-w-[260px] cursor-cell truncate border-r border-b px-2.5 py-1.5 transition-colors last:border-r-0 ${isHeaderRow || cellStyle?.bold ? 'font-medium' : ''} ${cellStyle?.italic ? 'italic' : ''} ${numeric ? 'text-right tabular-nums' : ''}`}
                           style={{
                             borderColor: 'color-mix(in srgb, var(--border-subtle) 85%, transparent)',
                             background: resolvedBg,
@@ -356,18 +430,63 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onDirtyChange, o
                           title={formula ? `公式（只读保护）：${cellStyle?.formula || ''}` : value}
                         >
                           {isEditing ? (
-                            <input
+                            <TextField
+                              appearance="embedded"
+                              aria-label="编辑单元格"
                               autoFocus
                               value={editing.value}
-                              className="w-full min-w-[70px] bg-transparent outline-none"
-                              onChange={(event) => setEditing((current) => current ? { ...current, value: event.target.value } : current)}
+                              className="w-full min-w-[70px] !p-0 !text-inherit"
+                              onChange={(event: ChangeEvent<HTMLInputElement>) => setEditing((current) => current ? { ...current, value: event.target.value } : current)}
                               onBlur={() => commitCell(rowIdx, colIdx, editing.value)}
-                              onKeyDown={(event) => {
+                              onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
                                 if (event.key === 'Enter') commitCell(rowIdx, colIdx, editing.value)
                                 if (event.key === 'Escape') setEditing(null)
                               }}
                             />
                           ) : value}
+                          {pins && pins.length > 0 && (
+                            <div className="pointer-events-auto absolute right-0.5 top-0.5 z-10 flex gap-0.5">
+                              {pins.map((pin) => {
+                                const isActivePin = pin.id === activeAnnotationId
+                                return (
+                                  <ActionButton
+                                    key={pin.id}
+                                    type="button"
+                                    variant="plain"
+                                    size="sm"
+                                    data-testid={`spreadsheet-annotation-pin-${pin.num}`}
+                                    title={`#${pin.num}：${pin.comment}`}
+                                    aria-label={`查看批注 #${pin.num}：${pin.comment}`}
+                                    className="!h-[18px] !min-h-[18px] !w-[18px] !min-w-[18px] !rounded-full !border-0 !p-0 !text-[10.5px] font-bold transition-transform hover:scale-110"
+                                    style={{
+                                      background: 'var(--accent-emphasis)',
+                                      color: 'var(--bg-primary)',
+                                      boxShadow: isActivePin
+                                        ? '0 0 0 1.5px var(--card-bg), 0 0 0 3px color-mix(in srgb, var(--accent) 42%, transparent)'
+                                        : '0 0 0 1.5px var(--card-bg), 0 1px 4px color-mix(in srgb, var(--accent-emphasis) 35%, transparent)',
+                                      transform: isActivePin ? 'scale(1.12)' : undefined,
+                                    }}
+                                    onMouseDown={(e) => e.stopPropagation()}
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      const rect = e.currentTarget.getBoundingClientRect()
+                                      setFileAnnotateMode(filePath, true)
+                                      setActiveWorkspaceAnnotationId(pin.id, {
+                                        top: rect.top,
+                                        left: rect.left,
+                                        bottom: rect.bottom,
+                                        right: rect.right,
+                                        width: rect.width,
+                                        height: rect.height,
+                                      })
+                                    }}
+                                  >
+                                    {pin.num}
+                                  </ActionButton>
+                                )
+                              })}
+                            </div>
+                          )}
                         </td>
                       )
                     })}
@@ -378,17 +497,21 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onDirtyChange, o
           </table>
         </div>
       </div>
+      )}
 
-      {(onSendToChat || onQueueAnnotation) && (
+      {(onSendToChat || onQueueAnnotation) && !isEmptySheet && activeSheet && (
         <AnnotationBar
           testId="spreadsheet-annotation-bar"
+          filePath={filePath}
           anchorLabel={anchorLabel}
+          anchorRect={selectionRect}
+          selectionActive={Boolean(range && !dragging)}
           excerpt={excerpt}
           emptyHint="点击单元格或拖拽框选区域（支持 Shift 扩选），即可针对该区域写批注发送到对话"
           placeholder="例如：帮我核对这几行公式或异常值…"
           onClearAnchor={() => setRange(null)}
           onAddToQueue={onQueueAnnotation ? (comment) => {
-            if (!range || !anchorLabel) return
+            if (!range || !anchorLabel || !activeSheet) return
             onQueueAnnotation({
               filePath,
               anchorLabel,
@@ -404,7 +527,7 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onDirtyChange, o
             })
           } : undefined}
           onSubmit={(comment) => {
-            if (!range) return
+            if (!range || !activeSheet) return
             onSendToChat?.(formatSpreadsheetAnnotation({
               filePath,
               sheetName: activeSheet.name,

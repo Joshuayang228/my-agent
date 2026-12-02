@@ -259,7 +259,7 @@ export function PromptManagerPanel({ info, onRefresh, onOpenUsage }: { info: Deb
           </div>
           <div className="flex flex-wrap items-baseline gap-2">
             <h2 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>提示词管理器</h2>
-            <span className="rounded-full border px-2 py-0.5 font-mono text-[10px]" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>{assets.length + 1} 项资产</span>
+            <span className="rounded-full border px-2 py-0.5 tabular-nums text-[10px]" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>{assets.length + 1} 项资产</span>
           </div>
           <p className="mt-2 max-w-3xl text-[11px] leading-5" style={{ color: 'var(--text-muted)' }}>
             从真实生产来源查看 Prompt、伙伴资产、工具和运行上下文。目录只读；实验副本与 L3 补充指令分别保留在隔离或设置边界内。
@@ -300,10 +300,10 @@ export function PromptManagerPanel({ info, onRefresh, onOpenUsage }: { info: Deb
           onChange={(event) => { setL3Draft(event.target.value); setSaveArmed(false); setError('') }}
           maxLength={MAX_L3_CHARS}
           rows={4}
-          className="theme-input mt-2 w-full resize-y rounded-lg border px-2.5 py-2 font-mono text-xs outline-none"
+          className="theme-input mt-2 w-full resize-y rounded-lg border px-2.5 py-2 tabular-nums text-xs outline-none"
           placeholder="例如：回答时多用比喻，保持简洁…"
         />
-        <div className="mt-1 text-right font-mono text-[10px]" style={{ color: l3Draft.length >= MAX_L3_CHARS ? 'var(--warning)' : 'var(--text-muted)' }}>{l3Draft.length}/{MAX_L3_CHARS}</div>
+        <div className="mt-1 text-right tabular-nums text-[10px]" style={{ color: l3Draft.length >= MAX_L3_CHARS ? 'var(--warning)' : 'var(--text-muted)' }}>{l3Draft.length}/{MAX_L3_CHARS}</div>
       </section>
 
       {(status || error) && <p className="rounded-lg border px-3 py-2 text-xs" style={{ borderColor: error ? 'var(--danger)' : 'var(--border-color)', color: error ? 'var(--danger)' : 'var(--text-secondary)' }}>{error || status}</p>}
@@ -315,7 +315,7 @@ export function PromptManagerPanel({ info, onRefresh, onOpenUsage }: { info: Deb
           return (
             <button key={option.id} type="button" onClick={() => setCategory(option.id)} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition" style={{ borderColor: active ? 'var(--accent)' : 'var(--border-color)', background: active ? 'var(--accent-subtle)' : 'transparent', color: active ? 'var(--accent-fg)' : 'var(--text-muted)' }}>
               {option.label}
-              <span className="font-mono text-[9px] opacity-70">{count}</span>
+              <span className="tabular-nums text-[9px] opacity-70">{count}</span>
             </button>
           )
         })}
@@ -375,7 +375,7 @@ function SummaryCard({ label, value, hint }: { label: string; value: string; hin
     <div className="rounded-[var(--radius-card)] border px-3 py-3" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}>
       <div className="text-[10px] font-medium" style={{ color: 'var(--text-muted)' }}>{label}</div>
       <div className="mt-1 flex items-baseline gap-2">
-        <span className="font-mono text-base font-semibold" style={{ color: 'var(--text-primary)' }}>{value}</span>
+        <span className="tabular-nums text-base font-semibold" style={{ color: 'var(--text-primary)' }}>{value}</span>
         <span className="truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>{hint}</span>
       </div>
     </div>
@@ -389,7 +389,7 @@ function RuntimePromptDetail({ info, layer, setLayer, onLoadExperiment, onCopy }
     ...info.modules.map((module) => ({ id: module.id, label: module.id === 'platform-rules' ? '平台规则' : module.id === 'character-definition' ? '人物定义' : module.id === 'character-growth' ? '人物成长' : module.id === 'behavior-definition' ? '行为定义' : module.id === 'situational-context' ? '情境上下文' : '输出契约', content: module.content })),
   ]
   const content = layers.find((item) => item.id === layer)?.content ?? info.full
-  return <div className="space-y-3"><div><h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>当前装配预览</h3><p className="mt-1 font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{info.persona.name} · {info.charCount} chars · ~{info.estimatedTokens} tokens</p><p className="mt-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>按当前状态即时重组，不代表某次请求的精确实发内容。</p></div><RuntimeTraceList assets={info.assets} /><div className="flex flex-wrap gap-1.5">{layers.map((item) => { const active = layer === item.id; return <button key={item.id} type="button" onClick={() => setLayer(item.id)} className="rounded-lg border px-2.5 py-1 text-[11px]" style={{ borderColor: active ? 'var(--accent)' : 'var(--border-color)', background: active ? 'var(--accent-subtle)' : 'transparent', color: active ? 'var(--accent-fg)' : 'var(--text-muted)' }}>{item.label}</button> })}</div><div className="flex gap-1.5"><button type="button" onClick={() => onLoadExperiment(`当前装配 · ${layer}`, content)} className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px]" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>载入为实验副本</button><button type="button" onClick={() => onCopy(content)} className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px]" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}><Copy size={11} />复制</button></div><pre className="scrollbar-hover max-h-[52vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border p-3 font-mono text-[11px] leading-relaxed" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>{content}</pre></div>
+  return <div className="space-y-3"><div><h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>当前装配预览</h3><p className="mt-1 font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{info.persona.name} · {info.charCount} chars · ~{info.estimatedTokens} tokens</p><p className="mt-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>按当前状态即时重组。</p></div><RuntimeTraceList assets={info.assets} /><div className="flex flex-wrap gap-1.5">{layers.map((item) => { const active = layer === item.id; return <button key={item.id} type="button" onClick={() => setLayer(item.id)} className="rounded-lg border px-2.5 py-1 text-[11px]" style={{ borderColor: active ? 'var(--accent)' : 'var(--border-color)', background: active ? 'var(--accent-subtle)' : 'transparent', color: active ? 'var(--accent-fg)' : 'var(--text-muted)' }}>{item.label}</button> })}</div><div className="flex gap-1.5"><button type="button" onClick={() => onLoadExperiment(`当前装配 · ${layer}`, content)} className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px]" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>载入为实验副本</button><button type="button" onClick={() => onCopy(content)} className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px]" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}><Copy size={11} />复制</button></div><pre className="scrollbar-hover max-h-[52vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border p-3 font-mono text-[11px] leading-relaxed" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>{content}</pre></div>
 }
 
 function RuntimeTraceList({ assets }: { assets: PromptAssetTrace[] }) {
@@ -476,8 +476,8 @@ function AssetRecentUsage({ assetKey, onOpenUsage }: { assetKey: string; onOpenU
     <section className="rounded-lg border p-3" style={{ borderColor: 'var(--border-color)', background: 'var(--bg-primary)' }} data-testid="asset-recent-usage">
       <div className="text-[11px] font-semibold" style={{ color: 'var(--text-primary)' }}>最近使用</div>
       {loading ? <p className="mt-2 text-[10px]" style={{ color: 'var(--text-muted)' }}>加载中…</p>
-        : items.length === 0 ? <p className="mt-2 text-[10px]" style={{ color: 'var(--text-muted)' }}>尚无可证明的运行记录；这不等于从未使用。</p>
-          : <div className="mt-2 space-y-1.5">{items.map((item) => <button key={item.id} type="button" onClick={() => onOpenUsage?.(item)} className="block w-full rounded border px-2 py-1.5 text-left" style={{ borderColor: 'var(--border-subtle)' }}><div className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>{new Date(item.occurredAt).toLocaleString()} · {item.relation} · {item.usageKind} · {item.status}</div><div className="mt-0.5 font-mono text-[9px]" style={{ color: 'var(--text-muted)' }}>{item.spanId}</div></button>)}</div>}
+        : items.length === 0 ? <p className="mt-2 text-[10px]" style={{ color: 'var(--text-muted)' }}>暂无运行记录。</p>
+          : <div className="mt-2 space-y-1.5">{items.map((item) => <button key={item.id} type="button" onClick={() => onOpenUsage?.(item)} className="block w-full rounded border px-2 py-1.5 text-left" style={{ borderColor: 'var(--border-subtle)' }}><div className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>{new Date(item.occurredAt).toLocaleString()} · {item.relation} · {item.usageKind} · {item.status}</div><div className="mt-0.5 tabular-nums text-[9px]" style={{ color: 'var(--text-muted)' }}>{item.spanId}</div></button>)}</div>}
     </section>
   )
 }
@@ -487,5 +487,5 @@ function MetaLine({ label, value, mono = false }: { label: string; value: string
 }
 
 function SlotList({ slots }: { slots: PromptAsset['slots'] | PromptAssetTrace['slots'] }) {
-  return <div className="mt-2 rounded-lg border p-2.5" style={{ borderColor: 'var(--border-subtle)' }}><div className="mb-1 text-[10px] font-medium" style={{ color: 'var(--text-secondary)' }}>动态插槽</div><div className="flex flex-wrap gap-1.5">{slots.map((slot) => <span key={`${slot.name}-${slot.source}`} className="rounded border px-1.5 py-1 text-[10px]" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}><span className="font-mono">{slot.name}</span> · {slot.source} · {slot.lifecycle}</span>)}</div></div>
+  return <div className="mt-2 rounded-lg border p-2.5" style={{ borderColor: 'var(--border-subtle)' }}><div className="mb-1 text-[10px] font-medium" style={{ color: 'var(--text-secondary)' }}>动态插槽</div><div className="flex flex-wrap gap-1.5">{slots.map((slot) => <span key={`${slot.name}-${slot.source}`} className="rounded border px-1.5 py-1 text-[10px]" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}><span className="tabular-nums">{slot.name}</span> · {slot.source} · {slot.lifecycle}</span>)}</div></div>
 }

@@ -16,7 +16,7 @@ export function CharacterEvidenceContent({ result, loading, error, roleId, scope
   result: DebugEvidenceResult | null; loading: boolean; error: string; roleId: string; scope?: DebugEvidenceScope | null; targetId?: string; revision: number
   onRoleChange?: (id: string) => void; onRetry: () => void; onEvidence: (view: DebugEvidenceView, id: string) => void; onAsset: (key: string) => void
 }) {
-  const [expanded, setExpanded] = useState(Boolean(targetId))
+  const [expanded, setExpanded] = useState(true)
   const record = result?.records.find(record => !targetId || record.id === targetId)
   const { assets, error: assetError, loading: assetLoading, retry } = useRoleDefinitionAssets(roleId, CHARACTER_SOURCE_TYPES, expanded && Boolean(record), revision)
   return <section className="debug-character-workbench" data-testid="debug-evidence-character">
@@ -28,7 +28,7 @@ export function CharacterEvidenceContent({ result, loading, error, roleId, scope
     {result?.state === 'ready' ? record ? <>
       {record.truncated && <p className="debug-character-state" role="status">正文或结构已截断。</p>}
       <CharacterDefinitionReading id={record.id} title={record.title} summary={record.body} profile={record.data.profile} worldDefaults={record.data.worldDefaults} expanded={expanded} onToggle={() => setExpanded(!expanded)}
-        source={<details className="debug-prompt-provenance"><summary>来源与原始记录</summary><p>当前注册定义不证明历史请求已使用；版本与指纹在注册目录查看。</p><p>{record.source} · {record.id} · {record.roleId}</p><pre>{JSON.stringify(record.data, null, 2)}</pre>{assetLoading && <p role="status">正在读取注册定义关联…</p>}{assetError && <p role="alert">{assetError}人物资料仍可阅读。<ActionButton variant="plain" onClick={retry}>重试注册关联</ActionButton></p>}{assets?.map(asset => <ActionButton key={asset.key} variant="plain" onClick={() => onAsset(asset.key)}>查看注册定义 · {asset.name}<ArrowUpRight size={14} /></ActionButton>)}{assets?.length === 0 && !assetError && <p>当前目录未返回该人物的来源定义，不补造关联。</p>}</details>}
+        source={<details className="debug-prompt-provenance"><summary>来源与原始记录</summary><p>{record.source} · {record.id} · {record.roleId}</p><pre>{JSON.stringify(record.data, null, 2)}</pre>{assetLoading && <p role="status">正在读取注册定义关联…</p>}{assetError && <p role="alert">{assetError}人物资料仍可阅读。<ActionButton variant="plain" onClick={retry}>重试注册关联</ActionButton></p>}{assets?.map(asset => <ActionButton key={asset.key} variant="plain" onClick={() => onAsset(asset.key)}>查看注册定义 · {asset.name}<ArrowUpRight size={14} /></ActionButton>)}{assets?.length === 0 && !assetError && <p>暂无对应的来源定义。</p>}</details>}
         related={<><ActionButton variant="plain" onClick={() => onEvidence('growth', '')}>查看成长与反思<ArrowUpRight size={14} /></ActionButton><ActionButton variant="plain" onClick={() => onEvidence('items', '')}>查看文化记录<ArrowUpRight size={14} /></ActionButton></>} />
     </> : <p className="debug-character-state" role="status">{targetId ? '引用资料未在该人物范围找到，未选择替代人物。' : '该人物没有已提供资料；未补造人物设定。'}</p> : result && <p className="debug-character-state" role="status">{result.state === 'unavailable' ? '诊断源暂不可用' : '此类证据尚无独立读取源'} · {result.boundary}</p>}
   </section>

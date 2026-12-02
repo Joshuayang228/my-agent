@@ -1,26 +1,19 @@
-/** 正式 Chat 右侧工作区：融合版 1 单排顶栏（文件直出 + 悬浮目录抽屉 + 紧凑工具图标 + 加宽阅读）。 */
+/** 正式 Chat 右侧工作区：融合版 1 单排顶栏（文件直出 + 悬浮目录抽屉 + 紧凑工具图标）。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { WorkspaceChatFocus } from '../../../shared/types'
 import {
-  ChevronDown,
   FileText,
   FolderOpen,
   GitCompare,
   Globe,
-  Maximize2,
   MessageCircle,
-  Minimize2,
-  PanelLeft,
   TerminalSquare,
-  X,
 } from 'lucide-react'
 import { ReviewPanel } from './ReviewPanel'
 import { TerminalPanel } from './TerminalPanel'
 import { WorkspaceFilesPanel, useWorkspaceFilesState } from './WorkspaceFilesPanel'
-import { ActionButton } from '../../foundation/ActionButton'
-import { IconButton } from '../../foundation/IconButton'
-import { TabStrip, type TabStripItem } from '../../foundation/TabStrip'
-import { WorkspaceToolMenu } from '../../foundation/WorkspaceToolMenu'
+import { WorkspaceDockHeader } from './WorkspaceDockHeader'
+import { type TabStripItem } from '../../foundation/TabStrip'
 import { layoutProfileStyle } from '../../../shared/content-layout'
 import { BrowserPanel } from './BrowserPanel'
 import { SideChatPanel } from './SideChatPanel'
@@ -35,14 +28,17 @@ interface ChatRightDockProps {
   showFiles: boolean
   collapsed?: boolean
   width?: number
-  wide?: boolean
-  onToggleWide?: () => void
+  /** 为 true 时隐藏左侧 Chat 对话列，右坞铺满主区（对齐 Codex 全屏视图） */
+  fullscreen?: boolean
+  onToggleFullscreen?: () => void
   onCloseFiles: () => void
-  onTakeToChat?: (opts: { text: string }) => void
+  onTakeToChat?: (opts: { text: string; directSend?: boolean }) => void
   /** 向外暴露未保存修改拦截器，供切项目/关闭项目前统一弹三态确认 */
   onRegisterUnsavedGuard?: (guard: ((actionLabel: string, onProceed: () => void) => void) | null) => void
   /** 通知外层当前未保存文件数，供收起态工作区入口显示小圆点提示 */
   onDirtyCountChange?: (count: number) => void
+  /** 来自 Chat 消息卡片/行内路径的外部打开请求（按 seq 去重触发） */
+  openFileRequest?: { path: string; seq: number } | null
 }
 
 const TOOL_TABS = [
@@ -66,7 +62,7 @@ function fileBasename(path: string): string {
 
 /**
  * 背景：原有两排嵌套标签（工具 Tab 套文件 Tab）加 32% 常驻分屏树，在 500px 右坞里严重挤压中文阅读与长文件名。
- * 设计意图：采用融合版 1 单排架构：最左 `[◧]` 控制悬浮目录抽屉，最近 2~3 份已开文档直接上浮，多余收进 `▾ +N` 列表，工具未激活时收成图标，右侧常驻 `+` 与 `⤢` 加宽阅读切换。
+ * 设计意图：采用融合版 1 单排架构：最左 `[◧]` 控制悬浮目录抽屉，最近 2~3 份已开文档直接上浮，多余收进 `▾ +N` 列表，工具未激活时收成图标，右侧常驻 `+` 工具菜单。
  * 关键约束：后台工具面板隐藏而不卸载以保留终端 draft 与审阅订阅；文件选择与关闭必须精确同步 `workspaceFocus` 传给侧边聊天。
  */
 export function ChatRightDock({
@@ -75,12 +71,13 @@ export function ChatRightDock({
   showFiles,
   width = 440,
   collapsed = false,
-  wide = false,
-  onToggleWide,
+  fullscreen = false,
+  onToggleFullscreen,
   onCloseFiles,
   onTakeToChat,
   onRegisterUnsavedGuard,
   onDirtyCountChange,
+  openFileRequest,
 }: ChatRightDockProps) {
   const nextInstance = useRef(2)
   const [filesHomeOpen, setFilesHomeOpen] = useState(true)
@@ -116,6 +113,13 @@ export function ChatRightDock({
     },
     [rawOpenFile],
   )
+
+  const handledOpenSeqRef = useRef(0)
+  useEffect(() => {
+    if (!openFileRequest || openFileRequest.seq === handledOpenSeqRef.current) return
+    handledOpenSeqRef.current = openFileRequest.seq
+    openFileFromDock(openFileRequest.path, true)
+  }, [openFileRequest, openFileFromDock])
 
   useEffect(() => {
     onDirtyCountChange?.(rawFilesState.dirtyPaths.length)
@@ -154,7 +158,7 @@ export function ChatRightDock({
   const workspaceFocus = context?.focus?.kind === 'review' && context.sessionId !== sessionId ? undefined : context?.focus
 
   const isFilesAreaActive = activeTabId === 'files-home' || activeTabId.startsWith('file:')
-  const maxVisibleDocs = wide || width >= 620
+  const maxVisibleDocs = width >= 620
     ? 3
     : (toolTabs.length > 0 && width < 520)
       ? 1
@@ -202,6 +206,7 @@ export function ChatRightDock({
       return {
         id: 'file:' + file.path,
         label: isDirty ? `• ${name}` : name,
+        title: file.path,
         icon: <FileText size={13} />,
         panelId: 'dock-panel-files',
         testId: 'workspace-file-preview-tab',
@@ -220,7 +225,6 @@ export function ChatRightDock({
           icon: <Icon size={14} />,
           panelId: 'dock-panel-' + instance.instanceId,
           testId: 'right-dock-tab-' + instance.kind,
-          separatorBefore: idx === 0 && docTabItems.length > 0,
           compactWhenInactive: true,
         }
       }),
@@ -377,151 +381,51 @@ export function ChatRightDock({
   return (
     <div
       id="chat-right-dock"
-      className="chat-shape-scope relative flex shrink-0 flex-col overflow-hidden border-l"
+      className={fullscreen
+        ? 'chat-shape-scope relative flex min-w-0 flex-1 flex-col overflow-hidden'
+        : 'chat-shape-scope relative flex shrink-0 flex-col overflow-hidden border-l'}
       style={{
         ...layoutProfileStyle('workspace'),
         display: showFiles && !collapsed ? undefined : 'none',
-        width,
+        width: fullscreen ? undefined : width,
         borderColor: 'var(--border-subtle)',
         background: 'color-mix(in srgb, var(--bg-primary) 55%, var(--bg-secondary))',
       }}
       data-testid="chat-right-dock"
+      data-fullscreen={fullscreen ? 'true' : undefined}
     >
-      <div
-        className="relative flex h-11 shrink-0 select-none items-center gap-1 border-b px-2"
-        style={{ borderColor: 'var(--border-subtle)' }}
-      >
-        <IconButton
-          size={28}
-          label="文件目录"
-          title={filesState.files.length > 0 ? (drawerOpen ? '收起文件目录' : '展开文件目录抽屉') : '文件目录'}
-          aria-expanded={filesState.files.length > 0 ? drawerOpen : isFilesAreaActive}
-          data-testid="workspace-directory-toggle"
-          onClick={handleToggleDirectory}
-          style={{
-            color: (filesState.files.length > 0 ? drawerOpen : isFilesAreaActive) ? 'var(--accent-fg)' : 'var(--text-muted)',
-            background: (filesState.files.length > 0 && drawerOpen) ? 'var(--accent-subtle)' : undefined,
-          }}
-        >
-          <PanelLeft size={14} />
-        </IconButton>
-
-        <TabStrip
-          label="已打开的工作区"
-          activeId={activeTabId}
-          itemTestId="right-dock-tab-item"
-          items={allTabItems}
-          onSelect={selectTab}
-          onClose={closeTab}
-        />
-
-        {overflowDocs.length > 0 && (
-          <div
-            className="relative shrink-0"
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setMoreDocsOpen(false)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && moreDocsOpen) {
-                event.stopPropagation()
-                setMoreDocsOpen(false)
-              }
-            }}
-          >
-            <ActionButton
-              variant="plain"
-              size="sm"
-              aria-label="更多已打开文件"
-              aria-haspopup="menu"
-              aria-expanded={moreDocsOpen}
-              data-testid="workspace-more-docs-button"
-              className="!min-h-7 shrink-0 gap-0.5 !border-0 !px-1.5 !text-[11px] font-medium tabular-nums"
-              style={{ color: moreDocsOpen ? 'var(--accent-fg)' : 'var(--text-muted)' }}
-              onClick={() => setMoreDocsOpen((prev) => !prev)}
-            >
-              <span>+{overflowDocs.length}</span>
-              {overflowDocs.some((doc) => rawFilesState.dirtyPaths.includes(doc.path)) && (
-                <span className="h-1.5 w-1.5 rounded-full" style={{ background: 'var(--warning)' }} aria-label="溢出文件包含未保存修改" />
-              )}
-              <ChevronDown size={11} aria-hidden="true" />
-            </ActionButton>
-
-            {moreDocsOpen && (
-              <div
-                role="menu"
-                aria-label="已打开文件列表"
-                className="absolute right-0 top-full z-40 mt-1 w-60 rounded-lg border p-1 shadow-lg"
-                style={{ borderColor: 'var(--border-color)', background: 'var(--dropdown-bg)' }}
-              >
-                <div className="px-2.5 pb-1 pt-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                  已打开文档（{filesState.files.length}）
-                </div>
-                <div className="max-h-64 space-y-0.5 overflow-y-auto scrollbar-hover">
-                  {filesState.files.map((file) => {
-                    const name = fileBasename(file.path)
-                    const current = isFilesAreaActive && activeTabId === 'file:' + file.path
-                    const isDirty = rawFilesState.dirtyPaths.includes(file.path)
-                    return (
-                      <div key={file.path} className="flex items-center gap-1">
-                        <ActionButton
-                          variant="plain"
-                          size="sm"
-                          role="menuitem"
-                          className="!min-h-7 min-w-0 flex-1 !justify-start gap-1.5 !border-0 !px-2 !text-[12px]"
-                          style={{
-                            color: current ? 'var(--accent-fg)' : 'var(--text-secondary)',
-                            background: current ? 'var(--accent-subtle)' : undefined,
-                          }}
-                          title={file.path}
-                          onClick={() => selectTab('file:' + file.path)}
-                        >
-                          <FileText size={12} className="shrink-0" aria-hidden="true" />
-                          <span className="truncate">{name}</span>
-                          {isDirty && (
-                            <span
-                              className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full"
-                              style={{ background: 'var(--warning)' }}
-                              title="有未保存修改"
-                            />
-                          )}
-                        </ActionButton>
-                        <IconButton
-                          size={24}
-                          label={`关闭${name}`}
-                          style={{ color: 'var(--text-muted)' }}
-                          onClick={() => closeDocPath(file.path)}
-                        >
-                          <X size={12} />
-                        </IconButton>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        <WorkspaceToolMenu
-          testId="right-dock-add-tab"
-          items={MENU_TABS.map(({ id, label, icon: Icon }) => ({ id, label, icon: <Icon size={14} /> }))}
-          onSelect={(id) => addTab(id as RightDockTab)}
-        />
-
-        {onToggleWide && (
-          <IconButton
-            size={28}
-            label={wide ? '还原右坞宽度' : '加宽阅读'}
-            title={wide ? '还原右坞宽度' : '加宽阅读'}
-            aria-pressed={wide}
-            data-testid="right-dock-wide-toggle"
-            style={{ color: wide ? 'var(--accent-fg)' : 'var(--text-muted)' }}
-            onClick={onToggleWide}
-          >
-            {wide ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-          </IconButton>
-        )}
-      </div>
+      <WorkspaceDockHeader
+        showDirectoryToggle={filesState.files.length > 0}
+        drawerOpen={drawerOpen}
+        onToggleDirectory={handleToggleDirectory}
+        tabItems={allTabItems}
+        activeTabId={activeTabId}
+        tabItemTestId="right-dock-tab-item"
+        onSelectTab={selectTab}
+        onCloseTab={closeTab}
+        overflowDocs={overflowDocs.map((file) => ({
+          path: file.path,
+          name: fileBasename(file.path),
+          active: isFilesAreaActive && activeTabId === 'file:' + file.path,
+          dirty: rawFilesState.dirtyPaths.includes(file.path),
+        }))}
+        allDocs={filesState.files.map((file) => ({
+          path: file.path,
+          name: fileBasename(file.path),
+          active: isFilesAreaActive && activeTabId === 'file:' + file.path,
+          dirty: rawFilesState.dirtyPaths.includes(file.path),
+        }))}
+        moreDocsOpen={moreDocsOpen}
+        onMoreDocsOpenChange={setMoreDocsOpen}
+        onSelectDocPath={(path) => selectTab('file:' + path)}
+        onCloseDocPath={closeDocPath}
+        toolMenuItems={MENU_TABS.map(({ id, label, icon: Icon }) => ({ id, label, icon: <Icon size={14} /> }))}
+        toolMenuTestId="right-dock-add-tab"
+        onAddTool={(id) => addTab(id as RightDockTab)}
+        fullscreen={fullscreen}
+        onToggleFullscreen={onToggleFullscreen}
+        fullscreenTestId="right-dock-fullscreen-toggle"
+      />
 
       {hasFilesArea && (
         <div
@@ -535,6 +439,7 @@ export function ChatRightDock({
             projectPath={projectPath}
             externalState={filesState}
             headless
+            active={isFilesAreaActive}
             drawerOpen={drawerOpen}
             onDrawerOpenChange={setDrawerOpen}
             onTakeToChat={onTakeToChat}
@@ -565,7 +470,7 @@ export function ChatRightDock({
               />
             )}
             {instance.kind === 'terminal' && <TerminalPanel projectPath={projectPath} onTakeToChat={onTakeToChat} />}
-            {instance.kind === 'browser' && <BrowserPanel />}
+            {instance.kind === 'browser' && <BrowserPanel active={isActive} onTakeToChat={onTakeToChat} />}
             {/* 侧聊依附主会话：与审阅一样整体重建，避免只换后端 ID 却留下旧正文/确认；同会话隐藏不重建。 */}
             {instance.kind === 'chat' && (
               <SideChatPanel

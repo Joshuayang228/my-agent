@@ -97,6 +97,6 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await expect(detail).toHaveCount(0)
     await page.evaluate(() => { (window as unknown as { __traceMode: string }).__traceMode = 'empty' })
     await panel.getByRole('button', { name: '刷新当前分区', exact: true }).click()
-    await expect(traces).toContainText('不代表运行时没有调用')
+    await expect(traces).toContainText('当前窗口没有捕获到 Span 记录')
   })
 }

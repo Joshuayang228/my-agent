@@ -19,12 +19,14 @@ export function LinksReading<T extends LinksReadingItem>({ items, allItems, sele
   const selected = allItems.find(item => item.id === selectedId)
   const groups = new Map<string, T[]>()
   for (const item of items) { const key = JSON.stringify([item.ownerId, item.eventId ? 'event' : 'unassigned', item.eventId || item.id]); groups.set(key, [...groups.get(key) ?? [], item]) }
-  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'start' }) }, [selectedId, Boolean(selected)])
-  return <>
-    {items.length > 0 && <div className="debug-links-list">{Array.from(groups).map(([key, entries]) => <section key={key} data-event-key={entries[0].eventId || `unassigned:${entries[0].id}`}><h3>来源事件 · <code title={entries[0].eventId}>{compactId(entries[0].eventId || '未记录')}</code></h3>{entries.map(item => <article key={item.id} className="debug-links-row" data-record-id={item.id}><ActionButton ref={node => { if (node) rows.current.set(item.id, node); else rows.current.delete(item.id) }} variant="plain" className="debug-links-name" style={{ color: 'var(--text-primary)' }} aria-label={item.title} aria-expanded={selectedId === item.id} onClick={() => onSelect(item.id)}>{item.title}</ActionButton><p className="debug-links-meta">目标{targetLabel(item.targetType)} · <code title={item.targetId}>{compactId(item.targetId || '未记录')}</code></p>{!item.metadata && <p className="debug-links-state">元数据不是对象，原始值保留。</p>}{item.truncated && <p className="debug-links-state">此关联读取有截断，元数据不保证完整。</p>}</article>)}</section>)}</div>}
-    {afterList}
+  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, Boolean(selected)])
+  return <div className="debug-master-detail" data-detail-open={Boolean(selected)}>
+    <div className="debug-master-main">
+      {items.length > 0 && <div className="debug-links-list">{Array.from(groups).map(([key, entries]) => <section key={key} data-event-key={entries[0].eventId || `unassigned:${entries[0].id}`}><h3>来源事件 · <code title={entries[0].eventId}>{compactId(entries[0].eventId || '未记录')}</code></h3>{entries.map(item => <article key={item.id} className="debug-links-row" data-record-id={item.id}><ActionButton ref={node => { if (node) rows.current.set(item.id, node); else rows.current.delete(item.id) }} variant="plain" className="debug-links-name" style={{ color: 'var(--text-primary)' }} aria-label={item.title} aria-expanded={selectedId === item.id} onClick={() => onSelect(item.id)}>{item.title}</ActionButton><p className="debug-links-meta">目标{targetLabel(item.targetType)} · <code title={item.targetId}>{compactId(item.targetId || '未记录')}</code></p>{!item.metadata && <p className="debug-links-state">元数据不是对象，原始值保留。</p>}{item.truncated && <p className="debug-links-state">内容已截断</p>}</article>)}</section>)}</div>}
+      {afterList}
+    </div>
     {selected && <article key={selected.id} ref={detail} className="debug-links-detail" aria-label="领域证据详情"><ActionButton variant="plain" onClick={() => { onSelect(undefined); requestAnimationFrame(() => rows.current.get(selected.id)?.focus()) }}><ArrowLeft size={14} />返回列表</ActionButton><h3>{selected.title}</h3>{!selected.metadata && <p className="debug-links-state">元数据不是对象，原始值保留。</p>}<dl className="debug-links-edge"><dt>来源事件</dt><dd><code>{selected.eventId || '未记录'}</code></dd><dt>目标标识</dt><dd><code>{selected.targetId || '未记录'}</code></dd><dt>已保存关系</dt><dd>{selected.relation || '未记录'} · {targetLabel(selected.targetType)}</dd></dl>{selected.truncated && <p className="debug-links-state">以下仅含已返回资料，不能认定元数据完整。</p>}{typeof selected.metadata?.name === 'string' && <section><h4>保存名称</h4><p className="debug-links-body">{selected.metadata.name}</p></section>}{typeof selected.metadata?.note === 'string' && <section><h4>关联备注</h4><p className="debug-links-body">{selected.metadata.note}</p></section>}
       {renderDetail(selected)}
     </article>}
-  </>
+  </div>
 }

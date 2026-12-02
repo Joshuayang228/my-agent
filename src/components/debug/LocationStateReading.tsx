@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { ActionButton } from '../foundation/ActionButton'
 
 /** 背景：位置快照被通用记录卡包裹，地点与原始证据难以分层。
@@ -9,6 +10,7 @@ export function LocationStateReading({ id, title, location, detail, activity, up
   id: string; title: string; location: string; detail: string; activity: string; updated: string; timezone: string; warning?: string
   expanded: boolean; onToggle: () => void; fields: readonly (readonly [string, string])[]; related: ReactNode; source: ReactNode
 }) {
+  const Icon = expanded ? ChevronDown : ChevronRight
   return <>
     {warning && <p className="debug-location-state debug-location-warning" role="status">{warning}</p>}
     <div className="debug-location-summary" data-record-id={id}>
@@ -16,7 +18,7 @@ export function LocationStateReading({ id, title, location, detail, activity, up
       {detail ? <p className="debug-location-body">{detail}</p> : <p className="debug-location-meta">位置细节未记录</p>}
       <dl className="debug-location-facts"><div><dt>当前活动</dt><dd>{activity || '未记录'}</dd></div></dl>
       <p className="debug-location-meta">世界更新时间{updated === '未记录' ? '未记录' : ` ${updated}`} · {timezone}</p>
-      <ActionButton variant="plain" aria-label={`${title} · 完整快照`} aria-expanded={expanded} onClick={onToggle}>完整快照</ActionButton>
+      <ActionButton variant="default" size="sm" className="gap-1.5" aria-label={`${title} · 完整快照`} aria-expanded={expanded} onClick={onToggle}><Icon size={14} />完整快照</ActionButton>
     </div>
     {expanded && <article className="debug-location-detail" aria-label="领域证据详情">
       <h3>位置字段</h3><dl className="debug-candidate-facts">{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

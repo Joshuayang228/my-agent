@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { ActionButton } from '../foundation/ActionButton'
 import { evidenceObject } from './EvidenceSummary'
 
@@ -28,19 +29,20 @@ export function CharacterDefinitionReading({ id, title, summary, profile, worldD
   const text = (value: unknown) => typeof value === 'string' && value ? value : '未提供'
   const interests = Array.isArray(data.interests) ? data.interests.filter((value): value is string => typeof value === 'string') : []
   const badInterests = data.interests !== undefined && (!Array.isArray(data.interests) || data.interests.some(value => typeof value !== 'string'))
+  const Icon = expanded ? ChevronDown : ChevronRight
   return <>
     <div className="debug-character-summary" data-record-id={id}>
       <p className="debug-character-body">{summary.length > 160 ? `${summary.slice(0, 160)}…` : summary || '简介未提供'}</p>
       {summary.length > 160 && <p className="debug-character-meta">简介预览 · 原文在完整资料中</p>}
       {profile === null || profile === undefined ? <p className="debug-character-state" role="status">详细人物资料未提供；简介仍可阅读。</p> : !valid ? <p className="debug-character-state" role="status">资料结构格式异常；完整原文保留。</p> : Object.keys(data).length === 0 ? <p className="debug-character-state" role="status">已读取空资料结构，尚无资料字段。</p> : <dl className="debug-character-facts">{[['身份', text(data.occupation)], ['年龄呈现', text(data.agePresentation)], ['稳定兴趣', interests.join('、') || '未提供']].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
       {badInterests && <p className="debug-character-state" role="status">稳定兴趣字段格式异常；完整原文保留。</p>}
-      <ActionButton variant="plain" aria-label={`${title} · 完整资料`} aria-expanded={expanded} onClick={onToggle}>完整资料</ActionButton>
+      <ActionButton variant="default" size="sm" className="gap-1.5" aria-label={`${title} · 完整资料`} aria-expanded={expanded} onClick={onToggle}><Icon size={14} />完整资料</ActionButton>
     </div>
     {expanded && <article className="debug-character-detail" aria-label="领域证据详情">
       {summary.length > 160 && <section><h3>完整简介</h3><p className="debug-character-body">{summary}</p></section>}
       <h3>人物定义</h3><p className="debug-character-meta">Role Pack 定义；表达基线是设定值，不是当前心情或模型参数。</p>
       <div className="debug-character-profile"><ProfileValue value={profile} /></div>
-      <details className="debug-prompt-provenance"><summary>默认世界定义</summary>{worldDefaults === null || worldDefaults === undefined ? <p>未提供默认世界定义；不等于当前世界为空。</p> : <pre>{JSON.stringify(worldDefaults, null, 2)}</pre>}</details>
+      <details className="debug-prompt-provenance"><summary>默认世界定义</summary>{worldDefaults === null || worldDefaults === undefined ? <p>暂无默认世界定义。</p> : <pre>{JSON.stringify(worldDefaults, null, 2)}</pre>}</details>
       {source}<div className="debug-character-related">{related}</div>
     </article>}
   </>

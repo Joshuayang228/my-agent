@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent } from 'react'
 import type { DebugEvidenceResult, DebugEvidenceScope, DebugEvidenceView } from '../../shared/debug-evidence'
 import { ActionButton } from '../foundation/ActionButton'
+import { DateField } from '../foundation/DateField'
 import { SelectField } from '../foundation/SelectField'
 import { TextField } from '../foundation/TextField'
 import { evidenceObject } from './EvidenceSummary'
@@ -24,7 +25,7 @@ export function ScheduleEvidenceContent({ result, loading, error, date, query, r
     {targetId && <ActionButton variant="plain" onClick={() => onEvidence('schedule', '')}>返回当前领域列表</ActionButton>}
     <div className="debug-schedule-toolbar">
       {scope && onRoleChange && <label>人物<SelectField aria-label="诊断人物" value={roleId} onChange={event => onRoleChange(event.target.value)}>{scope.roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</SelectField></label>}
-      {!targetId && <label>计划日期<TextField appearance="outlined" type="date" aria-label="证据日期" value={date} onChange={(event: ChangeEvent<HTMLInputElement>) => onDateChange(event.target.value)} /></label>}
+      {!targetId && <label>计划日期<DateField aria-label="证据日期" value={date} onChange={onDateChange} /></label>}
       <label className="debug-schedule-search">搜索<TextField appearance="outlined" aria-label="搜索当前页证据" placeholder="搜索活动或地点" disabled={!ready} value={query} onChange={(event: ChangeEvent<HTMLInputElement>) => { setSelection(undefined); onQueryChange(event.target.value) }} /></label>
     </div>
     {error && <div className="debug-schedule-state" role="alert"><p>{result ? '刷新失败，保留原范围及全部已读页；下方不是最新结果。' : error}</p><ActionButton onClick={onRetry}>重试</ActionButton></div>}
@@ -33,12 +34,12 @@ export function ScheduleEvidenceContent({ result, loading, error, date, query, r
       <div className="debug-schedule-context"><span>{targetId ? '指定日剧本' : date} · 计划 · {result.timezone}</span><span aria-label="计划时段计数">{projection.issues.length || result.records.some(record => record.truncated) ? '计划时段数量未知' : `${filtered.length} 个计划时段`}{query && ' · 当前筛选'}</span></div>
       {[...result.issues, ...projection.issues].map((issue, index) => <p key={index} className="debug-schedule-state" role="status">{issue}</p>)}
       {selection && !selected && <p className="debug-schedule-state" role="status">原选中时段已变更或不在本次结果中，未选择替代项。</p>}
-      {!filtered.length && <p className="debug-schedule-state" role="status">{targetId && !result.records.length ? '引用日剧本未在该人物范围找到' : projection.slots.length ? '没有匹配的证据' : result.records.length ? '日剧本已读取，但没有可读取的计划时段。' : '此范围没有记录'}</p>}
+      {!filtered.length && <p className="debug-schedule-state" role="status">{targetId && !result.records.length ? '引用的日剧本未在当前人物范围内找到' : projection.slots.length ? '没有匹配的计划时段' : result.records.length ? '日剧本已读取，但当天没有计划时段。' : '当天暂无日程计划'}</p>}
       <ScheduleReading items={filtered} selectedId={selected?.id} onSelect={id => { const slot = filtered.find(item => item.id === id); setSelection(slot ? { id: slot.id, signature: slot.signature } : undefined) }} renderDetail={item => {
         const slot = evidenceObject(item.slot), payload = evidenceObject(item.record.data.payload)
-        return <><p>本读取未提供执行证据，计划不等于已发生。</p><dl className="debug-candidate-facts">{[['地点', item.location], ['情绪', typeof slot.mood === 'string' ? slot.mood : '未记录'], ['计划类型', typeof slot.type === 'string' ? slot.type : '未记录'], ['日剧本主题', typeof payload.theme === 'string' ? payload.theme : '未记录'], ['计划日期', String(item.record.data.date ?? payload.date ?? '未记录')], ['时区', result.timezone]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        return <><dl className="debug-candidate-facts">{[['地点', item.location], ['情绪', typeof slot.mood === 'string' ? slot.mood : '未记录'], ['计划类型', typeof slot.type === 'string' ? slot.type : '未记录'], ['日剧本主题', typeof payload.theme === 'string' ? payload.theme : '未记录'], ['计划日期', String(item.record.data.date ?? payload.date ?? '未记录')], ['时区', result.timezone]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
           {item.record.links.map(link => <ActionButton key={`${link.view}:${link.id}`} variant="plain" onClick={() => onEvidence(link.view, link.id)}>{link.label}（日剧本关联）</ActionButton>)}
-          <details className="debug-prompt-provenance"><summary>记录标识与范围</summary><p>{item.record.source} · {item.record.id} · 原数组第 {item.index + 1} 项</p><p>数组位置仅用于本页阅读，不作为独立事件标识。</p><pre>{JSON.stringify(item.slot, null, 2)}</pre></details></>
+          <details className="debug-prompt-provenance"><summary>记录标识与范围</summary><p>{item.record.source} · {item.record.id} · 第 {item.index + 1} 项</p><pre>{JSON.stringify(item.slot, null, 2)}</pre></details></>
       }} />
       <p className="debug-schedule-boundary">日程是计划，活动是否发生以事件证据为准。</p>
     </> : result && <p className="debug-schedule-state" role="status">{result.state === 'unsupported' ? '此类证据尚无独立读取源' : '诊断源暂不可用'} · {result.boundary}</p>}

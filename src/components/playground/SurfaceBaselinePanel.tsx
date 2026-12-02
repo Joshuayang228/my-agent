@@ -5,7 +5,7 @@ import { buildImageDraftPrompt } from '../../shared/request-draft-prompts'
  */
 
 import { useMemo, useRef, useState, type Dispatch, type MouseEvent, type ReactNode, type SetStateAction } from 'react'
-import { ArrowRight, Check, ChevronRight, CircleAlert, Folder, MapPin, MessageCircle, PanelLeftOpen, PanelRight, RotateCcw, Search, Sparkles, X } from 'lucide-react'
+import { ArrowRight, Check, ChevronDown, ChevronRight, Folder, MapPin, PanelLeftOpen, PanelRight, RotateCcw, Search, Sparkles, X } from 'lucide-react'
 import { SettingsExperienceCandidate } from './SettingsExperienceCandidate'
 import { PlaygroundStateSwitcher } from './PlaygroundLayout'
 import { PlaygroundCandidateControls, PlaygroundCandidateControlsTarget, WorldCandidateControls, WorldCandidateControlsTarget, WorldCandidateRefresh } from './WorldCandidateControls'
@@ -23,8 +23,10 @@ import { PermissionConfirmCard } from '../chat/PermissionConfirmCard'
 import { ChatWelcome } from '../chat/ChatWelcome'
 import { CharacterShelfContent } from '../companion/CharacterShelfContent'
 import { ChatComposer } from '../chat/ChatComposer'
+import { ChatModelSwitcherMenu } from '../chat/ChatModelSwitcherMenu'
 import { ChatAttachmentTray, ChatFileChip, type ChatFileAttachmentView } from '../chat/ChatAttachments'
-import { ChatApprovalControl } from '../chat/ChatApprovalControl'
+import { ChatApprovalControl, type ChatApprovalMode } from '../chat/ChatApprovalControl'
+import type { ChatModelMenuGroups, ChatModelOption } from '../../shared/model-routing'
 import { ChatMessageFrame } from '../chat/ChatMessageFrame'
 import { MarkdownRenderer } from '../MarkdownRenderer'
 import { ImagePreviewImage } from '../foundation/ImagePreviewImage'
@@ -35,7 +37,9 @@ import type { ToolCallbackItem } from '../chat/callbacks/types'
 import { formatCompanionErrorBubble } from '../../shared/companion-error-voice'
 import { ActionButton } from '../foundation/ActionButton'
 import { IconButton } from '../foundation/IconButton'
+import { InlineNotice } from '../foundation/InlineNotice'
 import { MomentsPanel, type MomentItem, type MomentMediaItem, type MomentsPreviewData } from '../MomentsPanel'
+import { NavigationRail, DEFAULT_RAIL_WORLD_SHORTCUTS, type RailShortcutId } from '../shell/NavigationRail'
 import { PrimarySidebar, type SidebarSession } from '../shell/PrimarySidebar'
 import { WorldHub, type WorldTab } from '../shell/WorldHub'
 import { AssetsPanel } from '../AssetsPanel'
@@ -55,7 +59,7 @@ import { CompanionSceneBackdrop } from '../CompanionSceneBackdrop'
 const PERSONA_VISUALS: Record<string, { avatarSrc: string; bannerSrc: string; themeColor: string }> = {
   lin: {
     avatarSrc: linAvatar,
-    bannerSrc: homeOverviewBanner,
+    bannerSrc: travelCanalBanner,
     themeColor: '#D97706',
   },
   yao: {
@@ -421,6 +425,18 @@ const STREAM_COMPLETED_TOOLS: ToolCallbackItem[] = [
   },
 ]
 
+const PLAYGROUND_CHAT_MODEL_GROUPS: ChatModelMenuGroups = {
+  primaryModels: [
+    { connectionId: 'pg-openai', connectionName: 'OpenAI 主账号', model: 'gpt-4o' },
+    { connectionId: 'pg-anthropic', connectionName: '研究助手', model: 'claude-sonnet-4' },
+  ],
+  otherModels: [
+    { connectionId: 'pg-openrouter', connectionName: '国际流动', model: 'deepseek-chat' },
+    { connectionId: 'pg-openrouter', connectionName: '国际流动', model: 'deepseek-reasoner' },
+  ],
+  activePrimary: { connectionId: 'pg-openai', connectionName: 'OpenAI 主账号', model: 'gpt-4o' },
+}
+
 const readPreviewGeneratedImage = async () => ({
   ok: true as const,
   dataUrl: momentTeaByWindow,
@@ -435,14 +451,22 @@ const readPreviewGeneratedImage = async () => ({
 function ChatTaskJourney({ journey, onJourneyChange }: { journey: ChatJourney; onJourneyChange: (journey: ChatJourney) => void }) {
   if (journey === 'failed') {
     return (
-      <div className="rounded-[var(--radius-lg)] border p-3.5" data-testid="chat-surface-failed" style={{ borderColor: 'color-mix(in srgb, var(--danger) 28%, var(--border-subtle))', background: 'var(--card-bg)' }}>
-        <div className="flex items-center gap-2 text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}><CircleAlert size={15} style={{ color: 'var(--danger)' }} />这次还没有完成</div>
-        <p className="mt-2 text-[12px] leading-5" style={{ color: 'var(--text-secondary)' }}>我没能读取目标材料，因此没有修改任何内容。你可以重试，或者先继续聊聊再决定。</p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <ActionButton tone="accent" onClick={() => onJourneyChange('work')} data-testid="chat-surface-retry-task"><RotateCcw size={11} className="mr-1 inline" />重试</ActionButton>
-          <ActionButton variant="plain" onClick={() => onJourneyChange('conversation')} data-testid="chat-surface-return-to-conversation">回到对话</ActionButton>
-        </div>
-      </div>
+      <InlineNotice
+        tone="danger"
+        testId="chat-surface-failed"
+        action={(
+          <div className="flex flex-wrap items-center gap-1.5">
+            <ActionButton size="sm" tone="accent" onClick={() => onJourneyChange('work')} data-testid="chat-surface-retry-task">
+              <RotateCcw size={11} className="mr-1 inline" />重试
+            </ActionButton>
+            <ActionButton size="sm" variant="plain" onClick={() => onJourneyChange('conversation')} data-testid="chat-surface-return-to-conversation">
+              回到对话
+            </ActionButton>
+          </div>
+        )}
+      >
+        这次还没有完成：我没能读取目标材料，因此没有修改任何内容。你可以重试，或者先继续聊聊再决定。
+      </InlineNotice>
     )
   }
 
@@ -464,6 +488,10 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
   const [previewMessage, setPreviewMessage] = useState('')
   const previewFileRef = useRef<HTMLInputElement>(null)
   const [workspaceOpen, setWorkspaceOpen] = useState(false)
+  const [selectedModel, setSelectedModel] = useState<ChatModelOption>(PLAYGROUND_CHAT_MODEL_GROUPS.primaryModels[0])
+  const [modelMenuOpen, setModelMenuOpen] = useState(false)
+  const [approvalMode, setApprovalMode] = useState<ChatApprovalMode>('confirm-all')
+  const [railShortcuts, setRailShortcuts] = useState<RailShortcutId[]>(() => [...DEFAULT_RAIL_WORLD_SHORTCUTS])
   const [streamProcessExpanded, setStreamProcessExpanded] = useState(false)
   const [reasoningExpanded, setReasoningExpanded] = useState(false)
   const [activeReasoningExpanded, setActiveReasoningExpanded] = useState(true)
@@ -503,6 +531,133 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
   const isWelcome = journey === 'welcome'
   const isWork = journey === 'work'
   const isTaskJourney = journey === 'work' || journey === 'confirmation' || journey === 'completed' || journey === 'failed'
+
+  const chatComposerBlock = (
+    <div className="mx-auto w-full" style={{ maxWidth: 'var(--layout-width)' }}>
+      <input
+        ref={previewFileRef}
+        type="file"
+        multiple
+        hidden
+        data-testid="chat-preview-file-input"
+        onChange={(event) => {
+          setPreviewFiles(Array.from(event.target.files ?? []).map((file) => file.name))
+          event.target.value = ''
+        }}
+      />
+      {journey === 'attachments' && (pendingAttachmentFiles.length === 0 || pendingPreviewImages.length === 0) && (
+        <div className="mb-1.5 flex justify-end">
+          <ActionButton
+            variant="plain"
+            size="sm"
+            onClick={() => {
+              setPendingAttachmentFiles(ATTACHMENT_PENDING_FILES.map((item) => ({ ...item })))
+              setPendingPreviewImages(ATTACHMENT_PENDING_IMAGES.map((item) => ({ ...item })))
+            }}
+          >
+            <RotateCcw size={11} className="mr-1 inline" />恢复示例图片与文件
+          </ActionButton>
+        </div>
+      )}
+      <ChatComposer
+        inputProps={{
+          value: previewInput,
+          onChange: (event) => setPreviewInput(event.target.value),
+          placeholder: isWelcome ? `和${persona.name}说说…` : `继续和${persona.name}聊聊…`,
+          'data-testid': 'chat-surface-input',
+          onKeyDown: (event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              sendPreview()
+            }
+          },
+        }}
+        projectControl={(
+          <span className="inline-flex min-w-0 max-w-60 select-none items-center gap-1.5 px-1 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+            <Folder size={13} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+            <span className="truncate font-medium">my-agent</span>
+            <span className="shrink-0" style={{ color: 'var(--text-muted)' }}>· 样张项目</span>
+          </span>
+        )}
+        modelControl={(
+          <div className="relative">
+            <ActionButton
+              variant="plain"
+              size="sm"
+              data-testid="chat-current-model"
+              title={selectedModel.model}
+              aria-haspopup="menu"
+              aria-expanded={modelMenuOpen}
+              onClick={(e) => {
+                e.stopPropagation()
+                setModelMenuOpen((open) => !open)
+              }}
+              className="h-7 w-auto gap-1 rounded-md !border-0 !px-2 !text-[12px] text-[var(--text-secondary)] hover:bg-[var(--hover-overlay)] hover:!text-[var(--text-primary)]"
+            >
+              <span className="max-w-40 truncate">{selectedModel.model}</span>
+              <ChevronDown size={11} style={{ color: 'var(--text-muted)' }} />
+            </ActionButton>
+            <ChatModelSwitcherMenu
+              open={modelMenuOpen}
+              currentModel={selectedModel.model}
+              primaryModels={PLAYGROUND_CHAT_MODEL_GROUPS.primaryModels}
+              otherModels={PLAYGROUND_CHAT_MODEL_GROUPS.otherModels}
+              activePrimary={selectedModel}
+              onSelectModel={(item) => {
+                setSelectedModel(item)
+                setModelMenuOpen(false)
+              }}
+              onOpenSettings={() => {
+                setModelMenuOpen(false)
+                onNavigate?.('settings')
+              }}
+              onClose={() => setModelMenuOpen(false)}
+            />
+          </div>
+        )}
+        modelLabel={selectedModel.model}
+        sendDisabled={!previewInput.trim()}
+        onSend={sendPreview}
+        onAttach={() => previewFileRef.current?.click()}
+        onImageGenerate={() => setPreviewInput((current) => current.trim() || buildImageDraftPrompt())}
+        prefix={journey === 'attachments' ? (
+          <ChatAttachmentTray
+            testId="chat-preview-pending-attachments"
+            images={pendingPreviewImages}
+            files={[
+              ...pendingAttachmentFiles,
+              ...previewFiles.map((name, idx) => ({ id: `picked-${name}-${idx}`, name })),
+            ]}
+            onRemoveImage={(idx) => setPendingPreviewImages((list) => list.filter((_, i) => i !== idx))}
+            onRemoveFile={(idx) => {
+              if (idx < pendingAttachmentFiles.length) {
+                setPendingAttachmentFiles((list) => list.filter((_, i) => i !== idx))
+              } else {
+                const pickedIdx = idx - pendingAttachmentFiles.length
+                setPreviewFiles((files) => files.filter((_, i) => i !== pickedIdx))
+              }
+            }}
+          />
+        ) : previewFiles.length > 0 ? (
+          <ChatAttachmentTray
+            testId="chat-preview-attachments"
+            images={[]}
+            files={previewFiles.map((name, idx) => ({ id: `picked-${name}-${idx}`, name }))}
+            onRemoveFile={(idx) => setPreviewFiles((files) => files.filter((_, i) => i !== idx))}
+          />
+        ) : undefined}
+        approvalControl={
+          <ChatApprovalControl
+            value={approvalMode}
+            onChange={async (next) => {
+              setApprovalMode(next)
+            }}
+          />
+        }
+        inputFocusRing="card"
+      />
+    </div>
+  )
 
   return (
     <div className="space-y-3">
@@ -550,6 +705,25 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
           <style>{PAGE_CANDIDATE_STYLE}</style>
           <div className="relative flex h-full min-h-[580px] overflow-hidden" style={{ background: 'var(--bg-primary)' }}>
             <CompanionSceneBackdrop roleId={persona.id} bannerSrc={visuals?.bannerSrc} />
+            <NavigationRail
+              personaName={persona.name}
+              avatarSrc={visuals?.avatarSrc}
+              activeView="chat"
+              activeWorldTab="moments"
+              worldShortcuts={railShortcuts}
+              onChangeWorldShortcuts={setRailShortcuts}
+              onOpenShelf={onOpenRoleShelf ?? noop}
+              onNavigate={(view) => {
+                if (view === 'settings') onNavigate?.('settings')
+                else if (view === 'world') onNavigate?.('world')
+              }}
+              onOpenWorldTab={() => onNavigate?.('world')}
+              developerMode
+              unreadMomentsCount={1}
+              activeBgTaskCount={isWork ? 1 : 0}
+              frosted
+              showRightBorder={!sidebarOpen}
+            />
             {/* 侧栏卸载会让收起硬切且丢失内部状态；候选保留固定宽内容，只过渡外框，关闭时 inert 禁止隐藏控件获焦。 */}
               <div ref={sidebarCandidateRef} className="playground-sidebar-candidate playground-chat-sidebar-motion relative z-[1] shrink-0" data-testid="surface-sidebar-candidate"
                 style={{ width: sidebarOpen ? 248 : 0, opacity: sidebarOpen ? 1 : 0 }} inert={!sidebarOpen} aria-hidden={!sidebarOpen} data-open={sidebarOpen}>
@@ -584,6 +758,8 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
                   onNavigate={noop}
                   onCollapse={collapseSidebar}
                   collapseControlPlacement="header"
+                  showFooter={false}
+                  showBrandAvatar={false}
                   frosted
                   width={248}
                 />
@@ -613,6 +789,11 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
                       title="上午好啊"
                       subtitle="今天想一起做点什么？"
                       roleName={persona.name}
+                      composer={(
+                        <div className={`w-full ${LAYOUT_CLASSES.gutter}`} data-testid="chat-surface-composer-area">
+                          {chatComposerBlock}
+                        </div>
+                      )}
                       latestMoment={{
                         id: 'preview-moment-1',
                         text: '刚在甲板吹了会儿海风，顺手把今天最想聊的小事记下来了。',
@@ -817,73 +998,20 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
                           />
                         )}
                         {isWork && <ContentCallbackCue phase="active" />}
-                        <div className="mt-3 flex items-center gap-1.5 text-[10px]" style={{ color: 'var(--text-muted)' }}><MessageCircle size={12} aria-hidden="true" />上下文会跟着当前会话保留</div>
                       </ChatMessageFrame>
                       {isTaskJourney && <ChatTaskJourney journey={journey} onJourneyChange={setJourney} />}
                     </div>
                   )}
                 </div>
-                <div className={`shrink-0 ${LAYOUT_CLASSES.gutter} pb-5 pt-2`} data-testid="chat-surface-composer-area">
-                  <div className="mx-auto w-full" style={{ maxWidth: 'var(--layout-width)' }}>
-                    <input ref={previewFileRef} type="file" multiple hidden data-testid="chat-preview-file-input"
-                      onChange={(event) => { setPreviewFiles(Array.from(event.target.files ?? []).map(file => file.name)); event.target.value = '' }} />
-                    {journey === 'attachments' && (pendingAttachmentFiles.length === 0 || pendingPreviewImages.length === 0) && (
-                      <div className="mb-1.5 flex justify-end">
-                        <ActionButton
-                          variant="plain"
-                          size="sm"
-                          onClick={() => {
-                            setPendingAttachmentFiles(ATTACHMENT_PENDING_FILES.map((item) => ({ ...item })))
-                            setPendingPreviewImages(ATTACHMENT_PENDING_IMAGES.map((item) => ({ ...item })))
-                          }}
-                        >
-                          <RotateCcw size={11} className="mr-1 inline" />恢复示例图片与文件
-                        </ActionButton>
-                      </div>
-                    )}
-                    <ChatComposer
-                      inputProps={{ value: previewInput, onChange: event => setPreviewInput(event.target.value),
-                        placeholder: isWelcome ? `和${persona.name}说说…` : `继续和${persona.name}聊聊…`, 'data-testid': 'chat-surface-input',
-                        onKeyDown: event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); sendPreview() } } }}
-                      modelLabel="样张模型" sendDisabled={!previewInput.trim()} onSend={sendPreview}
-                      onAttach={() => previewFileRef.current?.click()}
-                      onImageGenerate={() => setPreviewInput(current => current.trim() || buildImageDraftPrompt())}
-                      prefix={journey === 'attachments' ? (
-                        <ChatAttachmentTray
-                          testId="chat-preview-pending-attachments"
-                          images={pendingPreviewImages}
-                          files={[
-                            ...pendingAttachmentFiles,
-                            ...previewFiles.map((name, idx) => ({ id: `picked-${name}-${idx}`, name })),
-                          ]}
-                          onRemoveImage={(idx) => setPendingPreviewImages((list) => list.filter((_, i) => i !== idx))}
-                          onRemoveFile={(idx) => {
-                            if (idx < pendingAttachmentFiles.length) {
-                              setPendingAttachmentFiles((list) => list.filter((_, i) => i !== idx))
-                            } else {
-                              const pickedIdx = idx - pendingAttachmentFiles.length
-                              setPreviewFiles((files) => files.filter((_, i) => i !== pickedIdx))
-                            }
-                          }}
-                        />
-                      ) : previewFiles.length > 0 ? (
-                        <ChatAttachmentTray
-                          testId="chat-preview-attachments"
-                          images={[]}
-                          files={previewFiles.map((name, idx) => ({ id: `picked-${name}-${idx}`, name }))}
-                          onRemoveFile={(idx) => setPreviewFiles((files) => files.filter((_, i) => i !== idx))}
-                        />
-                      ) : undefined}
-                      approvalControl={<ChatApprovalControl value="confirm-all" disabled />}
-                      inputFocusRing="card"
-                    />
-                    <div className="mt-1.5 flex items-center justify-between px-1 text-[10px]" style={{ color: 'var(--text-muted)' }}><span className="flex items-center gap-1"><Folder size={11} /> my-agent · 样张项目</span><span>{isWork ? (workspaceOpen ? '工作区已打开' : '工作区已收起') : journey === 'confirmation' ? '等待确认' : journey === 'completed' ? '任务已完成' : journey === 'failed' ? '可以重试或继续聊聊' : isWelcome ? '准备开始' : '对话进行中'}</span></div>
+                {!isWelcome && (
+                  <div className={`shrink-0 ${LAYOUT_CLASSES.gutter} pb-5 pt-2`} data-testid="chat-surface-composer-area">
+                    {chatComposerBlock}
                   </div>
-                </div>
+                )}
               </div>
             </div>
             {journey === 'confirmation' && (
-              <div className="absolute inset-0 z-30 flex items-center justify-center p-4" data-testid="chat-surface-confirmation-overlay" role="dialog" aria-modal="true" aria-label="全局操作确认" style={{ background: 'color-mix(in srgb, var(--bg-primary) 78%, transparent)', backdropFilter: 'blur(5px)' }}>
+              <div className="absolute inset-0 z-[var(--z-modal)] flex items-center justify-center p-4" data-testid="chat-surface-confirmation-overlay" role="dialog" aria-modal="true" aria-label="全局操作确认" style={{ background: 'color-mix(in srgb, var(--bg-primary) 78%, transparent)', backdropFilter: 'blur(5px)' }}>
                 <div className="flex w-full max-w-md flex-col items-stretch gap-3" data-testid="chat-surface-confirmation">
                   <p className="px-1 text-[11px] leading-5" style={{ color: 'var(--text-secondary)' }}>这是应用内全局确认层，不属于 Chat 消息流；确认后任务才会继续。</p>
                   <PermissionConfirmCard toolName="file_write" args={{ path: 'src/components/', operation: '整理目录结构' }} onAllow={() => setJourney('work')} onDeny={() => setJourney('failed')} />

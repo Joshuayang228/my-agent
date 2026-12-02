@@ -4,7 +4,7 @@
    意图：用隔离的文字角色检验比例，并随现有全局字号一起缩放。
    约束：这里只是 P0 profile；仅已逐页施工的 assets / schedule / recent / activity / now / character / location / residence / footprints / growth / moments / relations / proactive / wardrobe / items / links / context 样张生效，不能影响正式控件或未施工视角。
    标准字号为 15px 时依次呈现标题 15、正文 14、控件 13、说明 12、技术标识 11；确认后归入基础定义。 */
-:is(.debug-candidate,.debug-workspace):is([data-perspective="assets"], [data-perspective="schedule"], [data-perspective="recent"], [data-perspective="activity"], [data-perspective="now"], [data-perspective="character"], [data-perspective="location"], [data-perspective="residence"], [data-perspective="footprints"], [data-perspective="growth"], [data-perspective="moments"], [data-perspective="relations"], [data-perspective="proactive"], [data-perspective="wardrobe"], [data-perspective="items"], [data-perspective="links"], [data-perspective="context"], [data-perspective="profile"], [data-perspective="memories"], [data-perspective="traces"], [data-perspective="events"], [data-perspective="system"], [data-perspective="quality"], [data-perspective="persona"], [data-perspective="tools"], [data-perspective="runs"]) {
+:is(.debug-candidate,.debug-workspace):is([data-perspective="overview"], [data-perspective="assets"], [data-perspective="schedule"], [data-perspective="recent"], [data-perspective="activity"], [data-perspective="now"], [data-perspective="character"], [data-perspective="location"], [data-perspective="residence"], [data-perspective="footprints"], [data-perspective="growth"], [data-perspective="moments"], [data-perspective="relations"], [data-perspective="proactive"], [data-perspective="wardrobe"], [data-perspective="items"], [data-perspective="links"], [data-perspective="context"], [data-perspective="profile"], [data-perspective="memories"], [data-perspective="traces"], [data-perspective="events"], [data-perspective="system"], [data-perspective="quality"], [data-perspective="persona"], [data-perspective="tools"], [data-perspective="runs"]) {
   --prompt-title-size:var(--type-title);
   --prompt-body-size:var(--type-body);
   --prompt-control-size:var(--type-control);
@@ -630,7 +630,7 @@
 .debug-quality-case > button { display:flex; align-items:center; gap:8px; width:100%; text-align:left; }
 .debug-quality-case > button strong { flex:1; min-width:0; overflow-wrap:anywhere; }
 .debug-quality-case > button span:last-child { color:var(--text-secondary); font-size:var(--prompt-caption-size); }
-.debug-quality-evidence { border-top:1px solid var(--border-subtle); margin-top:8px; padding:10px 0 2px 30px; color:var(--text-secondary); font-size:var(--prompt-body-size); line-height:var(--line-height-body); }
+.debug-quality-evidence { color:var(--text-primary); font-size:var(--prompt-body-size); line-height:var(--line-height-body); }
 .debug-quality-boundary { border-top:1px solid var(--border-subtle); padding-top:12px; }
 .debug-quality-boundary summary { cursor:pointer; }
 .debug-quality-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin:12px 0 16px; color:var(--text-secondary); font-size:var(--prompt-caption-size); }
@@ -697,3 +697,374 @@
 .debug-persona-confirm dl > div { display:grid; grid-template-columns:auto minmax(0,1fr); gap:12px; padding-block:8px; border-bottom:1px solid var(--border-subtle); }
 .debug-persona-confirm dd { overflow-wrap:anywhere; }
 .debug-persona-confirm button { font-size:var(--type-control); }
+
+/* 背景：正式 Debug 在历经多批候选合并后，存在页头双分隔线、搜索框盒中盒、纯黑胶囊、直角摘要卡、
+   原生粗糙 <details> 三角、短标签竖排折行及列表详情追在 2000px 底部的问题。
+   设计意图：在 .debug-workspace 作用域内统一对齐 Settings 2.0 / Chat 的卡片、圆角、字阶、Porcelain Blue 选中态
+   与桌面两栏 Master-Detail 排布，同时保持 .debug-candidate 展厅与 E2E 基础文字比例测试不受影响。
+   关键约束：不篡改 --type-meta / --prompt-body-size 等基础字号契约；仅作用于 .debug-workspace。 */
+.debug-workspace .workspace-page-header.debug-page-header {
+  border-bottom: 0;
+  padding-bottom: 0;
+  margin-bottom: 16px;
+}
+.debug-workspace .workspace-page-header.debug-page-header.debug-page-header--tabbed {
+  margin-bottom: 6px;
+}
+.debug-workspace .workspace-page-header.debug-page-header h1 {
+  font-size: 20px !important;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+.debug-workspace .workspace-page-header.debug-page-header p {
+  font-size: 13px !important;
+  line-height: 1.55;
+  margin-top: 4px;
+  max-width: 52rem;
+  color: var(--text-muted);
+}
+
+/* 修复全部 9 处“盒中盒”双层搜索框：外层 label 仅做相对定位容器，图标嵌入单一 TextField 边框内 */
+.debug-workspace :is(
+  .debug-candidate-search,
+  .debug-home-search,
+  .debug-travel-search,
+  .debug-moments-search,
+  .debug-relations-search,
+  .debug-wardrobe-search,
+  .debug-culture-search,
+  .debug-links-search
+) {
+  position: relative;
+  display: block;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  outline: 0;
+  max-width: none;
+}
+.debug-workspace :is(
+  .debug-candidate-search,
+  .debug-home-search,
+  .debug-travel-search,
+  .debug-moments-search,
+  .debug-relations-search,
+  .debug-wardrobe-search,
+  .debug-culture-search,
+  .debug-links-search
+):focus-within {
+  outline: 0;
+}
+.debug-workspace :is(
+  .debug-candidate-search,
+  .debug-home-search,
+  .debug-travel-search,
+  .debug-moments-search,
+  .debug-relations-search,
+  .debug-wardrobe-search,
+  .debug-culture-search,
+  .debug-links-search
+) > svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  z-index: 1;
+  color: var(--text-muted);
+}
+.debug-workspace :is(
+  .debug-candidate-search,
+  .debug-home-search,
+  .debug-travel-search,
+  .debug-moments-search,
+  .debug-relations-search,
+  .debug-wardrobe-search,
+  .debug-culture-search,
+  .debug-links-search
+) input {
+  padding-left: 30px !important;
+  width: 100%;
+}
+
+/* 防止工具栏短标签（如“类型”“形态”“本机日期”）被 Flex 挤压成竖排折行 */
+.debug-workspace :is(
+  .debug-candidate-toolbar,
+  .debug-schedule-toolbar,
+  .debug-home-toolbar,
+  .debug-travel-toolbar,
+  .debug-growth-toolbar,
+  .debug-moments-toolbar,
+  .debug-relations-toolbar,
+  .debug-wardrobe-toolbar,
+  .debug-culture-toolbar,
+  .debug-links-toolbar,
+  .debug-events-toolbar,
+  .debug-tools-toolbar,
+  .debug-profile-toolbar,
+  .debug-memory-toolbar,
+  .debug-quality-toolbar
+) label {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.debug-workspace .debug-schedule-toolbar {
+  align-items: center;
+}
+.debug-workspace .debug-schedule-toolbar label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 提示词与资产工作台：Porcelain Blue 选中态 + Settings 2.0 圆角卡片 */
+.debug-workspace .debug-prompt-workbench .debug-candidate-role-filter {
+  gap: 6px;
+}
+.debug-workspace .debug-prompt-workbench .debug-candidate-role-filter button {
+  min-height: 30px;
+  padding: 4px 12px;
+  font-size: 12.5px;
+  border-color: var(--border-subtle);
+  background: var(--card-bg);
+  color: var(--text-secondary);
+}
+.debug-workspace .debug-prompt-workbench .debug-candidate-role-filter button[aria-pressed='true'] {
+  background: var(--accent-subtle);
+  color: var(--accent-fg) !important;
+  border-color: color-mix(in srgb, var(--accent-fg) 26%, transparent);
+  font-weight: 500;
+}
+.debug-workspace .debug-prompt-directory,
+.debug-workspace .debug-prompt-detail {
+  background: var(--card-bg);
+  border-color: var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+.debug-workspace .debug-prompt-group {
+  background: var(--card-bg);
+}
+.debug-workspace .debug-prompt-entry {
+  padding: 8px 12px 8px 26px !important;
+}
+.debug-workspace .debug-prompt-entry:hover {
+  background: var(--hover-overlay);
+}
+.debug-workspace .debug-prompt-entry[aria-pressed='true'] {
+  background: var(--accent-subtle);
+  color: var(--accent-fg) !important;
+}
+.debug-workspace .debug-prompt-split[data-detail-open='false'] .debug-prompt-detail {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.debug-workspace .debug-prompt-detail > section[aria-label='选择左侧条目查看详情'] {
+  border: 0;
+  background: transparent;
+}
+
+/* 圆角卡片化系统状态 & 质量报告顶部摘要与分组 */
+.debug-workspace :is(.debug-system-summary, .debug-quality-summary) {
+  gap: 12px;
+}
+.debug-workspace :is(.debug-system-summary, .debug-quality-summary) > div {
+  border-radius: var(--radius-lg);
+  border-color: var(--border-subtle);
+  background: var(--card-bg);
+  padding: 14px 16px;
+}
+.debug-workspace .debug-system-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 0;
+}
+.debug-workspace .debug-system-section {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--card-bg);
+  padding: 12px 16px;
+}
+.debug-workspace .debug-system-section summary {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.debug-workspace .debug-system-section summary > span:last-child {
+  margin-left: auto;
+}
+.debug-workspace .debug-quality-cases {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--card-bg);
+  overflow: hidden;
+}
+.debug-workspace .debug-quality-case {
+  padding: 10px 14px;
+}
+.debug-workspace .debug-quality-case:last-child {
+  border-bottom: 0;
+}
+
+/* 统一原生 <details> 折叠指示器：去掉浏览器默认粗黑三角，使用柔和双状态提示 */
+.debug-workspace details > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.debug-workspace details > summary::-webkit-details-marker {
+  display: none;
+}
+.debug-workspace details:not(.debug-custom-chevron) > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.debug-workspace details:not(.debug-custom-chevron) > summary::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-right: 1.5px solid var(--text-muted);
+  border-bottom: 1.5px solid var(--text-muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+  margin-top: -1px;
+}
+.debug-workspace details[open]:not(.debug-custom-chevron) > summary::before {
+  transform: rotate(45deg);
+  margin-top: -3px;
+}
+
+/* 统一 14+ 个 Reading 列表与详情卡片样式 + 宽屏侧栏 Master-Detail 联动 */
+.debug-workspace :is(
+  .debug-schedule-list,
+  .debug-reading-timeline,
+  .debug-trace-tree,
+  .debug-events-timeline,
+  .debug-moments-list,
+  .debug-relations-list,
+  .debug-home-list,
+  .debug-travel-list,
+  .debug-wardrobe-list,
+  .debug-culture-list,
+  .debug-links-list,
+  .debug-profile-sections,
+  .debug-memory-list
+) {
+  background: var(--card-bg);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 4px 16px;
+}
+.debug-workspace :is(
+  .debug-schedule-list > article:last-child,
+  .debug-reading-timeline > .debug-reading-entry:last-child,
+  .debug-trace-tree > .debug-trace-row:last-child,
+  .debug-events-timeline > .debug-event-row:last-child,
+  .debug-moments-list > .debug-moments-row:last-child,
+  .debug-relations-list > .debug-relations-row:last-child,
+  .debug-wardrobe-list .debug-wardrobe-row:last-child,
+  .debug-culture-list > .debug-culture-row:last-child,
+  .debug-links-list .debug-links-row:last-child,
+  .debug-profile-sections .debug-profile-row:last-child,
+  .debug-memory-list .debug-memory-row:last-child
+) {
+  border-bottom: 0;
+}
+.debug-workspace :is(
+  .debug-schedule-row,
+  .debug-recent-title,
+  .debug-trace-text,
+  .debug-event-title,
+  .debug-moments-preview,
+  .debug-relations-name,
+  .debug-home-name,
+  .debug-travel-name,
+  .debug-wardrobe-name,
+  .debug-culture-name,
+  .debug-links-name,
+  .debug-growth-name,
+  .debug-profile-text,
+  .debug-memory-text
+) {
+  border-radius: var(--radius-md);
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.debug-workspace :is(
+  .debug-schedule-row,
+  .debug-trace-text,
+  .debug-event-title,
+  .debug-profile-text,
+  .debug-memory-text
+) {
+  padding: 6px 10px !important;
+}
+.debug-workspace :is(
+  .debug-schedule-row,
+  .debug-recent-title,
+  .debug-trace-text,
+  .debug-event-title,
+  .debug-moments-preview,
+  .debug-relations-name,
+  .debug-home-name,
+  .debug-travel-name,
+  .debug-wardrobe-name,
+  .debug-culture-name,
+  .debug-links-name,
+  .debug-growth-name,
+  .debug-profile-text,
+  .debug-memory-text
+)[aria-expanded='true'] {
+  background: var(--accent-subtle) !important;
+  color: var(--accent-fg) !important;
+  padding: 6px 10px !important;
+  font-weight: 500;
+}
+.debug-workspace :is(
+  .debug-schedule-detail,
+  .debug-reading-detail,
+  .debug-trace-detail,
+  .debug-events-detail,
+  .debug-moments-detail,
+  .debug-relations-detail,
+  .debug-home-detail,
+  .debug-travel-detail,
+  .debug-wardrobe-detail,
+  .debug-culture-detail,
+  .debug-links-detail,
+  .debug-growth-detail,
+  .debug-profile-detail,
+  .debug-memory-detail,
+  .debug-now-summary,
+  .debug-now-detail,
+  .debug-location-summary,
+  .debug-location-detail,
+  .debug-character-summary,
+  .debug-character-detail,
+  .debug-tools-detail
+) {
+  background: var(--card-bg);
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-lg) !important;
+  padding: 18px 20px !important;
+  margin-top: 12px;
+}
+@media (min-width: 1024px) {
+  .debug-workspace .debug-master-detail[data-detail-open='true'] {
+    display: grid;
+    grid-template-columns: minmax(300px, 0.92fr) minmax(0, 1.08fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .debug-workspace .debug-master-detail[data-detail-open='true'] > .debug-master-main {
+    min-width: 0;
+  }
+  .debug-workspace .debug-master-detail[data-detail-open='true'] > article[aria-label] {
+    position: sticky;
+    top: 12px;
+    margin-top: 0 !important;
+    max-height: calc(100vh - 200px);
+    overflow-y: auto;
+  }
+}

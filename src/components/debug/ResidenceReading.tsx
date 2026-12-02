@@ -47,12 +47,14 @@ export function ResidenceReading<T extends ResidenceReadingItem>({ items, allIte
     })}</section>
   })
   const independent = items.filter(item => !used.has(item.id))
-  return <>
-    {items.length > 0 && <div className="debug-home-list" data-reading-layout="home">{homes}{independent.length > 0 && <section><h3>其他已读记录</h3>{independent.map(row)}</section>}</div>}
-    {afterList}
+  return <div className="debug-master-detail" data-detail-open={Boolean(selected)}>
+    <div className="debug-master-main">
+      {items.length > 0 && <div className="debug-home-list" data-reading-layout="home">{homes}{independent.length > 0 && <section><h3>其他已读记录</h3>{independent.map(row)}</section>}</div>}
+      {afterList}
+    </div>
     {selected && <article key={selected.id} ref={detail} className="debug-home-detail" aria-label="领域证据详情">
       <ActionButton variant="plain" onClick={() => { onSelect(undefined); requestAnimationFrame(() => buttons.current.get(selected.id)?.focus()) }}><ArrowLeft size={14} />返回列表</ActionButton><h3>{selected.title}</h3>
       {renderDetail(selected)}
     </article>}
-  </>
+  </div>
 }

@@ -1,52 +1,38 @@
-import { useRef, useState, type ChangeEvent, type FocusEvent, type KeyboardEvent } from 'react'
-import { ArrowUp, Globe, GitCompare, FileText, TerminalSquare, MessageCircle, RefreshCw, Square, LoaderCircle, PanelRight } from 'lucide-react'
-import { type FileBrowserPreviewData } from '../FileBrowser'
-import { WorkspaceFilesPanel } from '../chat/right-dock/WorkspaceFilesPanel'
+import { useCallback, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { ArrowUp, FileText, FolderOpen, Globe, GitCompare, PanelRight, TerminalSquare } from 'lucide-react'
+import { type FileBrowserPreviewData, type FileBrowserPreviewFile } from '../FileBrowser'
+import { useWorkspaceFilesState, WorkspaceFilesPanel } from '../chat/right-dock/WorkspaceFilesPanel'
+import { ReviewPanel } from '../chat/right-dock/ReviewPanel'
+import { BrowserPanel, type BrowserPanelPreviewResolution } from '../chat/right-dock/BrowserPanel'
+import { TerminalPanel } from '../chat/right-dock/TerminalPanel'
+import { SideChatPanel } from '../chat/right-dock/SideChatPanel'
+import { WorkspaceDockHeader } from '../chat/right-dock/WorkspaceDockHeader'
 import { MarkdownRenderer } from '../MarkdownRenderer'
-import { DiffViewer, DiffViewControls, type DiffViewMode } from '../foundation/DiffViewer'
-import { TabStrip } from '../foundation/TabStrip'
+import { type TabStripItem } from '../foundation/TabStrip'
 import { IconButton } from '../foundation/IconButton'
-import { ActionButton } from '../foundation/ActionButton'
-import { SelectField } from '../foundation/SelectField'
-import { WorkspaceToolMenu } from '../foundation/WorkspaceToolMenu'
 import { TextField } from '../foundation/TextField'
-import { SpreadsheetPreview } from '../chat/right-dock/preview/SpreadsheetPreview'
-import { HtmlAnnotatePreview } from '../chat/right-dock/preview/HtmlAnnotatePreview'
-import { DocxPreview } from '../chat/right-dock/preview/DocxPreview'
-import { PdfPreview, type PdfPreviewPage } from '../chat/right-dock/preview/PdfPreview'
-import { PptxPreview } from '../chat/right-dock/preview/PptxPreview'
-import { AnnotationQueueDrawer } from '../chat/right-dock/preview/AnnotationQueueDrawer'
-import {
-  formatAnnotationQueueForChat,
-  type AnnotationQueueItem,
-  type PptxSlideData,
-  type SpreadsheetSheetData,
-} from '../chat/right-dock/preview/annotation-format'
+import type { PptxSlideData, SpreadsheetSheetData } from '../chat/right-dock/preview/annotation-format'
 import teaImage from '../../assets/playground/moment-tea-by-window.jpg'
 import { LAYOUT_CLASSES, layoutProfileStyle } from '../../shared/content-layout'
+import { MessageCircle } from 'lucide-react'
 
 const VIEWS = [
   { id: 'review', label: '审阅', icon: GitCompare, scenes: ['行内差异', '并排差异', '多文件', '无变更'] },
-  { id: 'browser', label: '浏览器', icon: Globe, scenes: ['网页', '窄屏网页', '加载中', '加载失败'] },
+  { id: 'browser', label: '浏览器', icon: Globe, scenes: ['本地开发', '网页', '窄屏网页', '加载中', '加载失败'] },
   { id: 'files', label: '文件', icon: FileText, scenes: ['Excel 表格', 'HTML 批注', 'Word 文档', 'PDF 文档', 'PPT 幻灯片', 'Markdown', '代码', '图片', '空目录', '无法预览'] },
   { id: 'terminal', label: '终端', icon: TerminalSquare, scenes: ['输出', '运行中', '报错', '多终端'] },
   { id: 'chat', label: '侧边聊天', icon: MessageCircle, scenes: ['空态', '对话', '生成中', '发送失败'] },
 ] as const
+
 type View = typeof VIEWS[number]['id']
-type WorkspaceTab = { id: number; view: View; scene: string; ordinal: number }
-const markdown = '# 项目笔记\n\n## 本周安排\n\n- 整理资料\n- 核对页面细节\n\n| 文件 | 内容 |\n| --- | --- |\n| notes.md | 项目说明 |\n| theme.ts | 主题配置 |'
-const fileData: FileBrowserPreviewData = {
-  projectLabel: 'my-agent',
-  tree: ['notes.md', 'theme.ts', 'window.jpg', 'report.pdf'].map((name) => ({ name, path: name, isDir: false })),
-  files: {
-    'notes.md': { path: 'notes.md', kind: 'text', content: markdown, languageHint: 'markdown' },
-    'theme.ts': { path: 'theme.ts', kind: 'text', content: "export const theme = {\n  name: 'mist',\n  spacing: 16,\n}\n", languageHint: 'typescript' },
-    'window.jpg': { path: 'window.jpg', kind: 'image', dataUrl: teaImage, mimeType: 'image/jpeg' },
-    'report.pdf': { path: 'report.pdf', kind: 'unsupported', reason: '此文件暂不支持内嵌预览。' },
-  },
-}
+type ToolView = Exclude<View, 'files'>
+type ToolTab = { id: number; view: ToolView; scene: string; ordinal: number }
+
+const markdown = '# 项目笔记\n\n## 本周安排\n\n- 整理资料\n- 核对页面细节\n\n> 先把结构收干净，再谈修饰；直体中文阅读更舒展。\n\n| 文件 | 内容 |\n| --- | --- |\n| notes.md | 项目说明 |\n| theme.ts | 主题配置 |'
 const before = "export const theme = {\n  name: 'dark',\n  spacing: 12,\n}"
 const after = "export const theme = {\n  name: 'mist',\n  spacing: 16,\n}"
+const notesBefore = '# 项目笔记\n\n整理资料。'
+const notesAfter = '# 项目笔记\n\n整理资料，并核对页面。'
 const browserDocument = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{margin:0;font:14px system-ui;color:#25312d;background:#fff}header{padding:18px 22px;border-bottom:1px solid #ddd}main{padding:24px;max-width:680px;margin:auto}h1{font-size:24px}img{width:100%;max-height:240px;object-fit:cover;border-radius:6px}p{line-height:1.8;color:#59635e}a{color:#167250}</style><header>日常笔记</header><main><h1>窗边的一杯茶</h1><p>周五，整理手边的资料，也给自己留一点空白。</p><img src="${new URL(teaImage, window.location.href).href}" alt="窗边的茶与笔记"><h2>今天的记录</h2><p>把想法记下来，慢慢整理成可以回看的笔记。</p><a href="#reading">继续阅读</a><h2 id="reading">下一页</h2><p>用更简单的方式保留日常。</p></main></html>`
 
 const sampleSheets: SpreadsheetSheetData[] = [
@@ -76,27 +62,78 @@ const sampleHtmlDocument = `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
 <style>
-  body { margin: 0; font: 14px/1.6 system-ui, -apple-system, sans-serif; color: #1f2937; background: #f8fafc; padding: 20px; }
-  .hero-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; max-width: 520px; margin: 0 auto; }
-  .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #e0f2fe; color: #0369a1; }
-  h1 { margin: 10px 0 8px; font-size: 20px; }
-  p { margin: 0 0 16px; color: #475569; }
-  .actions { display: flex; gap: 10px; }
-  .btn-primary { background: #0f766e; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; }
-  .btn-secondary { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 36px 40px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+    color: #f8fafc;
+    background:
+      radial-gradient(circle at 80% 20%, rgba(56, 189, 248, 0.14), transparent 46%),
+      radial-gradient(circle at 18% 85%, rgba(16, 185, 129, 0.10), transparent 42%),
+      #0b1120;
+  }
+  .eyebrow {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: #60a5fa;
+    margin-bottom: 14px;
+  }
+  h1 {
+    margin: 0 0 18px;
+    font-size: 38px;
+    font-weight: 800;
+    line-height: 1.18;
+    letter-spacing: -0.02em;
+    max-width: 14ch;
+  }
+  .subtitle {
+    margin: 0 0 28px;
+    font-size: 16px;
+    line-height: 1.65;
+    color: #94a3b8;
+    max-width: 38ch;
+  }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .btn-primary {
+    border: 0;
+    border-radius: 8px;
+    padding: 9px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #0b1120;
+    background: #38bdf8;
+    cursor: pointer;
+  }
+  .btn-secondary {
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 8px;
+    padding: 8px 15px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #cbd5e1;
+    background: rgba(15, 23, 42, 0.65);
+    cursor: pointer;
+  }
 </style>
 </head>
 <body>
-  <section class="hero-card" id="release-card">
-    <span class="badge">v1.4 候选页</span>
-    <h1 id="hero-title">右侧工作区实时协作预览</h1>
-    <p class="hero-desc">开启上方「选元素批注」后，点击页面中的任意标题、段落或按钮，即可带着精确 CSS 选择器向 AI 下达修改意见。</p>
+  <main id="release-card">
+    <div class="eyebrow">&gt; L2-Workshop · 自动化工程 + 测试执行 + 结果校验</div>
+    <h1 id="hero-title">AI 测试执行与结果分析</h1>
+    <p class="subtitle">过程可控 · 结果可验 · 资产可复用。开启右上角「批注」后点击页面元素即可直接向对话发送修改意见。</p>
     <div class="actions">
-      <button type="button" class="btn-primary" id="primary-cta">立即发布</button>
-      <button type="button" class="btn-secondary" id="secondary-cta">查看变更日志</button>
+      <button type="button" class="btn-primary" id="primary-cta">查看执行报告</button>
+      <button type="button" class="btn-secondary" id="secondary-cta">切换源码视图</button>
     </div>
-  </section>
+  </main>
 </body>
 </html>`
 
@@ -119,7 +156,7 @@ const sampleDocxHtml = `
 </table>
 `
 
-const samplePdfPages: PdfPreviewPage[] = [
+const samplePdfPages = [
   {
     pageNumber: 1,
     fallbackText: 'My Agent 技术白皮书 · 第 1 页\n\n摘要：\n本报告汇总了桌面端 AI 伙伴在本地文件协作、多模态视觉理解与沙箱安全边界上的架构实践。\n\n目录：\n1. 本地工作区与沙箱隔离原则\n2. 办公文档结构化解析与批注协议\n3. 评测基准与回归门禁',
@@ -166,10 +203,112 @@ const samplePptxSlides: PptxSlideData[] = [
   },
 ]
 
+const ALL_PREVIEW_FILES: Record<string, FileBrowserPreviewFile> = {
+  'reports/Q4-budget.xlsx': { path: 'reports/Q4-budget.xlsx', kind: 'spreadsheet', sheets: sampleSheets },
+  'preview/release-card.html': { path: 'preview/release-card.html', kind: 'text', content: sampleHtmlDocument, languageHint: 'html' },
+  'docs/Q4-review-notes.docx': {
+    path: 'docs/Q4-review-notes.docx',
+    kind: 'docx',
+    html: sampleDocxHtml,
+    notices: ['语义富文本预览模式；如需校对原始分页排版，可点击右上角用系统应用打开。'],
+  },
+  'docs/my-agent-whitepaper.pdf': { path: 'docs/my-agent-whitepaper.pdf', kind: 'pdf', pages: samplePdfPages },
+  'decks/workspace-roadmap.pptx': { path: 'decks/workspace-roadmap.pptx', kind: 'pptx', slides: samplePptxSlides },
+  'notes.md': { path: 'notes.md', kind: 'text', content: markdown, languageHint: 'markdown' },
+  'theme.ts': { path: 'theme.ts', kind: 'text', content: "export const theme = {\n  name: 'mist',\n  spacing: 16,\n}\n", languageHint: 'typescript' },
+  'window.jpg': { path: 'window.jpg', kind: 'image', dataUrl: teaImage, mimeType: 'image/jpeg' },
+  'archive.zip': { path: 'archive.zip', kind: 'unsupported', reason: '此压缩包文件暂不支持内嵌预览。' },
+}
+
+const SCENE_INITIAL_PATH: Record<string, string> = {
+  'Excel 表格': 'reports/Q4-budget.xlsx',
+  'HTML 批注': 'preview/release-card.html',
+  'Word 文档': 'docs/Q4-review-notes.docx',
+  'PDF 文档': 'docs/my-agent-whitepaper.pdf',
+  'PPT 幻灯片': 'decks/workspace-roadmap.pptx',
+  Markdown: 'notes.md',
+  代码: 'theme.ts',
+  图片: 'window.jpg',
+  无法预览: 'archive.zip',
+}
+
+function buildFilePreviewData(scene: string): FileBrowserPreviewData {
+  if (scene === '空目录') {
+    return { projectLabel: 'my-agent', tree: [], files: {} }
+  }
+  const tree = [
+    { name: 'notes.md', path: 'notes.md', isDir: false },
+    { name: 'theme.ts', path: 'theme.ts', isDir: false },
+    { name: 'window.jpg', path: 'window.jpg', isDir: false },
+    { name: 'archive.zip', path: 'archive.zip', isDir: false },
+    { name: 'Q4-budget.xlsx', path: 'reports/Q4-budget.xlsx', isDir: false },
+    { name: 'release-card.html', path: 'preview/release-card.html', isDir: false },
+    { name: 'Q4-review-notes.docx', path: 'docs/Q4-review-notes.docx', isDir: false },
+    { name: 'my-agent-whitepaper.pdf', path: 'docs/my-agent-whitepaper.pdf', isDir: false },
+    { name: 'workspace-roadmap.pptx', path: 'decks/workspace-roadmap.pptx', isDir: false },
+  ]
+  return {
+    projectLabel: 'my-agent',
+    tree,
+    files: ALL_PREVIEW_FILES,
+    initialPath: SCENE_INITIAL_PATH[scene],
+    onOpenExternal: () => {},
+  }
+}
+
+const THEME_REVIEW_FILE = {
+  path: 'theme.ts',
+  toolName: 'edit_file',
+  updatedAt: 1_764_000_000_000,
+  before,
+  after,
+  unified: "--- theme.ts\n+++ theme.ts\n export const theme = {\n-  name: 'dark',\n-  spacing: 12,\n+  name: 'mist',\n+  spacing: 16,\n }",
+  language: 'typescript',
+  additions: 2,
+  deletions: 2,
+} as const
+
+const NOTES_REVIEW_FILE = {
+  path: 'notes.md',
+  toolName: 'write_file',
+  updatedAt: 1_764_000_060_000,
+  before: notesBefore,
+  after: notesAfter,
+  unified: "--- notes.md\n+++ notes.md\n # 项目笔记\n \n-整理资料。\n+整理资料，并核对页面。",
+  language: 'markdown',
+  additions: 1,
+  deletions: 1,
+} as const
+
+// 地址仅匹配本地夹具；输入不得进入 srcDoc 或触发外站导航，避免样张越过隔离边界。
+function resolvePreviewBrowserAddress(draft: string): BrowserPanelPreviewResolution {
+  try {
+    const url = new URL(draft.includes('://') ? draft : `https://${draft}`)
+    if (!draft.trim() || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+      throw new Error('invalid address')
+    }
+    const matchedNotes = url.origin === 'https://notes.example.com' && url.pathname === '/'
+    if (matchedNotes) {
+      return { ok: true, address: url.href, state: 'ready', documentHtml: browserDocument }
+    }
+    const matchedLocal = url.origin === 'http://localhost:5173' && url.pathname === '/'
+    if (matchedLocal) {
+      return { ok: true, address: url.href, state: 'ready', documentHtml: sampleHtmlDocument }
+    }
+    return { ok: true, address: url.href, state: 'empty', emptyDescription: '此地址没有本地页面样张。' }
+  } catch {
+    return { ok: false, error: '请输入有效的 HTTP 或 HTTPS 地址。' }
+  }
+}
+
+function basename(path: string): string {
+  return path.split(/[/\\]/).pop() || path
+}
+
 /**
- * 背景：工作区用于检查内容，任务进度和结束状态不属于这五个工具的导航。
- * 设计意图：固定功能与直接场景选择分层，正式组件仅通过只读夹具参与预览。
- * 关键约束：样张选择重置实例；实例切换与收起仅隐藏内容，保留本地状态；没有真实调用。
+ * 背景：工作区用于检查内容，任务进度和结束状态不属于这五个工具的导航；此前 5 类富文件在展厅绕过真实文件工作区导致视觉断层。
+ * 设计意图：全工作区场景统一纳入融合版 1 单排右坞框架（HTML 视觉试调作为 Batch B 候选保持隔离），所有正式面板通过只读 previewData 注入夹具。
+ * 关键约束：不调用任何真实 IPC；HTML 视觉试调严格保留在 Playground 候选沙箱，不提前回流到 FileBrowser。
  */
 export function WorkspaceDock({
   initialView = 'files',
@@ -186,213 +325,384 @@ export function WorkspaceDock({
 }) {
   const [narrow] = useState(compact || !showChat)
   const [open, setOpen] = useState(true)
-  const [tabs, setTabs] = useState<WorkspaceTab[]>([{ id: 0, view: initialView, scene: initialScene, ordinal: 1 }])
-  const [active, setActive] = useState(0)
+  const [fullscreen, setFullscreen] = useState(false)
+  const [filesHomeOpen, setFilesHomeOpen] = useState(initialView === 'files')
+  const [toolTabs, setToolTabs] = useState<ToolTab[]>(() =>
+    initialView === 'files' ? [] : [{ id: 1, view: initialView, scene: initialScene, ordinal: 1 }],
+  )
+  const [activeId, setActiveId] = useState(() => {
+    if (initialView === 'files') {
+      const initialPath = SCENE_INITIAL_PATH[initialScene]
+      return initialPath ? 'file:' + initialPath : 'files-home'
+    }
+    return 'tool-1'
+  })
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [moreDocsOpen, setMoreDocsOpen] = useState(false)
   const [chatDraft, setChatDraft] = useState('')
-  const [annotationQueue, setAnnotationQueue] = useState<AnnotationQueueItem[]>([])
-  const nextId = useRef(1)
-  const nextQueueId = useRef(1)
-  const addTab = (nextView: View) => {
-    const id = nextId.current++
-    const nextScene = nextView === 'files' ? '文件列表' : VIEWS.find((item) => item.id === nextView)!.scenes[0]
-    setTabs((current) => [...current, { id, view: nextView, scene: nextScene, ordinal: Math.max(0, ...current.filter((tab) => tab.view === nextView).map((tab) => tab.ordinal)) + 1 }]); setActive(id)
-  }
-  const closeTab = (id: number) => {
-    const remaining = tabs.filter((tab) => tab.id !== id)
-    setTabs(remaining)
-    if (active === id) setActive(remaining.at(-1)?.id ?? -1)
-  }
-  const handleSendToChat = (text: string) => {
+  const [lastDispatched, setLastDispatched] = useState<string | null>(null)
+  const nextId = useRef(2)
+
+  const previewFileData = useMemo(
+    () => buildFilePreviewData(initialView === 'files' ? initialScene : 'Markdown'),
+    [initialView, initialScene],
+  )
+
+  const handleSendToChat = useCallback((text: string) => {
+    setLastDispatched(text)
     setChatDraft((prev) => (prev.trim() ? `${prev.trim()}\n\n${text}` : text))
+  }, [])
+
+  const rawFilesState = useWorkspaceFilesState({
+    projectPath: null,
+    previewData: previewFileData,
+    onTakeToChat: ({ text }) => handleSendToChat(text),
+  })
+
+  const rawOpenFile = rawFilesState.openFile
+  const openFileInDock = useCallback(
+    (path: string, retry = false) => {
+      setFilesHomeOpen(true)
+      setActiveId('file:' + path)
+      setDrawerOpen(false)
+      setMoreDocsOpen(false)
+      rawOpenFile(path, retry)
+    },
+    [rawOpenFile],
+  )
+
+  const filesState = useMemo(() => ({ ...rawFilesState, openFile: openFileInDock }), [rawFilesState, openFileInDock])
+
+  const isFilesActive = activeId === 'files-home' || activeId.startsWith('file:')
+  const maxVisibleDocs = narrow ? 2 : 3
+
+  const { visibleDocs, overflowDocs } = useMemo(() => {
+    const all = filesState.files
+    if (all.length <= maxVisibleDocs) return { visibleDocs: all, overflowDocs: [] as typeof all }
+    const visibleSet = new Set<string>()
+    if (filesState.activePath && all.some((f) => f.path === filesState.activePath)) {
+      visibleSet.add(filesState.activePath)
+    }
+    for (const p of filesState.recentOrder) {
+      if (visibleSet.size >= maxVisibleDocs) break
+      if (all.some((f) => f.path === p)) visibleSet.add(p)
+    }
+    for (const f of all) {
+      if (visibleSet.size >= maxVisibleDocs) break
+      visibleSet.add(f.path)
+    }
+    return {
+      visibleDocs: all.filter((f) => visibleSet.has(f.path)),
+      overflowDocs: all.filter((f) => !visibleSet.has(f.path)),
+    }
+  }, [filesState.files, filesState.activePath, filesState.recentOrder, maxVisibleDocs])
+
+  const docTabItems: TabStripItem[] = useMemo(() => {
+    const items: TabStripItem[] = []
+    if (filesHomeOpen) {
+      if (filesState.files.length === 0) {
+        items.push({
+          id: 'files-home',
+          label: '文件',
+          icon: <FolderOpen size={13} />,
+          panelId: 'pg-panel-files',
+          testId: 'workspace-dock-tab-files',
+        })
+      } else {
+        for (const file of visibleDocs) {
+          items.push({
+            id: 'file:' + file.path,
+            label: basename(file.path),
+            icon: <FileText size={13} />,
+            panelId: 'pg-panel-files',
+            testId: 'workspace-file-preview-tab',
+          })
+        }
+      }
+    }
+    return items
+  }, [filesHomeOpen, filesState.files.length, visibleDocs])
+
+  const toolTabItems: TabStripItem[] = useMemo(
+    () =>
+      toolTabs.map((tab, idx) => {
+        const meta = VIEWS.find((item) => item.id === tab.view)!
+        const Icon = meta.icon
+        return {
+          id: 'tool-' + tab.id,
+          label: `${meta.label} ${tab.ordinal}`,
+          icon: <Icon size={14} />,
+          panelId: 'pg-panel-tool-' + tab.id,
+          separatorBefore: idx === 0 && docTabItems.length > 0,
+          compactWhenInactive: true,
+        }
+      }),
+    [toolTabs, docTabItems.length],
+  )
+
+  const allTabItems = useMemo(() => [...docTabItems, ...toolTabItems], [docTabItems, toolTabItems])
+
+  const closeDocPath = (path: string) => {
+    const remaining = filesState.files.filter((file) => file.path !== path)
+    const fallbackPath =
+      rawFilesState.recentOrder.find((p) => p !== path && remaining.some((f) => f.path === p))
+      ?? remaining.at(-1)?.path
+      ?? null
+    rawFilesState.closeFile(path)
+    if (remaining.length === 0) {
+      setDrawerOpen(false)
+      setMoreDocsOpen(false)
+      setFilesHomeOpen(true)
+      setActiveId('files-home')
+    } else if (activeId === 'file:' + path && fallbackPath) {
+      setActiveId('file:' + fallbackPath)
+    }
   }
-  const handleQueueAnnotation = (item: Omit<AnnotationQueueItem, 'id' | 'createdAt'>) => {
-    const id = `ann-${nextQueueId.current++}`
-    setAnnotationQueue((prev) => [...prev, { ...item, id, createdAt: Date.now() }])
+
+  const selectTab = (id: string) => {
+    setMoreDocsOpen(false)
+    setActiveId(id)
+    if (id.startsWith('file:')) {
+      filesState.selectPath(id.slice(5))
+    }
   }
-  const handleSendQueue = () => {
-    if (annotationQueue.length === 0) return
-    const merged = formatAnnotationQueueForChat(annotationQueue)
-    handleSendToChat(merged)
-    setAnnotationQueue([])
+
+  const closeTab = (id: string) => {
+    setMoreDocsOpen(false)
+    if (id.startsWith('file:')) {
+      closeDocPath(id.slice(5))
+      return
+    }
+    if (id === 'files-home') {
+      if (toolTabs.length === 0 && onClose) {
+        onClose()
+        return
+      }
+      setFilesHomeOpen(false)
+      if (toolTabs.length > 0) {
+        setActiveId('tool-' + toolTabs[0].id)
+      }
+      return
+    }
+    const numId = Number(id.replace('tool-', ''))
+    const currentIndex = toolTabs.findIndex((tab) => tab.id === numId)
+    const remaining = toolTabs.filter((tab) => tab.id !== numId)
+    if (remaining.length === 0 && !filesHomeOpen && onClose) {
+      onClose()
+      return
+    }
+    setToolTabs(remaining)
+    if (activeId === id) {
+      if (remaining.length > 0) {
+        setActiveId('tool-' + remaining[Math.max(0, currentIndex - 1)].id)
+      } else if (filesHomeOpen) {
+        setActiveId(filesState.activePath ? 'file:' + filesState.activePath : 'files-home')
+      } else {
+        setActiveId('')
+      }
+    }
   }
-  return <div className="flex h-full min-h-0 min-w-0 flex-col" data-testid="workspace-dock-candidate" data-layout-profile="workspace" style={layoutProfileStyle('workspace')}>
-    <div className="flex h-full min-h-0 min-w-0 overflow-hidden" style={{ background: 'var(--bg-primary)' }}>
-      <div className={showChat && (narrow || !open) ? 'flex min-w-0 flex-1 flex-col' : 'hidden'} data-testid="workspace-main-chat">
-        <div className="flex items-center justify-between gap-2 border-b p-3 text-[12px]" style={{ borderColor: 'var(--border-subtle)' }}><span>Chat</span><IconButton label={open ? '收起工作区' : '打开工作区'} size={24} aria-expanded={open} onClick={() => { if (open && onClose && tabs.length <= 1) onClose(); else setOpen(!open) }}><PanelRight size={16} /></IconButton></div>
-        <WorkspaceChatShell draft={chatDraft} onDraftChange={setChatDraft} />
-      </div>
-      <div className={open ? `flex min-w-0 flex-col ${showChat ? 'border-l' : ''}` : 'hidden'} style={{ width: showChat && narrow ? 'min(380px, 65%)' : '100%', borderColor: 'var(--border-subtle)' }} data-testid="workspace-tool-panel">
-        <div className="relative flex shrink-0 items-center gap-1 border-b p-2" style={{ borderColor: 'var(--border-subtle)' }}>
-          <TabStrip label="已打开的工作区" itemTestId="workspace-open-tab" activeId={String(active)}
-            items={tabs.map((tab) => { const meta = VIEWS.find((item) => item.id === tab.view)!; const Icon = meta.icon; return { id: String(tab.id), label: meta.label + ' ' + tab.ordinal, icon: <Icon size={14} /> } })}
-            onSelect={(id) => setActive(Number(id))}
-            onClose={(id) => { if (tabs.length <= 1 && onClose) onClose(); else closeTab(Number(id)) }} />
-          <WorkspaceToolMenu testId="workspace-add-tab" items={VIEWS.map(({ id, label, icon: Icon }) => ({ id, label, icon: <Icon size={14} /> }))} onSelect={(id) => addTab(id as View)} />
+
+  const addTab = (nextView: View) => {
+    setMoreDocsOpen(false)
+    if (nextView === 'files') {
+      setFilesHomeOpen(true)
+      if (filesState.files.length > 0) {
+        setActiveId('file:' + (filesState.activePath ?? filesState.files[0].path))
+        setDrawerOpen(true)
+      } else {
+        setActiveId('files-home')
+      }
+      return
+    }
+    const id = nextId.current++
+    const nextScene = nextView === 'browser' ? '网页' : VIEWS.find((item) => item.id === nextView)!.scenes[0]
+    setToolTabs((current) => [
+      ...current,
+      {
+        id,
+        view: nextView,
+        scene: nextScene,
+        ordinal: Math.max(0, ...current.filter((tab) => tab.view === nextView).map((tab) => tab.ordinal)) + 1,
+      },
+    ])
+    setActiveId('tool-' + id)
+    setDrawerOpen(false)
+  }
+
+  const handleToggleDirectory = () => {
+    setMoreDocsOpen(false)
+    setFilesHomeOpen(true)
+    if (filesState.files.length === 0) {
+      setActiveId('files-home')
+      return
+    }
+    if (!isFilesActive) {
+      setActiveId('file:' + (filesState.activePath ?? filesState.files[0].path))
+      setDrawerOpen(true)
+      return
+    }
+    setDrawerOpen((prev) => !prev)
+  }
+
+  return (
+    <div className="chat-shape-scope flex h-full min-h-0 min-w-0 flex-col" data-testid="workspace-dock-candidate" data-layout-profile="workspace" style={layoutProfileStyle('workspace')}>
+      <div className="flex h-full min-h-0 min-w-0 overflow-hidden" style={{ background: 'var(--bg-primary)' }}>
+        <div className={showChat && !fullscreen && (narrow || !open) ? 'flex min-w-0 flex-1 flex-col' : 'hidden'} data-testid="workspace-main-chat">
+          <div className="flex h-11 select-none items-center justify-between gap-2 border-b px-3 text-[12px]" style={{ borderColor: 'var(--border-subtle)' }}>
+            <span>Chat</span>
+            <IconButton label={open ? '收起工作区' : '打开工作区'} size={24} aria-expanded={open} onClick={() => { if (open && onClose && allTabItems.length <= 1) onClose(); else setOpen(!open) }}>
+              <PanelRight size={16} />
+            </IconButton>
+          </div>
+          <WorkspaceChatShell draft={chatDraft} onDraftChange={setChatDraft} />
         </div>
-        {!tabs.length && <p className="m-auto text-[12px]" style={{ color: 'var(--text-muted)' }}>没有打开的内容</p>}
-        {tabs.map((tab) => <div key={tab.id} role="tabpanel" aria-label={`${VIEWS.find((item) => item.id === tab.view)!.label} ${tab.ordinal}`} className={active === tab.id ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'}>
-          {tab.view === 'review' && <ReviewSample scene={tab.scene} />}
-          {tab.view === 'browser' && <BrowserSample scene={tab.scene} />}
-          {tab.view === 'files' && (
-            <FilesSample
-              scene={tab.scene}
-              onSendToChat={handleSendToChat}
-              annotationQueue={annotationQueue}
-              onQueueAnnotation={handleQueueAnnotation}
-              onRemoveQueued={(id) => setAnnotationQueue((prev) => prev.filter((item) => item.id !== id))}
-              onClearQueue={() => setAnnotationQueue([])}
-              onSendQueue={handleSendQueue}
-            />
+
+        <div
+          className={open ? `flex min-w-0 flex-col ${showChat && !fullscreen ? 'border-l' : ''}` : 'hidden'}
+          style={{
+            width: showChat && narrow && !fullscreen ? 'min(380px, 65%)' : '100%',
+            borderColor: 'var(--border-subtle)',
+            background: 'color-mix(in srgb, var(--bg-primary) 55%, var(--bg-secondary))',
+          }}
+          data-testid="workspace-tool-panel"
+        >
+          <WorkspaceDockHeader
+            showDirectoryToggle={filesState.files.length > 0}
+            drawerOpen={drawerOpen}
+            onToggleDirectory={handleToggleDirectory}
+            tabItems={allTabItems}
+            activeTabId={activeId}
+            tabItemTestId="workspace-open-tab"
+            onSelectTab={selectTab}
+            onCloseTab={closeTab}
+            overflowDocs={overflowDocs.map((file) => ({
+              path: file.path,
+              name: basename(file.path),
+              active: isFilesActive && activeId === 'file:' + file.path,
+            }))}
+            allDocs={filesState.files.map((file) => ({
+              path: file.path,
+              name: basename(file.path),
+              active: isFilesActive && activeId === 'file:' + file.path,
+            }))}
+            moreDocsOpen={moreDocsOpen}
+            onMoreDocsOpenChange={setMoreDocsOpen}
+            onSelectDocPath={(path) => selectTab('file:' + path)}
+            onCloseDocPath={closeDocPath}
+            toolMenuItems={VIEWS.map(({ id, label, icon: Icon }) => ({ id, label, icon: <Icon size={14} /> }))}
+            toolMenuTestId="workspace-add-tab"
+            onAddTool={(id) => addTab(id as View)}
+            fullscreen={fullscreen}
+            onToggleFullscreen={() => setFullscreen((prev) => !prev)}
+            fullscreenTestId="workspace-fullscreen-toggle"
+          />
+
+          {!allTabItems.length && (
+            <p className="m-auto text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              没有打开的内容
+            </p>
           )}
-          {tab.view === 'terminal' && <TerminalSample scene={tab.scene} />}
-          {tab.view === 'chat' && <SideChatSample scene={tab.scene} />}
-        </div>)}
+
+          {lastDispatched && (
+            <div
+              className="shrink-0 border-b px-3 py-1.5 text-[11px]"
+              style={{ borderColor: 'var(--border-subtle)', background: 'var(--accent-subtle)', color: 'var(--accent-fg)' }}
+              data-testid="workspace-annotation-dispatched"
+            >
+              已注入对话草稿（切到「窄栏」可同时查看左侧对话输入框）：{lastDispatched.split('\n')[0]}
+            </div>
+          )}
+
+          {filesHomeOpen && (
+            <div
+              id="pg-panel-files"
+              role="tabpanel"
+              aria-label={filesState.activeFile ? basename(filesState.activeFile.path) : '文件'}
+              hidden={!isFilesActive}
+              className={isFilesActive ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'}
+            >
+              <WorkspaceFilesPanel
+                projectPath={null}
+                previewData={previewFileData}
+                externalState={filesState}
+                headless
+                drawerOpen={drawerOpen}
+                onDrawerOpenChange={setDrawerOpen}
+                onTakeToChat={({ text }) => handleSendToChat(text)}
+              />
+            </div>
+          )}
+
+          {toolTabs.map((tab) => {
+            const label = `${VIEWS.find((item) => item.id === tab.view)!.label} ${tab.ordinal}`
+            const active = activeId === 'tool-' + tab.id
+            return (
+              <div
+                key={tab.id}
+                id={'pg-panel-tool-' + tab.id}
+                role="tabpanel"
+                aria-label={label}
+                hidden={!active}
+                className={active ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'}
+              >
+                {tab.view === 'review' && <ReviewSample scene={tab.scene} />}
+                {tab.view === 'browser' && <BrowserSample scene={tab.scene} />}
+                {tab.view === 'terminal' && <TerminalSample scene={tab.scene} onTakeToChat={({ text }) => handleSendToChat(text)} />}
+                {tab.view === 'chat' && <SideChatSample scene={tab.scene} />}
+              </div>
+            )
+          })}
+        </div>
       </div>
     </div>
-  </div>
+  )
 }
 
 function ReviewSample({ scene }: { scene: string }) {
-  const [file, setFile] = useState('theme.ts')
-  const [mode, setMode] = useState<DiffViewMode>(scene === '并排差异' ? 'split' : 'unified')
-  if (scene === '无变更') return <div className="m-auto text-[12px]" style={{ color: 'var(--text-muted)' }}>没有文件变更</div>
-  const oldText = file === 'theme.ts' ? before : '# 项目笔记\n\n整理资料。'
-  const newText = file === 'theme.ts' ? after : '# 项目笔记\n\n整理资料，并核对页面。'
-  return <>
-    <div className="flex flex-wrap items-center gap-2 border-b p-3 text-[12px]" style={{ borderColor: 'var(--border-subtle)' }}>
-      {scene === '多文件' ? <SelectField aria-label="审阅文件" value={file} onChange={(event) => setFile(event.target.value)} className="min-w-0 text-[12px]"><option>theme.ts</option><option>notes.md</option></SelectField> : <span>{file}</span>}
-      <span className="ml-auto" style={{ color: 'var(--success)' }}>+{file === 'theme.ts' ? 2 : 1}</span><span style={{ color: 'var(--danger)' }}>−{file === 'theme.ts' ? 2 : 1}</span>
-      <DiffViewControls mode={mode} canSplit onChange={setMode} />
-    </div>
-    <div className="min-h-0 overflow-auto p-3" data-testid="workspace-diff">
-      <DiffViewer mode={mode} before={oldText} after={newText} language={file === 'theme.ts' ? 'typescript' : 'markdown'} unified={'--- ' + file + '\n+++ ' + file + '\n' + (file === 'theme.ts' ? " export const theme = {\n-  name: 'dark',\n-  spacing: 12,\n+  name: 'mist',\n+  spacing: 16,\n }" : ' # 项目笔记\n \n-整理资料。\n+整理资料，并核对页面。')} />
-    </div>
-  </>
+  const files = scene === '无变更'
+    ? []
+    : scene === '多文件'
+      ? [THEME_REVIEW_FILE, NOTES_REVIEW_FILE]
+      : [THEME_REVIEW_FILE]
+  return (
+    <ReviewPanel
+      sessionId={null}
+      previewData={{
+        files,
+        initialMode: scene === '并排差异' ? 'split' : 'unified',
+        fileSelector: 'select',
+      }}
+    />
+  )
 }
 
 function BrowserSample({ scene }: { scene: string }) {
-  const [state, setState] = useState(scene)
-  const [revision, setRevision] = useState(0)
-  const [address, setAddress] = useState('https://notes.example.com/')
-  const [draft, setDraft] = useState(address)
-  const [error, setError] = useState('')
-  // 地址仅匹配本地夹具；输入不得进入 srcDoc 或触发外站导航，避免样张越过隔离边界。
-  const navigate = () => {
-    try {
-      const url = new URL(draft.includes('://') ? draft : `https://${draft}`)
-      if (!draft.trim() || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('invalid address')
-      setAddress(url.href); setDraft(url.href); setError('')
-      setState(url.origin === 'https://notes.example.com' && url.pathname === '/' ? '网页' : '无样张')
-      setRevision((value) => value + 1)
-    } catch { setError('请输入有效的 HTTP 或 HTTPS 地址。') }
-  }
-  return <>
-    <form className="flex items-center gap-2 border-b p-2" style={{ borderColor: 'var(--border-subtle)' }} onSubmit={(event) => { event.preventDefault(); navigate() }}>
-      <TextField aria-label="浏览器地址" aria-invalid={Boolean(error)} value={draft} maxLength={2048} spellCheck={false} autoComplete="off" className="h-7 min-w-0 flex-1 px-2 text-center text-[11px] focus:bg-[var(--bg-secondary)]" onFocus={(event: FocusEvent<HTMLInputElement>) => event.target.select()} onChange={(event: ChangeEvent<HTMLInputElement>) => setDraft(event.target.value)} onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => { if (event.key === 'Escape') { event.stopPropagation(); setDraft(address); setError(''); event.currentTarget.blur() } }} />
-      <IconButton label="刷新页面" size={24} onClick={navigate}><RefreshCw size={14} /></IconButton>
-    </form>
-    {error && <p role="alert" className="px-3 py-2 text-[11px]" style={{ color: 'var(--danger)' }}>{error}</p>}
-    {state === '无样张' ? <p className="m-auto p-4 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>此地址没有本地页面样张。</p> : state === '加载中' ? <div className="m-auto flex items-center gap-2 text-[12px]" role="status"><LoaderCircle size={16} className="animate-spin" />正在加载页面</div> : state === '加载失败' ? <div className="m-auto space-y-3 text-center text-[12px]"><p>无法打开此页面</p><ActionButton onClick={() => setState('网页')}>重新加载</ActionButton></div> : <iframe key={revision} title="浏览器网页样张" sandbox="" referrerPolicy="no-referrer" srcDoc={browserDocument} className="mx-auto min-h-0 w-full flex-1 border-0" style={{ maxWidth: scene === '窄屏网页' ? 320 : '100%' }} />}
-  </>
-}
+  const initialState = scene === '加载中'
+    ? 'loading'
+    : scene === '加载失败'
+      ? 'error'
+      : scene === '无样张'
+        ? 'empty'
+        : 'ready'
 
-/** fixture 只在故事层生成；正式组合负责布局、读取状态和多预览交互。 */
-function FilesSample({
-  scene,
-  onSendToChat,
-  annotationQueue = [],
-  onQueueAnnotation,
-  onRemoveQueued,
-  onClearQueue,
-  onSendQueue,
-}: {
-  scene: string
-  onSendToChat?: (text: string) => void
-  annotationQueue?: AnnotationQueueItem[]
-  onQueueAnnotation?: (item: Omit<AnnotationQueueItem, 'id' | 'createdAt'>) => void
-  onRemoveQueued?: (id: string) => void
-  onClearQueue?: () => void
-  onSendQueue?: () => void
-}) {
-  const [lastDispatched, setLastDispatched] = useState<string | null>(null)
-  const handleSend = (text: string) => {
-    setLastDispatched(text)
-    onSendToChat?.(text)
-  }
+  const isLocal = scene === '本地开发'
 
-  if (scene === 'Excel 表格' || scene === 'HTML 批注' || scene === 'Word 文档' || scene === 'PDF 文档' || scene === 'PPT 幻灯片') {
-    return (
-      <div className="flex h-full min-h-0 flex-col">
-        <AnnotationQueueDrawer
-          items={annotationQueue}
-          onRemove={(id) => onRemoveQueued?.(id)}
-          onClear={() => onClearQueue?.()}
-          onSendAll={() => {
-            const merged = formatAnnotationQueueForChat(annotationQueue)
-            if (merged) setLastDispatched(merged)
-            onSendQueue?.()
-          }}
-        />
-        {lastDispatched && (
-          <div
-            className="shrink-0 border-b px-3 py-1.5 text-[11px]"
-            style={{ borderColor: 'var(--border-subtle)', background: 'var(--accent-subtle)', color: 'var(--accent-fg)' }}
-            data-testid="workspace-annotation-dispatched"
-          >
-            已注入对话草稿（切到「窄栏」可同时查看左侧对话输入框）：{lastDispatched.split('\n')[0]}
-          </div>
-        )}
-        <div className="min-h-0 flex-1">
-          {scene === 'Excel 表格' && (
-            <SpreadsheetPreview
-              filePath="reports/Q4-budget.xlsx"
-              sheets={sampleSheets}
-              onSendToChat={handleSend}
-              onQueueAnnotation={onQueueAnnotation}
-            />
-          )}
-          {scene === 'HTML 批注' && (
-            <HtmlAnnotatePreview
-              filePath="preview/release-card.html"
-              htmlContent={sampleHtmlDocument}
-              defaultPickerActive
-              onSendToChat={handleSend}
-              onQueueAnnotation={onQueueAnnotation}
-            />
-          )}
-          {scene === 'Word 文档' && (
-            <DocxPreview
-              filePath="docs/Q4-review-notes.docx"
-              htmlContent={sampleDocxHtml}
-              notices={['语义富文本预览模式；如需校对原始分页排版，可点击右上角用系统应用打开。']}
-              onSendToChat={handleSend}
-              onQueueAnnotation={onQueueAnnotation}
-            />
-          )}
-          {scene === 'PDF 文档' && (
-            <PdfPreview
-              filePath="docs/my-agent-whitepaper.pdf"
-              pages={samplePdfPages}
-              onSendToChat={handleSend}
-              onQueueAnnotation={onQueueAnnotation}
-            />
-          )}
-          {scene === 'PPT 幻灯片' && (
-            <PptxPreview
-              filePath="decks/workspace-roadmap.pptx"
-              slides={samplePptxSlides}
-              onSendToChat={handleSend}
-              onQueueAnnotation={onQueueAnnotation}
-            />
-          )}
-        </div>
-      </div>
-    )
-  }
-
-  const initialPath = ({ Markdown: 'notes.md', 代码: 'theme.ts', 图片: 'window.jpg', 无法预览: 'report.pdf' } as Record<string, string>)[scene]
-  const [data] = useState<FileBrowserPreviewData>(() => scene === '空目录' ? { projectLabel: 'my-agent', tree: [], files: {} } : { ...fileData, initialPath })
-  return <WorkspaceFilesPanel projectPath={null} previewData={data} />
+  return (
+    <BrowserPanel
+      previewData={{
+        initialAddress: isLocal ? 'http://localhost:5173/' : 'https://notes.example.com/',
+        initialState,
+        documentHtml: isLocal ? sampleHtmlDocument : browserDocument,
+        maxFrameWidth: scene === '窄屏网页' ? 320 : undefined,
+        iframeTitle: isLocal ? '本地开发预览样张' : '浏览器网页样张',
+        emptyDescription: '此地址没有本地页面样张。',
+        errorTitle: '无法打开此页面',
+        errorDescription: '此页面暂时无法打开',
+        resolveAddress: resolvePreviewBrowserAddress,
+      }}
+    />
+  )
 }
 
 function WorkspaceChatShell({ draft = '', onDraftChange }: { draft?: string; onDraftChange?: (value: string) => void }) {
@@ -400,51 +710,88 @@ function WorkspaceChatShell({ draft = '', onDraftChange }: { draft?: string; onD
   const input = onDraftChange ? draft : internalInput
   const setInput = onDraftChange ?? setInternalInput
   const [messages, setMessages] = useState(['帮我看看 theme.ts 的间距调整。'])
+  const canSend = Boolean(input.trim())
   return <>
     <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3 text-[12px] leading-6">{messages.map((message, index) => <div key={index} className="break-words"><MarkdownRenderer content={message} /></div>)}<p style={{ color: 'var(--text-muted)' }}>可以在右侧框选表格、点选 HTML 元素或划选文档写批注并发送到此处。</p></div>
-    <form className="flex items-end gap-1 border-t p-2" style={{ borderColor: 'var(--border-subtle)' }} onSubmit={(event) => { event.preventDefault(); if (input.trim()) { setMessages((current) => [...current, input.trim()]); setInput('') } }}><TextField multiline aria-label="主对话样张消息" rows={3} className="min-w-0 flex-1 resize-none p-2 text-[12px]" placeholder="继续对话…" value={input} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => setInput(event.target.value)} /><IconButton type="submit" label="发送主对话样张" size={28} disabled={!input.trim()}><ArrowUp size={14} /></IconButton></form>
+    <form className="chat-composer-card mx-2.5 mb-2.5 mt-1 flex items-end gap-2 rounded-[var(--radius-lg)] border px-2.5 py-2" onSubmit={(event) => { event.preventDefault(); if (input.trim()) { setMessages((current) => [...current, input.trim()]); setInput('') } }}>
+      <TextField appearance="embedded" multiline aria-label="主对话样张消息" rows={2} className="min-w-0 flex-1 resize-none !text-[12.5px]" placeholder="继续对话…" value={input} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => setInput(event.target.value)} />
+      <IconButton
+        type="submit"
+        label="发送主对话样张"
+        size={28}
+        className="!rounded-full transition"
+        style={{
+          background: canSend ? 'var(--accent-emphasis)' : 'var(--bg-tertiary)',
+          color: canSend ? 'var(--bg-primary)' : 'var(--text-muted)',
+        }}
+        disabled={!canSend}
+      >
+        <ArrowUp size={14} />
+      </IconButton>
+    </form>
   </>
 }
 
-function TerminalSample({ scene }: { scene: string }) {
-  const [active, setActive] = useState('1')
-  const [running, setRunning] = useState(scene === '运行中')
-  const [input, setInput] = useState('')
-  const [output, setOutput] = useState<Record<string, string>>({
-    '1': scene === '报错' ? '$ npm run check\nError: missing script: check\n退出码 1' : scene === '运行中' ? '$ npm run dev\nVITE ready\nLocal: http://127.0.0.1:5174/' : '$ npm run test\nTest Files  4 passed\nTests       12 passed\n退出码 0',
-    '2': '$ git status --short\n M src/theme.ts',
-  })
-  const submit = () => {
-    const command = input.trim()
-    if (!command) return
-    setOutput((current) => ({ ...current, [active]: command === 'clear' ? '' : `${current[active]}\n$ ${command}\n${command === 'help' ? '样张命令：help、pwd、clear' : command === 'pwd' ? '/workspace/my-agent' : '隔离样张不执行系统命令。'}` }))
-    setInput('')
-  }
-  return <>
-    <div data-playground-switcher role="tablist" aria-label="终端切换" className="flex items-center gap-2 border-b p-2 text-[11px]" style={{ borderColor: 'var(--border-subtle)' }}>{(scene === '多终端' ? ['1', '2'] : ['1']).map((id) => <button key={id} type="button" className="settings-option px-2 py-1" aria-pressed={active === id} onClick={() => setActive(id)} data-selected={active === id ? 'true' : undefined}>终端 {id}</button>)}{running && <IconButton className="ml-auto" size={24} label="停止运行" onClick={() => { setRunning(false); setOutput((current) => ({ ...current, [active]: current[active] + '\n^C\n已停止' })) }}><Square size={13} /></IconButton>}</div>
-    <pre className={`min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words ${LAYOUT_CLASSES.gutter} ${LAYOUT_CLASSES.block} font-mono text-[12px] leading-6`} data-testid="workspace-terminal-output">{output[active]}{running && <span className="animate-pulse"> ▌</span>}</pre>
-    <form className="flex items-center gap-2 border-t p-3" style={{ borderColor: 'var(--border-subtle)' }} onSubmit={(event) => { event.preventDefault(); submit() }}><span>$</span><TextField aria-label="终端样张命令" placeholder="help" className="min-w-0 flex-1 text-[12px]" value={input} disabled={running} onChange={(event: ChangeEvent<HTMLInputElement>) => setInput(event.target.value)} /><IconButton type="submit" disabled={running || !input.trim()} label="运行样张命令" size={24}><ArrowUp size={14} /></IconButton></form>
-  </>
+function TerminalSample({ scene, onTakeToChat }: { scene: string; onTakeToChat?: (opts: { text: string }) => void }) {
+  const sessionOneLines = scene === '报错'
+    ? ['$ npm run check', 'Error: missing script: check', '退出码 1']
+    : scene === '运行中'
+      ? ['$ npm run dev', 'VITE ready', 'Local: http://127.0.0.1:5174/']
+      : ['$ npm run test', 'Test Files  4 passed', 'Tests       12 passed', '退出码 0']
+  const sessionOneStatus = scene === '报错'
+    ? ('error' as const)
+    : scene === '运行中'
+      ? ('running' as const)
+      : ('success' as const)
+  const sessions = scene === '多终端'
+    ? [
+        { id: '1', label: '终端 1', lines: sessionOneLines, status: sessionOneStatus },
+        { id: '2', label: '终端 2', lines: ['$ git status --short', ' M src/theme.ts'], status: 'idle' as const },
+      ]
+    : [{ id: '1', label: '终端 1', lines: sessionOneLines, status: sessionOneStatus }]
+
+  return (
+    <TerminalPanel
+      projectPath={null}
+      onTakeToChat={onTakeToChat}
+      previewData={{
+        projectLabel: 'my-agent',
+        sessions,
+        labels: { input: '终端样张命令', run: '运行样张命令', stop: '停止运行' },
+        onRunCommand: (_sessionId, command) => {
+          if (command === 'clear') return { lines: [], clear: true }
+          if (command === 'help') return { lines: ['样张命令：help、pwd、clear'] }
+          if (command === 'pwd') return { lines: ['/workspace/my-agent'] }
+          return { lines: ['隔离样张不执行系统命令。'] }
+        },
+      }}
+    />
+  )
 }
 
 function SideChatSample({ scene }: { scene: string }) {
-  const [input, setInput] = useState('')
-  const [state, setState] = useState(scene)
-  const [messages, setMessages] = useState(() => scene === '空态' ? [] : [
-    { role: 'user', text: '这里的 spacing 变化会影响哪里？' },
-    ...(scene === '发送失败' ? [] : [{ role: 'assistant', text: '从 12 调整到 16，会增加使用该间距值的元素之间的留白。' }]),
-  ])
-  const send = () => { if (!input.trim()) return; setMessages((current) => [...current, { role: 'user', text: input.trim() }, { role: 'assistant', text: '样张回复：可以结合右侧内容继续讨论这一处调整。' }]); setInput(''); setState('对话') }
-  return <>
-    <div className="border-b p-3 text-[11px]" style={{ borderColor: 'var(--border-subtle)' }}>关于 theme.ts</div>
-    <div className={`min-h-0 flex-1 ${LAYOUT_CLASSES.section} overflow-auto ${LAYOUT_CLASSES.gutter} ${LAYOUT_CLASSES.block}`} data-testid="workspace-sidechat-messages">
-      {messages.length === 0 && <p className="py-12 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>还没有消息</p>}
-      {messages.map((message, index) => <div key={index} className={message.role === 'user' ? 'ml-auto max-w-[90%] rounded-lg px-3 py-2 text-[12px]' : 'text-[12px] leading-6'} style={{ background: message.role === 'user' ? 'var(--bg-secondary)' : undefined }}><MarkdownRenderer content={message.text} /></div>)}
-      {state === '生成中' && <span className="inline-flex items-center gap-2 text-[11px]" role="status"><LoaderCircle size={13} className="animate-spin" />正在生成</span>}
-      {state === '发送失败' && <div className="flex items-center gap-3 text-[11px]"><span style={{ color: 'var(--danger)' }}>消息未发送</span><ActionButton onClick={() => { setMessages((current) => [...current, { role: 'assistant', text: '样张回复：这处变化影响布局留白。' }]); setState('对话') }}>重试</ActionButton></div>}
-    </div>
-    <form className="flex items-end gap-2 border-t p-3" style={{ borderColor: 'var(--border-subtle)' }} onSubmit={(event) => { event.preventDefault(); send() }}><TextField multiline aria-label="侧边聊天消息" rows={2} placeholder="继续聊聊…" className="min-w-0 flex-1 resize-none p-2 text-[12px]" value={input} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => setInput(event.target.value)} />{state === '生成中' ? <IconButton label="停止生成" size={32} onClick={() => setState('对话')}><Square size={15} /></IconButton> : <IconButton type="submit" label="发送消息" size={32} disabled={!input.trim()}><ArrowUp size={16} /></IconButton>}</form>
-  </>
+  const initialMessages = scene === '空态'
+    ? []
+    : [
+        { id: 'sc-u-1', role: 'user' as const, content: '这里的 spacing 变化会影响哪里？', timestamp: 1_764_000_000_000 },
+        ...(scene === '发送失败'
+          ? []
+          : [{ id: 'sc-a-1', role: 'assistant' as const, content: '从 12 调整到 16，会增加使用该间距值的元素之间的留白。', timestamp: 1_764_000_010_000 }]),
+      ]
+  return (
+    <SideChatPanel
+      parentSessionId={null}
+      projectPath={null}
+      previewData={{
+        focusLabel: 'theme.ts',
+        initialMessages,
+        initialSending: scene === '生成中',
+        initialError: scene === '发送失败' ? '消息未发送' : null,
+        mockReply: () => '样张回复：可以结合右侧内容继续讨论这一处调整。',
+        mockRetryReply: '样张回复：这处变化影响布局留白。',
+      }}
+    />
+  )
 }
 
 export function WorkspaceExperienceCandidate() {
@@ -452,17 +799,16 @@ export function WorkspaceExperienceCandidate() {
   const [scene, setScene] = useState<string>('行内差异')
   const [narrow, setNarrow] = useState(false)
   return <div className={LAYOUT_CLASSES.section} data-testid="workspace-experience-candidate" data-layout-profile="workspace" style={layoutProfileStyle('workspace')}>
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex min-w-0 flex-1 flex-wrap gap-1" data-playground-switcher role="tablist" aria-label="工作区功能">
-        {VIEWS.map(({ id, label, icon: Icon, scenes }) => <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => { setView(id); setScene(scenes[0]) }} className="settings-option inline-flex items-center gap-1.5 px-3 py-2 text-[12px]" data-selected={view === id ? 'true' : undefined}><Icon size={14} />{label}</button>)}
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div data-playground-switcher role="tablist" aria-label="工作区功能">
+        {VIEWS.map(({ id, label, icon: Icon, scenes }) => <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => { setView(id); setScene(scenes[0]) }}>{<Icon size={14} />}{label}</button>)}
       </div>
-      <div className="flex gap-1" data-playground-switcher role="group" aria-label="工作区宽度">{[false, true].map((value) => <button key={String(value)} type="button" aria-pressed={narrow === value} onClick={() => setNarrow(value)} className="settings-option px-2 py-1 text-[11px]" data-selected={narrow === value ? 'true' : undefined}>{value ? '窄栏' : '展开'}</button>)}</div>
+      <div data-playground-switcher role="group" aria-label="工作区宽度">{[false, true].map((value) => <button key={String(value)} type="button" aria-pressed={narrow === value} onClick={() => setNarrow(value)}>{value ? '窄栏' : '展开'}</button>)}</div>
     </div>
-    <div className="flex flex-wrap items-center gap-1" data-playground-switcher role="tablist" aria-label="工作区形态样张">
-      {VIEWS.find((item) => item.id === view)!.scenes.map((label) => <button key={label} type="button" role="tab" aria-selected={scene === label} onClick={() => setScene(label)} className="settings-option px-2.5 py-1.5 text-[11px]" data-selected={scene === label ? 'true' : undefined}>{label}</button>)}
-      <span className="ml-auto text-[10px]" style={{ color: 'var(--text-muted)' }}>隔离样张</span>
+    <div data-playground-switcher role="tablist" aria-label="工作区形态样张">
+      {VIEWS.find((item) => item.id === view)!.scenes.map((label) => <button key={label} type="button" role="tab" aria-selected={scene === label} onClick={() => setScene(label)}>{label}</button>)}
     </div>
-    <div className="h-[580px] min-w-0 overflow-hidden rounded-[var(--radius-md)] border" style={{ borderColor: 'var(--border-subtle)' }}>
+    <div className="h-[clamp(440px,calc(100vh-260px),620px)] min-w-0 overflow-hidden rounded-[var(--radius-card)] border shadow-[var(--shadow-sm)]" style={{ borderColor: 'var(--border-color)' }}>
       <WorkspaceDock key={`${view}-${scene}-${narrow ? 'narrow' : 'wide'}`} initialView={view} initialScene={scene} showChat compact={narrow} />
     </div>
   </div>

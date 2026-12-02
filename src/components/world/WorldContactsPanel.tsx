@@ -10,6 +10,7 @@ import { WorldRecordImage } from './WorldRecordImage'
 import { MomentImageGrid } from './MomentImageGrid'
 import { travelRecordsForRole, type LivingAsset } from './WorldLivingContent'
 import { worldRecordImageReference } from '../../shared/world-records'
+import { invalidateWorldPanelCache, readWorldPanelCache, writeWorldPanelCache } from '../../shared/world-panel-cache'
 import type { CompanionContactsData, MomentListResult } from '../../shared/types'
 
 const relationLabels: Record<string, string> = { friend: '朋友', colleague: '同事', family: '家人', mentor: '前辈', rival: '对手', acquaintance: '熟人', crush: '暧昧' }
@@ -17,19 +18,24 @@ interface ContactsState { data: CompanionContactsData; assets: LivingAsset[]; mo
 
 /**
  * 背景：正式通讯录须消费当前角色关系资料，不再为生活页加载召唤忙闲或会话历史。
- * 设计意图：独立只读加载层复用关系画廊，关联目标从同角色响应解析，底层召唤能力保留。
- * 关键约束：切换角色立即清空旧资料，过期响应不得落入新角色；失败可重试，不把 fixture 作为 fallback。
+ * 设计意图：独立只读加载层复用关系画廊，并通过按 roleId 隔离的 SWR 内存缓存消除切 Tab 重复白屏；关联目标从同角色响应解析。
+ * 关键约束：切换角色立即清空旧资料与缓存，过期响应不得落入新角色；失败可重试，不把 fixture 作为 fallback。
  */
-export function WorldContactsPanel({ refreshToken, onLoadingChange }: { refreshToken?: number; onLoadingChange?: (loading: boolean) => void }) {
-  const [state, setState] = useState<ContactsState | null>(null)
+export function WorldContactsPanel({ roleId, refreshToken, onLoadingChange }: { roleId?: string; refreshToken?: number; onLoadingChange?: (loading: boolean) => void }) {
+  const initialCached = readWorldPanelCache<ContactsState>('contacts', roleId)
+  const [state, setState] = useState<ContactsState | null>(() => initialCached)
   const [loading, setLoading] = useState(false)
+  const stateRef = useRef<ContactsState | null>(initialCached)
+  stateRef.current = state
   const lastRefreshToken = useRef(refreshToken)
   useEffect(() => { onLoadingChange?.(loading) }, [loading, onLoadingChange])
   const [error, setError] = useState('')
   const generation = useRef(0)
-  const load = useCallback(async () => {
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
     const current = ++generation.current
-    setLoading(true); setError('')
+    const silent = Boolean(opts?.silent && stateRef.current)
+    if (!silent) setLoading(true)
+    setError('')
     try {
       const api = window.electronAPI?.companion
       if (!api?.getContacts) throw new Error('接口不可用')
@@ -37,13 +43,23 @@ export function WorldContactsPanel({ refreshToken, onLoadingChange }: { refreshT
       const active = await api.getActive()
       if (current !== generation.current) return
       if (!active || active.id !== data.roleId || assets.roleId !== data.roleId || moments.roleId !== data.roleId) throw new Error('人物已切换')
-      setState({ data, assets: assets.items.filter(item => item.roleId === data.roleId), moments: moments.items.filter(item => item.roleId === data.roleId) })
-    } catch { if (current === generation.current) setError('通讯录暂时未能读取，请重新读取。') }
-    finally { if (current === generation.current) setLoading(false) }
+      const next: ContactsState = { data, assets: assets.items.filter(item => item.roleId === data.roleId), moments: moments.items.filter(item => item.roleId === data.roleId) }
+      writeWorldPanelCache('contacts', data.roleId, next)
+      setState(next)
+    } catch {
+      if (current === generation.current && !silent) setError('通讯录暂时未能读取，请重新读取。')
+    } finally {
+      if (current === generation.current && !silent) setLoading(false)
+    }
   }, [])
   useEffect(() => {
-    void load()
-    const off = window.electronAPI?.companion.onRoleChanged?.(() => { generation.current++; setState(null); void load() })
+    void load({ silent: Boolean(stateRef.current) })
+    const off = window.electronAPI?.companion.onRoleChanged?.(() => {
+      generation.current++
+      invalidateWorldPanelCache('contacts')
+      setState(null)
+      void load()
+    })
     return () => { generation.current++; off?.() }
   }, [load])
   useEffect(() => {

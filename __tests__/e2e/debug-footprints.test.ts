@@ -59,7 +59,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await expect(trips.locator('[data-record-id="demo-trip-completed"]')).toContainText('资料不完整')
     await trips.getByRole('button', { name: '河边旅行', exact: true }).click()
     await expect(detail.getByRole('heading', { name: '日期未提供 · 河边步道', exact: true })).toBeVisible()
-    await expect(detail).toContainText('不据此确认实际出发')
+    await expect(detail).toContainText('资料不完整，以下为原始记录')
     await states.getByRole('button', { name: '刷新失败', exact: true }).click()
     await expect(detail.getByRole('heading', { name: '日期未提供 · 河边步道', exact: true })).toBeVisible()
     await edge('paged')

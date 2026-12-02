@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowLeft, Brain, ChevronRight, CircleHelp, Cloud, Database, Heart, Link2, Palette, ShieldCheck, Wrench } from 'lucide-react'
+import { ArrowLeft, Brain, Cloud, Database, Heart, Info, Link2, Palette, ShieldCheck, Wrench } from 'lucide-react'
 import { ActionButton } from '../foundation/ActionButton'
 import { TabStrip } from '../foundation/TabStrip'
 import { LAYOUT_CLASSES } from '../../shared/content-layout'
@@ -9,20 +9,22 @@ export type SettingsPageId = 'appearance' | 'companion' | 'model' | 'memory' | '
 interface SettingsNavItem { id: SettingsPageId; label: string; icon: ReactNode }
 
 export const SETTINGS_NAV_GROUPS: readonly { group: string; items: readonly SettingsNavItem[] }[] = [
-  { group: '日常', items: [
+  { group: '偏好', items: [
     { id: 'appearance', label: '外观与界面', icon: <Palette size={15} /> },
     { id: 'companion', label: '伙伴与相处', icon: <Heart size={15} /> },
+  ] },
+  { group: '能力与记忆', items: [
     { id: 'model', label: '模型', icon: <Cloud size={15} /> },
     { id: 'memory', label: '记忆', icon: <Brain size={15} /> },
-    { id: 'data', label: '数据与隐私', icon: <Database size={15} /> },
-  ] },
-  { group: '高级', items: [
-    { id: 'permissions', label: '权限与自动化', icon: <ShieldCheck size={15} /> },
     { id: 'skills', label: 'Skills', icon: <Wrench size={15} /> },
     { id: 'mcp', label: 'MCP', icon: <Link2 size={15} /> },
   ] },
+  { group: '安全与数据', items: [
+    { id: 'permissions', label: '权限与自动化', icon: <ShieldCheck size={15} /> },
+    { id: 'data', label: '数据与隐私', icon: <Database size={15} /> },
+  ] },
 ]
-const ABOUT: SettingsNavItem = { id: 'about', label: '关于 My Agent', icon: <CircleHelp size={15} /> }
+const ABOUT: SettingsNavItem = { id: 'about', label: '关于 My Agent', icon: <Info size={15} /> }
 export const SETTINGS_NAV_ITEMS = [...SETTINGS_NAV_GROUPS.flatMap((group) => group.items), ABOUT]
 
 interface SettingsLayoutProps {
@@ -39,7 +41,7 @@ interface SettingsLayoutProps {
 /**
  * 背景：候选设置与正式设置曾各自维护导航，验收后的 IA 没有进入正式入口。
  * 设计意图：共享业务导航与布局，基础交互复用 ActionButton / TabStrip；数据和保存仍由调用方管理。
- * 关键约束：此组件不读写 IPC 或设置，候选与正式只隔离内容；所有导航项始终预留指示图标空间。
+ * 关键约束：此组件不读写 IPC 或设置，候选与正式只隔离内容；所有导航项始终维持稳定占位。
  */
 export function SettingsLayout({ activeSection, onSelect, onClose, children, prefix = 'settings', panelOwnsScroll = false, showNavigationTitle = true }: SettingsLayoutProps) {
   const renderItem = (item: SettingsNavItem) => {
@@ -51,19 +53,18 @@ export function SettingsLayout({ activeSection, onSelect, onClose, children, pre
       style={active ? { color: 'var(--text-primary)', background: 'var(--accent-subtle)' } : { color: 'var(--text-secondary)' }}>
       <span className="shrink-0" aria-hidden="true" style={{ color: active ? 'var(--accent-fg)' : 'var(--text-muted)' }}>{item.icon}</span>
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
-      <ChevronRight size={12} className="shrink-0" aria-hidden="true" style={{ opacity: active ? 0.65 : 0 }} />
     </ActionButton>
   }
   return <div className="flex h-full min-h-0 w-full min-w-0 flex-1" data-settings-layout="shared">
-    <aside className="scrollbar-thin hidden w-[216px] shrink-0 flex-col overflow-y-auto border-r px-3 py-4 md:flex"
+    <aside className="scrollbar-thin hidden w-[220px] shrink-0 flex-col overflow-y-auto border-r px-3 py-4 md:flex"
       style={{ borderColor: 'var(--border-subtle)', background: 'color-mix(in srgb, var(--bg-primary) 42%, var(--card-bg))' }} data-testid="settings-nav">
       <div className="mb-4">
-        {onClose ? <ActionButton onClick={onClose} title="返回聊天" data-testid="settings-back" variant="plain" className="min-h-8 w-full justify-start gap-1.5 rounded-lg px-2.5 py-2 text-left text-[12px]"><ArrowLeft size={15} strokeWidth={1.75} />返回</ActionButton> : null}
-        {showNavigationTitle && <h2 className="mt-2 text-[13px] font-semibold">设置</h2>}
+        {onClose ? <ActionButton onClick={onClose} title="返回聊天" data-testid="settings-back" variant="plain" className="min-h-8 w-full justify-start gap-1.5 rounded-lg px-2.5 py-2 text-left text-[12.5px]"><ArrowLeft size={15} strokeWidth={1.75} />返回</ActionButton> : null}
+        {showNavigationTitle && <h2 className="mt-2 px-2.5 text-[13px] font-semibold">设置</h2>}
       </div>
       <nav className="flex-1 space-y-5" aria-label="设置导航">
         {SETTINGS_NAV_GROUPS.map((group) => <div key={group.group}>
-          <div className="mb-1.5 px-2.5 text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>{group.group}</div>
+          <div className="mb-1.5 px-2.5 text-[11px] font-medium tracking-wide" style={{ color: 'var(--text-muted)' }}>{group.group}</div>
           <div className="space-y-0.5">{group.items.map(renderItem)}</div>
         </div>)}
       </nav>

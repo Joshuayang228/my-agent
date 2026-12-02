@@ -8,6 +8,18 @@ import type { CSSProperties } from 'react'
 export const SPACING = { tight: 8, compact: 12, normal: 16, relaxed: 20, wide: 24, message: 28, spacious: 32 } as const
 export const CONTENT_LAYOUT = { gutter: SPACING.normal, readingWidth: 672, sectionGap: SPACING.relaxed } as const
 
+/** 与 src/index.css `:root` 中的 `--z-*` 阶梯严格一一对应，供行内 `style={{ zIndex }}` 使用。 */
+export const Z_INDEX = {
+  base: 'var(--z-base)',
+  sticky: 'var(--z-sticky)',
+  floating: 'var(--z-floating)',
+  drawer: 'var(--z-drawer)',
+  popover: 'var(--z-popover)',
+  modal: 'var(--z-modal)',
+  overlaySelect: 'var(--z-overlay-select)',
+  toast: 'var(--z-toast)',
+} as const
+
 export const LAYOUT_DENSITIES = {
   compact: { label: '紧凑', gutter: SPACING.compact, section: SPACING.compact, card: SPACING.compact },
   standard: { label: '标准', gutter: SPACING.normal, section: SPACING.relaxed, card: SPACING.normal },
@@ -61,8 +73,8 @@ export const LAYOUT_CLASSES = {
   block: 'py-[var(--layout-block,1rem)]',
   section: 'space-y-[var(--layout-section,1rem)]',
   grid: 'gap-[var(--layout-list,0.75rem)]',
-  cardGrid: 'grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3',
-  portraitGrid: 'grid min-w-0 grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5',
+  cardGrid: 'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(190px,220px))] gap-4',
+  portraitGrid: 'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(150px,176px))] gap-4',
   list: 'space-y-[var(--layout-list,0.75rem)]',
   card: 'p-[var(--layout-card-small,1rem)] sm:p-[var(--layout-card-large,1.25rem)]',
 } as const
@@ -83,18 +95,18 @@ export function readingContentStyle(profile?: LayoutProfileId) {
 
 /**
  * 人物世界各画廊共享的统一媒体图框档位（单一事实源）。
- * - card：网格卡片统一 4/3 横卡（文化角、家居物件、足迹）
+ * - card：网格卡片统一 4/3 横卡（礼物、文化角、家居物件、足迹）
  * - portrait：立绘与穿搭 3/4 竖卡（衣柜列表）
- * - portraitHero：正在穿着全身主视觉 3/4 竖框（限宽 280px，确保主视觉大于下方画廊单品）
- * - overview：宽幅总览大图 16/9 + 限宽 560px（家居总览、足迹详情，避免挤压同屏内容）
- * - scene：单空间场景图 16/9 + 限宽 560px（家居单房间）
+ * - portraitHero：正在穿着全身主视觉 3/4 竖框（限宽 200px，与陈列单卡保持协调）
+ * - overview：宽幅总览大图 16/9 + 限宽 460px（家居总览、足迹详情，避免挤压同屏内容）
+ * - scene：单空间场景头图 16/9 + 限宽 300px（配合 MediaSceneBanner 左图右文横排）
  */
 export const MEDIA_FRAME_PRESETS = {
   card: { aspectRatio: '4 / 3' },
   portrait: { aspectRatio: '3 / 4' },
-  portraitHero: { aspectRatio: '3 / 4', maxWidth: 280 },
-  overview: { aspectRatio: '16 / 9', maxWidth: 560 },
-  scene: { aspectRatio: '16 / 9', maxWidth: 560 },
+  portraitHero: { aspectRatio: '3 / 4', maxWidth: 200 },
+  overview: { aspectRatio: '16 / 9', maxWidth: 460 },
+  scene: { aspectRatio: '16 / 9', maxWidth: 300 },
 } as const
 
 export type MediaFramePreset = keyof typeof MEDIA_FRAME_PRESETS

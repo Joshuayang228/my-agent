@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type ChangeEvent } from 'react'
 import {
   Gift,
   X,
@@ -14,6 +14,8 @@ import {
 import { ActionButton } from '../foundation/ActionButton'
 import { IconButton } from '../foundation/IconButton'
 import { Badge } from '../foundation/Badge'
+import { ModalShell } from '../foundation/ModalShell'
+import { TextField } from '../foundation/TextField'
 import type { CompanionGiftItem, CompanionGiftRecord } from '../../shared/types'
 
 interface GiftGivingModalProps {
@@ -166,24 +168,19 @@ export function GiftGivingModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: 'rgba(0, 0, 0, 0.45)', backdropFilter: 'blur(3px)' }}
-      data-testid="gift-giving-modal"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) handleReset()
+    <ModalShell
+      open={true}
+      onClose={handleReset}
+      ariaLabel={result ? '送礼心意回响' : '赠送礼物'}
+      closeOnBackdrop={!submitting}
+      closeOnEscape={!submitting}
+      testId="gift-giving-modal"
+      panelClassName="flex max-h-[90vh] max-w-lg flex-col overflow-hidden"
+      panelStyle={{
+        backgroundColor: 'var(--bg-primary)',
+        borderColor: 'var(--border-subtle)',
       }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={result ? '送礼心意回响' : '赠送礼物'}
-        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-[var(--radius-card)] border shadow-2xl"
-        style={{
-          backgroundColor: 'var(--bg-primary)',
-          borderColor: 'var(--border-subtle)',
-        }}
-      >
         {/* 弹窗顶栏 */}
         <div
           className="flex items-center justify-between border-b px-5 py-4"
@@ -369,18 +366,16 @@ export function GiftGivingModal({
                   ))}
                 </div>
 
-                <textarea
+                <TextField
+                  multiline
+                  appearance="outlined"
+                  aria-label="给伙伴的寄语"
                   value={userNote}
-                  onChange={(e) => setUserNote(e.target.value)}
+                  onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setUserNote(e.target.value)}
                   placeholder="想对伙伴说点什么，可以顺手写在这里…"
                   maxLength={120}
                   rows={2}
-                  className="mt-2 w-full resize-none rounded-lg border p-2.5 text-xs outline-none transition focus:ring-1 focus:ring-[var(--accent-fg)]"
-                  style={{
-                    backgroundColor: 'var(--bg-secondary)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
+                  className="mt-2 w-full resize-none p-2.5 text-xs"
                   data-testid="gift-note-input"
                 />
               </div>
@@ -404,7 +399,6 @@ export function GiftGivingModal({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </ModalShell>
   )
 }

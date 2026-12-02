@@ -63,7 +63,7 @@ export function MemoryCitationChips({
                   variant="plain"
                   className="!min-h-0 shrink-0 rounded-none border-0 !px-0 !py-0 text-[10px] underline-offset-2 hover:!bg-transparent hover:underline"
                   style={{ color: 'var(--text-muted)' }}
-                  title="记错了：从记忆库中移除这条引用"
+                  title="移除这条记忆"
                   onClick={() => onForget?.(c.id)}
                 >
                   记错了
@@ -72,7 +72,7 @@ export function MemoryCitationChips({
                   variant="plain"
                   className="!min-h-0 shrink-0 rounded-none border-0 !px-0 !py-0 text-[10px] underline-offset-2 hover:!bg-transparent hover:underline"
                   style={{ color: 'var(--text-muted)' }}
-                  title="改正：写入更准确的记忆"
+                  title="更正这条记忆"
                   onClick={() => onAmend?.(c.id, c.summary)}
                 >
                   改正

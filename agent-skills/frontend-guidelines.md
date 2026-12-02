@@ -8,7 +8,7 @@
 
 - 框架：React，Electron 渲染进程。
 - 样式：TailwindCSS 4 + CSS 变量，集中在 `src/index.css`。
-- 图标：**仅** `lucide-react` SVG；禁止 Emoji 当图标。跨页面复用的语义图标优先登记到 `src/shared/icon-registry.ts`，不要再引入第二套生产图标库。
+- 图标：**仅** `lucide-react` SVG；禁止 Emoji 当图标。跨页面复用的语义图标优先登记到 `src/shared/icon-registry.ts`，不要再引入第二套生产图标库；`src/index.css` 统一将默认粗线宽 `2` 收细至 `1.7`（对齐导轨 `1.65–1.75` 纤细质感），禁止大面积新增 `10/11px` 碎图标。
 - UI 组件资产：稳定语义、来源、采用状态和无障碍约束登记到 `src/shared/ui-component-registry.ts`；注册表不复制组件实现，候选外部 Primitive 不得冒充已安装依赖。
 - 字体：UI 用 `--font-ui`；空态问候 / 伙伴身份展示可用 `--font-display`（衬线），勿污染表单。
 - 形态：新候选的控件、输入、卡片、弹层与胶囊分别引用 `--radius-control` / `--radius-input` / `--radius-card` / `--radius-overlay` / `--radius-pill`。数值唯一来自 `src/index.css`，用途与实值在「基础 → 设计语言 → 形态与动效」查看；禁止另写局部圆角数值。已有正式页面按 P0 → 确认 → P1 收口，不批量覆盖未知用途节点；圆角实验滑块不修改规范或生产主题。施工边界见 `docs/requirements/foundation-design-language-v2.md`。
@@ -19,7 +19,7 @@
 
 | # | 公理 | 可执行 |
 |---|------|--------|
-| 1 | 结构自显，拒绝贴标签 | **禁止**卡片 / 列表行左侧 accent 竖线（`border-l-*` 色条）标层级；用底色、字重、留白。布局分隔（侧栏 `border-r`）除外 |
+| 1 | 结构自显，拒绝贴标签 | **禁止**卡片 / 列表行左侧 accent 竖线（`border-l-*` 色条）标层级；用底色、字重、留白。布局分隔（侧栏 `border-r`）除外。**控件能自明时禁止附带操作说明书式小字** |
 | 2 | 时间连续，拒绝硬切 | View / 设置分栏 / 弹层用 `var(--motion-*)`；最低 fade；有输入的确认框禁点遮罩关闭 |
 | 3 | 颜色是语义，不是装饰 | 每主题语义主色收拢为 bg / text / accent；生活点缀只用 `--companion-accent-warm`；禁止同页多套相近强调色 |
 | 4 | 图标统一 | Lucide；尺寸阶梯 12 / 14 / 16 / 20 |
@@ -27,13 +27,38 @@
 | 6 | 流式即时 | Callback 三通道保持；识别到工具名即出卡 |
 | 7 | 视觉边界完整 | 确认 / Toast 在应用内，不用系统 `alert` |
 
-**禁区速查**：紫光霓虹堆叠、无交互重卡片、方法论术语进 UI、假设置死链、左侧色条标状态、无显式颜色类的裸 `ring-1/2/4/8`、带 `role="menu"` 浮层的外壳挂 `overflow-hidden`。
+**禁区速查**：紫光霓虹堆叠、无交互重卡片、方法论术语进 UI、假设置死链、左侧色条标状态、无显式颜色类的裸 `ring-1/2/4/8`、带 `role="menu"` 浮层的外壳挂 `overflow-hidden`、零信息量的操作说明书小字 / 复述型副标题。
 
 ### 样式原语收敛与防退化三步闭环
 
 - **三次法则 + 踩坑即收口**：某类视觉/容器结构重复 ≥ 3 次或因分散手写踩过一次坑，立即收进 Foundation 原语（如 `SurfaceCard`、`DetailHeader`、`CompanionAvatar#framed`、`LAYOUT_CLASSES.cardGrid`、`mediaFrameStyle()`），不再在业务页散落手拼原子类。
 - **单点 Bug → 全仓清扫 → 门禁封口**：修复任何前端样式/布局 Bug 时，必须先 `grep` 扫全仓同源写法一锅端修复，再尽可能把反模式写进 `foundation-enforcement-gate.test.ts` / `content-layout.test.ts`（随 Git Hook 强制拦截），杜绝同类问题跨文件复发。
 - **滚动条统一基线（`src/index.css`）**：全仓默认继承 6px 全圆角悬停显现细条（静止透明、`:hover` / `:focus-within` 显色 26% `--text-muted`、手柄 hover 48%、隐藏上下箭头，不混写冲突的 `scrollbar-width: thin`）；主视口级滚动区（Chat / 人物世界 / 设置 / Playground）统一挂 `.scrollbar-stable`（`scrollbar-gutter: stable`）防左右跳动；仅终端/长日志用 `.scrollbar-always`，横向标签条用 `.no-scrollbar`。
+
+### 高频微交互与层级配方（已定型基线）
+
+- **Z-Index 语义阶梯（唯一事实源）**：`src/index.css` 定义 `--z-base(1)` / `--z-sticky(20)` / `--z-floating(30)` / `--z-drawer(40)` / `--z-popover(60)` / `--z-modal(80)` / `--z-overlay-select(90)` / `--z-toast(100)`，JS 内联样式复用 `Z_INDEX`（`src/shared/content-layout.ts`）。禁止手写 `z-[34]`、`z-[60]`、`z-[100]`、`z-[9999]` 等魔法数字（由 `foundation-enforcement-gate.test.ts` 拦截）。
+- **Tailwind v4 `space-y-*` 遇 `m-0` 踩坑禁令**：Tailwind v4 把 `space-y-*` 编译为零权重 `:where(...)`，子节点（尤其 `<fieldset>`）写 `m-0` 会直接吃掉父容器施加的区块间距；Preflight 已统一清零 `margin`，严禁在 `<fieldset>` 上写 `m-0`（由 `foundation-enforcement-gate.test.ts` 拦截）。
+- **按钮主次与卡片底栏配方**：主保存/确认按钮统一使用 Foundation `ActionButton` 的 `variant="solid" tone="accent"`，取消按钮使用 `variant="plain"` 浅描边，不再在业务层手写 `!border-0` + 内联颜色覆盖。编辑/详情卡片底栏按 Codex 极简结构收口：左侧危险删除图标，右侧「取消（浅）+ 保存（实心）」。
+- **下拉菜单与设置入口配方**：高频选值弹层的辅助跳转入口（如「管理模型设置…」）放在右上角图标按钮（齿轮），不要与 hover 展开子菜单并列占用 `>` 行；`>` 在弹层内只保留给展开二级子菜单。二级菜单用 `createPortal(..., document.body)` 防 `overflow` 裁切、带碰边左右翻转与 140ms 关闭防抖，不重复渲染冗余两行标题说明。
+- **悬浮模式条与输入控件 Tooltip**：批注/模式悬浮胶囊在当前对象为 `0` 条且无选区锚点时静默隐藏，不渲染无意义空提示条。禁止在 `<TextField>` 上直接绑定 `title={...}`（尤其是拼接 selector / 摘要的动态长文本），防止悬停弹出超宽丑陋的浏览器原生 tooltip（由 `foundation-enforcement-gate.test.ts` 拦截）。
+- **浮层与模态框统一原语**：新建下拉菜单 / 弹出层统一复用 Foundation `PopoverSurface` + `FloatingMenuItem`（`src/components/foundation/PopoverSurface.tsx`），统一 `--dropdown-bg`、`--z-popover`、Portal 碰边翻转与点击外部 / `Esc` 关闭；新建应用内模态对话框统一复用 Foundation `ModalShell`（`src/components/foundation/ModalShell.tsx`），有输入或高风险确认必须显式传 `closeOnBackdrop={false}`。
+- **行内状态提示与快捷键胶囊**：行内失败/警告/成功/边界提示统一复用 Foundation `InlineNotice`（`src/components/foundation/InlineNotice.tsx`），不再各自手拼 `color-mix(in srgb, var(--danger) ...)`；图标按钮悬浮与快捷键提示统一复用 `Tooltip` + `Kbd`（`src/components/foundation/Tooltip.tsx`）。
+- **Hover / Tooltip 唯一原语与文案规范**：
+  1. **样式单源**：自定义悬停提示统一复用 Foundation `Tooltip` + `Kbd`（`src/components/foundation/Tooltip.tsx`），采用紧凑小圆角（`rounded-[var(--radius-sm)]`、`px-2 py-1`、`11px`），禁止业务组件或导航栏（如 `NavigationRail`）另写第二套悬浮提示或 `rounded-full` 大胶囊，并在 Playground「基础组件 → 提示浮层」统一验收。
+  2. **文案只说「是什么 / 做什么」，不说「怎么操作」**：图标按钮与快捷入口的 hover 文案控制在 2~6 字短语（如 `批注`、`退出批注`、`展开目录`、`全屏工作区`、`发送到对话`），快捷键由 `<Kbd>` 并列呈现，禁止写“悬停高亮……点击锁定以提问或请求修改”这类操作教学式长句。
+  3. **无障碍名称与视觉 `title` 分离**：`IconButton` 的 `label` 为屏幕阅读器拼入动态长内容（如完整记忆正文或路径）时，必须显式传短 `title`（如 `title="编辑"` / `title="删除"`），防止系统原生黑框溢出。
+- **界面文案极简与零废话铁律**（落地公理 1，防自说自话式小字蔓延）：
+  1. **控件能自明的，禁止写操作教学**：已有 `⋮⋮` 拖拽手柄、勾选框、开关、搜索框、页签时，禁止补写“拖拽可调顺序 / 点击切换 / 勾选启用 / 输入关键词搜索”等说明书式小字。
+  2. **标题已说清的，禁止硬凑副标题 / `description`**：辅助小字默认不写；只有当存在用户光看标题猜不到的信息（如生效范围、费用或数据风险、不可逆后果、特殊边界）时才允许保留一行精简说明。
+  3. **删掉检验**：写完任何灰色小字前先自检“删了它用户会不会不知道怎么用或踩坑？”——不会就直接删。
+- **直达路由 / 表单组件的异步水合**：从快捷入口直达设置子页（如 `initialEntry="model"`）时，子组件会在 `settings.get()` 返回前以初始空 snapshot 挂载；接收外部原始快照并在本地 `useState` 维护列表的组件，必须监听外部 props 同步更新（保存进行中 `saving.current` 时跳过覆盖）。
+
+### 右侧工作区视觉基线（对齐 Codex 通透感）
+
+- **顶栏一线封顶，二级栏无边融入画布**：工作区只在顶部 Tab 栏保留唯一底边线；`src/components/foundation/WorkspaceSubtoolbar.tsx` 不画 `border-b` 与异色横梁，直接与 `.workspace-surface-stage` 同底色融入画布。其中的模式切换（`SegmentedControl`）、批注开关与动作图标统一收口为白底轻阴影圆角/圆形悬浮胶囊，严禁在业务预览器里混拼无胶囊裸图标或方圆不一的按钮皮肤。
+- **底部批注浮条同主题通透、禁止硬截断正文**：`src/components/chat/right-dock/preview/AnnotationQueueDrawer.tsx` 与可收起的 `src/components/chat/right-dock/preview/AnnotationBar.tsx` 必须使用同色系浅色毛玻璃与主题语义 Token（`--card-bg` / `--border-color` / `--accent-*`），严禁硬编码黑底（`rgba(24,24,27,...)`）或突兀杂色圆点（如 `#3b82f6`）；文档预览的底部提示/批注胶囊一律采用 `pointer-events-none absolute` 悬浮定位，禁止使用占行高的不透明底部条生硬截断正文，滚动容器底部补足 `pb-16` 留白。
+- **文档正文克制排印**：Markdown / Word 引用块遵循公理 1 去掉左侧粗竖条（改柔边浅底圆角框）；表格采用紧凑字号与内边距，表头必须设置 `white-space: nowrap` 防止窄栏下短列标题被挤成竖排换行。
 
 ---
 
@@ -63,9 +88,13 @@ Main Area:
 - `role=tool` **不单独占消息行**；产品态默认折叠，对话 Debug 可展开历史卡
 - **禁止**只挂消息流底部并在 `done` 时清空（会蒸发）
 
-### Playground（基础 → 产品体验 → Agent 实验 · 轻量，非 Storybook）
+### Playground（基础 → 产品体验 → Agent 实验 · 多状态试衣间）
 
-场景、状态与样张宽度控制器统一使用 `data-playground-switcher` 和 `src/components/playground/state-switchers.css`，以 MCP 独立选项为基线；不另造分段外框或局部尺寸。产品导航、可关闭内容标签、表单输入和被展示的基础控件不套此样式。
+- **定位（多状态试衣间，非第二套前端）**：Playground 承载 Foundation 基础组件展厅与正式业务组件的无 IPC 多状态试衣间；禁止长期维护与正式页分离的手抄页面副本。
+- **组件单源（UI 与 IPC 解耦）**：业务页面和复合壳层（如 `WorkspaceDockHeader`、设置子页、右坞五面板、`NavigationRail`、`ChatWelcome`、`ChatComposer`）一律通过 props / `previewData` 接收数据，正式页与 Playground 直接渲染同一组件；日常样式和交互迭代只需修改共用组件，两边自动同步。
+- **大改才建临时 Candidate，回流即删**：只有方向未定的探索性大改才在 `playground/` 临时建 `*Candidate.tsx` 对比验证；方案确认合并进正式共用组件后，必须在当轮删除临时副本并切回单源引用。
+- **展厅外壳冻结**：同步或修改业务体验样张时，禁止顺手修改 Playground 展厅外壳（`PlaygroundShell.tsx`、`PlaygroundLayout.tsx`、`state-switchers.css`）。
+- 场景、状态与样张宽度控制器统一使用 `data-playground-switcher` 和 `src/components/playground/state-switchers.css`；产品导航、可关闭内容标签、表单输入和被展示的基础控件不套此样式。
 
 施工合同：`docs/requirements/playground-navigation-world-polish-v1.md`
 
@@ -269,6 +298,13 @@ Main Area:
 - 滚动条颜色走 token：`text-muted` 低透明 + 全圆角；禁止系统默认粗条 / 硬边实心拇指。
 - 禁止靠「悬停才从 width:0 变成有宽度」实现隐藏——会挤动正文布局。
 - 禁止为「好看」给短内容强加 overflow 滚轮。
+
+## 双栏工作台、单层白卡与信息降噪基线（2026-11-27）
+
+- **单层白卡原则（杜绝框中框与竖线网格）**：`SurfaceCard` 白卡内部只能用留白、内缩横线（不封死到卡边）或极轻内缩圆角选中态组织层次；禁止在白卡内部再嵌套带 `border` 的灰底圆角盒（代码块/JSON 预览除外）。指标条（复用 `MetricStrip`）与键值列表一律不画竖线。
+- **双栏工作台「单一滚动容器」铁律**：左右分栏工作台必须在壳层开启 `panelOwnsScroll`，且从 `<main>` 到双栏网格之间的**每一层包装容器**都必须透传 `flex min-h-0 flex-1 flex-col`，网格容器固定带 `overflow-hidden lg:grid-rows-[minmax(0,1fr)]`；严禁在白卡内部再套 `max-h-[240px] overflow-y-auto` 与外栏抢滚轮，超长列表改用「展开其余 N 项」或一键「并排排查」模式。
+- **同行控件底色一致与薄白卡防折行**：同一工具栏内的搜索框、`DateField` 与操作按钮底色 token 必须统一（禁止单个控件硬编码纯白 `var(--input-bg)` 漂浮在透明底同行控件中）；左栏 44px 薄白卡列表（含 `>` 可展开分组卡）主标识与计数必须加 `whitespace-nowrap shrink-0`，只允许次要文本 `truncate`。
+- **文案去工程黑话与图标降噪**：UI 禁止暴露内部实现词（如 `报文`、`历史骨架`、`任务原始信息`），统一用直白中文（`原文`、`历史记录`、`本轮概览`）；高频弱状态（工具调用次数、异常标记）优先用小图标 + 悬停说明，不铺满文字胶囊；长 ID（如 `sessionId`）提供一键复制完整值入口方便排障。
 
 ## 可拖分界
 

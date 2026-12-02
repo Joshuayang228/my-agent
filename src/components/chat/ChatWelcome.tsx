@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowUpRight, ChevronRight } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import { getWorldSurfaceIcon } from '../../shared/icon-registry'
 import { ActionButton } from '../foundation/ActionButton'
 
@@ -75,7 +75,7 @@ export function ChatWelcome({
         {title}
       </h1>
       <p
-        className="mt-2 max-w-lg whitespace-pre-wrap break-words text-[14.5px] leading-relaxed"
+        className="mt-2.5 max-w-lg whitespace-pre-wrap break-words text-[14.5px] leading-relaxed"
         style={{
           color: 'color-mix(in srgb, var(--text-primary) 72%, var(--text-secondary))',
           overflowWrap: 'anywhere',
@@ -86,26 +86,30 @@ export function ChatWelcome({
       </p>
 
       {composer ? (
-        <div className="mt-7 w-full text-left" data-testid="chat-welcome-composer">
+        <div className="mt-[clamp(44px,9vh,76px)] w-full text-left" data-testid="chat-welcome-composer">
           {composer}
         </div>
       ) : null}
 
       {latestMoment ? (
         <section
+          role="button"
+          tabIndex={0}
           onClick={latestMoment.onTalkAbout}
-          className="group mt-7 w-full cursor-pointer rounded-[var(--radius-lg)] border px-4 py-3 text-left backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
-          style={{
-            borderColor: 'color-mix(in srgb, var(--border-color) 65%, transparent)',
-            background: 'color-mix(in srgb, var(--card-bg) 62%, transparent)',
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              latestMoment.onTalkAbout()
+            }
           }}
+          className="group mt-7 w-[92%] max-w-[92%] cursor-pointer select-none rounded-[var(--radius-lg)] border border-[color-mix(in_srgb,var(--border-color)_48%,transparent)] bg-[color-mix(in_srgb,var(--card-bg)_48%,transparent)] px-3.5 py-2.5 text-left backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-[color-mix(in_srgb,var(--border-color)_68%,transparent)] hover:bg-[color-mix(in_srgb,var(--card-bg)_68%,transparent)] hover:shadow-md"
           data-testid="chat-welcome-latest-moment"
-          aria-label="伙伴最新动态"
+          aria-label="聊聊这条动态"
         >
-          <div className="flex items-center gap-3.5">
+          <div className="flex items-center gap-3">
             {latestMoment.thumbSrc ? (
               <div
-                className="relative h-11 w-11 shrink-0 overflow-hidden rounded-[var(--radius-md)] border"
+                className="relative h-9 w-9 shrink-0 overflow-hidden rounded-[var(--radius-md)] border"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}
                 data-testid="chat-welcome-moment-thumb"
               >
@@ -125,11 +129,11 @@ export function ChatWelcome({
               </div>
             ) : (
               <div
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
                 style={{ background: 'var(--accent-subtle)', color: 'var(--accent-fg)' }}
                 aria-hidden="true"
               >
-                <MomentsIcon size={17} strokeWidth={1.7} />
+                <MomentsIcon size={15} strokeWidth={1.7} />
               </div>
             )}
 
@@ -141,36 +145,29 @@ export function ChatWelcome({
                 <span> · {formatRelativeMomentTime(latestMoment.publishedAt)}在朋友圈</span>
               </div>
               <p
-                className="mt-0.5 line-clamp-2 break-words text-[13.5px] leading-relaxed"
+                className="mt-0.5 truncate text-[13px] leading-relaxed"
                 style={{ color: 'var(--text-primary)' }}
               >
                 {latestMoment.text}
               </p>
             </div>
 
-            <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
-              <ActionButton
-                variant="plain"
-                size="sm"
-                onClick={latestMoment.onTalkAbout}
-                aria-label="聊聊这条动态"
-                title="聊聊这条动态"
-                className="!min-h-0 !rounded-full border-0 !px-2.5 !py-1 !text-[12px] font-medium opacity-80 transition group-hover:opacity-100"
-                style={{ color: 'var(--accent-fg)' }}
-              >
-                <span>聊聊</span>
-                <ChevronRight size={13} className="ml-0.5" aria-hidden="true" />
-              </ActionButton>
+            <div
+              className="flex shrink-0 items-center"
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
               <ActionButton
                 variant="plain"
                 size="sm"
                 onClick={latestMoment.onOpen}
                 aria-label="前往朋友圈查看"
                 title="前往朋友圈查看"
-                className="!h-7 !min-h-0 !w-7 !rounded-full border-0 !p-0"
+                className="!min-h-8 !rounded-[var(--radius-md)] border-0 !px-2.5 !text-[12px] font-medium transition hover:bg-[var(--hover-overlay)] hover:!text-[var(--text-primary)]"
                 style={{ color: 'var(--text-muted)' }}
               >
-                <ArrowUpRight size={14} aria-hidden="true" />
+                <span>去看看</span>
+                <ArrowUpRight size={13} className="ml-0.5" aria-hidden="true" />
               </ActionButton>
             </div>
           </div>

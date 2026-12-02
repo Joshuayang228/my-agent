@@ -14,7 +14,9 @@ import { TabStrip } from '../foundation/TabStrip'
 import { Badge } from '../foundation/Badge'
 import { DetailHeader } from '../foundation/DetailHeader'
 import { SurfaceCard } from '../foundation/SurfaceCard'
-import { LAYOUT_CLASSES } from '../../shared/content-layout'
+import { ActionButton } from '../foundation/ActionButton'
+import { IconButton } from '../foundation/IconButton'
+import { LAYOUT_CLASSES, mediaFrameStyle } from '../../shared/content-layout'
 import type { ToolCallbackItem } from '../chat/callbacks/types'
 import { MemoryCitationChips } from '../chat/MemoryCitationChips'
 import { PermissionConfirmCard } from '../chat/PermissionConfirmCard'
@@ -25,6 +27,7 @@ import { Button } from '../foundation/Button'
 import { EmptyState } from '../foundation/EmptyState'
 import { ErrorState } from '../foundation/ErrorState'
 import { ImageViewer } from '../foundation/ImageViewer'
+import { InlineNotice } from '../foundation/InlineNotice'
 import { THEME_STUDIES, getThemeStudyStyle } from './foundation-themes'
 import { ToastPreview, type ToastPreviewItem } from '../Toast'
 import type { UiControlsSubId } from './catalog'
@@ -125,7 +128,7 @@ const FILE_TREE_FIXTURE: FileBrowserPreviewData = {
 function ConfirmPanelStory() {
   const [state, setState] = useState<'ready' | 'confirmed' | 'cancelled'>('ready')
   return <div>
-    {state === 'ready' ? <ConfirmPanel title="删除样张？" description="仅影响当前隔离样张。" confirmLabel="删除" onConfirm={() => setState('confirmed')} onCancel={() => setState('cancelled')} /> : <div role="status"><span>{state === 'confirmed' ? '已删除样张' : '已取消'}</span><button type="button" onClick={() => setState('ready')}>重置样张</button></div>}
+    {state === 'ready' ? <ConfirmPanel title="删除样张？" description="仅影响当前隔离样张。" confirmLabel="删除" onConfirm={() => setState('confirmed')} onCancel={() => setState('cancelled')} /> : <div role="status" className="flex items-center gap-2 text-xs"><span>{state === 'confirmed' ? '已删除样张' : '已取消'}</span><ActionButton onClick={() => setState('ready')}>重置样张</ActionButton></div>}
   </div>
 }
 
@@ -135,29 +138,54 @@ function ChatEmptyFixture({ long }: { long?: boolean }) {
 
 function IconButtonStory() {
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      {[
-        { label: '搜索', icon: Search },
-        { label: '新增', icon: Plus },
-        { label: '更多操作', icon: MoreHorizontal },
-      ].map(({ label, icon: Icon }) => (
-        <button
-          key={label}
-          type="button"
-          aria-label={label}
-          title={label}
-          className="foundation-icon-button inline-flex h-9 w-9 items-center justify-center border transition hover:bg-[var(--hover-overlay)]"
-          style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3">
+        {[
+          { label: '搜索', icon: Search },
+          { label: '新增', icon: Plus },
+          { label: '更多操作', icon: MoreHorizontal },
+        ].map(({ label, icon: Icon }) => (
+          <IconButton
+            key={label}
+            label={label}
+            size={32}
+            style={{ border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}
+          >
+            <Icon size={15} strokeWidth={1.7} aria-hidden="true" />
+          </IconButton>
+        ))}
+        <IconButton
+          label="禁用关闭"
+          size={32}
+          disabled
+          className="opacity-45"
+          style={{ border: '1px solid var(--border-color)', color: 'var(--text-muted)' }}
         >
-          <Icon size={16} strokeWidth={1.7} aria-hidden="true" />
-        </button>
-      ))}
-      <button type="button" aria-label="禁用关闭" disabled className="foundation-icon-button inline-flex h-9 w-9 items-center justify-center border opacity-45" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>
-        <X size={16} aria-hidden="true" />
-      </button>
-      <button type="button" aria-label="删除" className="foundation-icon-button inline-flex h-9 w-9 items-center justify-center border" style={{ borderColor: 'color-mix(in srgb, var(--danger) 40%, var(--border-color))', color: 'var(--danger)' }}>
-        <X size={16} aria-hidden="true" />
-      </button>
+          <X size={15} aria-hidden="true" />
+        </IconButton>
+        <IconButton
+          label="删除"
+          size={32}
+          style={{ border: '1px solid color-mix(in srgb, var(--danger) 40%, var(--border-color))', color: 'var(--danger)' }}
+        >
+          <X size={15} aria-hidden="true" />
+        </IconButton>
+      </div>
+      <div className="flex flex-wrap items-center gap-2.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+        <span>固定尺寸阶梯：</span>
+        {([24, 28, 32, 40] as const).map((sz) => (
+          <span key={sz} className="inline-flex items-center gap-1">
+            <IconButton
+              label={`${sz}px 图标按钮示例`}
+              size={sz}
+              style={{ border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}
+            >
+              <Plus size={sz >= 32 ? 16 : 13} aria-hidden="true" />
+            </IconButton>
+            <span className="font-mono">{sz}</span>
+          </span>
+        ))}
+      </div>
     </div>
   )
 }
@@ -198,7 +226,7 @@ function BadgeTagStory() {
         {['基础引用', '窄宽验收', '长内容示例'].map((label) => (
           <span key={label} className="inline-flex max-w-[10rem] items-center gap-1 rounded-md border px-2 py-1 text-[10px]" title={label} style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
             <span className="truncate">{label}</span>
-            <button type="button" aria-label={`移除${label}`} className="shrink-0 rounded p-0.5" style={{ color: 'var(--text-muted)' }}><X size={11} aria-hidden="true" /></button>
+            <ActionButton variant="plain" padding="none" aria-label={`移除${label}`} className="!min-h-0 !h-4 !w-4 shrink-0 !border-0" style={{ color: 'var(--text-muted)' }}><X size={11} aria-hidden="true" /></ActionButton>
           </span>
         ))}
       </div>
@@ -233,10 +261,6 @@ function DividerStory() {
   )
 }
 
-function FixtureError({ title, body, action }: { title: string; body: string; action: string }) {
-  return <ErrorState title={title} description={body} action={<Button>{action}</Button>} />
-}
-
 function ResizeStory() {
   const [width, setWidth] = useState(180)
   return (
@@ -261,6 +285,7 @@ export function UiControlsPanel({ initialSub }: { initialSub?: UiControlsSubId }
   const [iconCategory, setIconCategory] = useState<IconCategoryId | 'all'>('all')
   const [customIconSize, setCustomIconSize] = useState(16)
   const [tabSample, setTabSample] = useState('基础')
+  const [narrowTab, setNarrowTab] = useState('朋友圈')
   const [imageViewerOpen, setImageViewerOpen] = useState(false)
 
   const filteredIconAssets = useMemo(() => {
@@ -295,17 +320,17 @@ export function UiControlsPanel({ initialSub }: { initialSub?: UiControlsSubId }
 
       {effectiveSub === 'buttons' && (
         <div className="space-y-3">
-          <StoryBlock title="主要 / 次要" source="src/index.css · .settings-option" adopted>
+          <StoryBlock title="主要 / 次要" source="src/components/foundation/Button.tsx" adopted>
             <div className="flex flex-wrap items-center gap-2">
               <Button tone="accent">主要操作</Button>
               <Button>次要</Button>
               <Button tone="danger">危险</Button>
             </div>
           </StoryBlock>
-          <StoryBlock title="禁用" source="src/components/playground/UiControlsPanel.tsx · disabled state" edge adopted>
+          <StoryBlock title="禁用" source="src/components/foundation/Button.tsx · disabled" edge adopted>
             <Button disabled>不可点</Button>
           </StoryBlock>
-          <StoryBlock title="生成动作" source="src/components/playground/UiControlsPanel.tsx · Playground fixture">
+          <StoryBlock title="生成动作" source="src/components/foundation/Button.tsx · busy fixture">
             <div className="flex flex-wrap gap-2">
               <Button className="gap-1.5"><Sparkles size={14} />生成</Button>
               <Button tone="accent" className="gap-1.5"><WandSparkles size={14} />重新生成</Button>
@@ -319,10 +344,10 @@ export function UiControlsPanel({ initialSub }: { initialSub?: UiControlsSubId }
         <div className="space-y-3">
           <StoryBlock title="图片预览器" source="src/components/foundation/ImageViewer.tsx · Alice-inspired Foundation primitive">
             <div className="max-w-md">
-              <button type="button" className="group relative block w-full overflow-hidden rounded-[var(--radius-md)] border p-0 text-left" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }} onClick={() => setImageViewerOpen(true)}>
-                <img src={imagePreview} alt="点击预览窗边的乌龙茶、笔记和远处山影" className="block aspect-[3/2] w-full object-cover transition group-hover:scale-[1.01]" />
+              <ActionButton variant="plain" padding="none" className="group relative block h-auto w-full overflow-hidden rounded-[var(--radius-md)] border p-0 text-left" style={{ ...mediaFrameStyle('card'), borderColor: 'var(--border-subtle)' }} onClick={() => setImageViewerOpen(true)}>
+                <img src={imagePreview} alt="点击预览窗边的乌龙茶、笔记和远处山影" className="block h-full w-full object-cover transition group-hover:scale-[1.01]" />
                 <span className="absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-1 text-[10px] text-white/85">点击预览</span>
-              </button>
+              </ActionButton>
             </div>
             <p className="mt-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>统一行为：滚轮缩放、拖动移动、复制图片、下载图片、左右切换、Esc 或点击背景关闭。</p>
             <ImageViewer items={IMAGE_VIEWER_STORY_ITEMS} initialIndex={0} open={imageViewerOpen} onClose={() => setImageViewerOpen(false)} />
@@ -332,10 +357,10 @@ export function UiControlsPanel({ initialSub }: { initialSub?: UiControlsSubId }
 
       {effectiveSub === 'icon-button' && (
         <div className="space-y-3">
-          <StoryBlock title="图标按钮" source="src/components/playground/UiControlsPanel.tsx · IconButton fixture">
+          <StoryBlock title="图标按钮" source="src/components/foundation/IconButton.tsx" adopted>
             <IconButtonStory />
           </StoryBlock>
-          <StoryBlock title="命名与边缘态" source="src/components/playground/UiControlsPanel.tsx · icon-only states" edge>
+          <StoryBlock title="命名与边缘态" source="src/components/foundation/IconButton.tsx · icon-only states" edge adopted>
             <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>纯图标操作必须有 aria-label；禁用和危险状态不能只依赖颜色。</p>
           </StoryBlock>
         </div>
@@ -469,11 +494,15 @@ export function UiControlsPanel({ initialSub }: { initialSub?: UiControlsSubId }
               />
             </div>
           </StoryBlock>
-          <StoryBlock title="窄宽标签" source="src/components/playground/UiControlsPanel.tsx · overflow-x-auto" edge adopted>
-            <div className="max-w-[250px] overflow-x-auto rounded-lg border p-1" style={{ borderColor: 'var(--border-color)' }}>
-              <div className="flex min-w-max gap-1">
-                {['朋友圈', '衣柜', '文化角', '家居', '通讯录', '足迹'].map((label, index) => <span key={label} className="rounded px-2 py-1 text-[10px]" style={{ background: index === 0 ? 'var(--accent-subtle)' : 'var(--bg-tertiary)', color: index === 0 ? 'var(--accent-fg)' : 'var(--text-muted)' }}>{label}</span>)}
-              </div>
+          <StoryBlock title="窄宽标签（溢出渐隐 + 滚轮浏览）" source="src/components/foundation/TabStrip.tsx · overflow-x-auto" edge adopted>
+            <div className="max-w-[250px] rounded-xl border px-2 py-1.5" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }}>
+              <TabStrip
+                label="窄宽标签样张"
+                variant="surface"
+                items={['朋友圈', '衣柜', '文化角', '家居', '通讯录', '足迹'].map((label) => ({ id: label, label }))}
+                activeId={narrowTab}
+                onSelect={setNarrowTab}
+              />
             </div>
           </StoryBlock>
         </div>
@@ -533,7 +562,7 @@ export function UiControlsPanel({ initialSub }: { initialSub?: UiControlsSubId }
 
       {effectiveSub === 'asset-table' && (
         <div className="space-y-3">
-          <StoryBlock title="资产目录表格" source="src/components/debug/PromptManagerPanel.tsx" adopted>
+          <StoryBlock title="资产目录表格" source="src/components/debug/RegisteredAssetWorkbench.tsx" adopted>
             <div className="max-w-xl overflow-hidden rounded-lg border" style={{ borderColor: 'var(--border-color)' }}>
               <div className="grid grid-cols-[1fr_auto_auto] gap-3 border-b px-3 py-2 text-[10px]" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}><span>资产</span><span>状态</span><span>版本</span></div>
               {[['主对话 Prompt', '已采用', 'v3'], ['记忆策略', '实验', 'v2'], ['权限策略', '候选', 'v1']].map(([name, status, version]) => <div key={name} className="grid grid-cols-[1fr_auto_auto] gap-3 border-b px-3 py-2 text-[11px] last:border-b-0" style={{ borderColor: 'var(--border-subtle)' }}><span style={{ color: 'var(--text-primary)' }}>{name}</span><span style={{ color: status === '已采用' ? 'var(--success)' : 'var(--text-muted)' }}>{status}</span><span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{version}</span></div>)}
@@ -708,57 +737,41 @@ export function UiControlsPanel({ initialSub }: { initialSub?: UiControlsSubId }
                       placeholder="搜索中文或 English"
                       className="h-8 w-full pl-8 pr-8 text-xs"
                     />
-                    <button
-                      type="button"
-                      className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center justify-center rounded p-1"
-                      aria-label="关闭图标搜索"
+                    <IconButton
+                      label="关闭图标搜索"
+                      size={24}
+                      className="absolute right-1 top-1/2 -translate-y-1/2"
                       onClick={() => { setIconSearchOpen(false); setIconQuery('') }}
                       style={{ color: 'var(--text-muted)' }}
                     >
                       <X size={13} />
-                    </button>
+                    </IconButton>
                   </label>
                 ) : (
-                  <button
-                    type="button"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md"
-                    aria-label="打开图标搜索"
+                  <IconButton
+                    label="打开图标搜索"
+                    size={32}
                     onClick={() => setIconSearchOpen(true)}
                     title="搜索图标"
                     style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)' }}
                   >
                     <Search size={14} />
-                  </button>
+                  </IconButton>
                 )}
               </div>
             )}
           >
             <div className="space-y-3">
-              <div className="scrollbar-hover flex gap-1 overflow-x-auto pb-1" aria-label="图标分类">
-                <button
-                  type="button"
-                  onClick={() => setIconCategory('all')}
-                  className="shrink-0 rounded-md px-2 py-1 text-[11px] transition"
-                  style={{ background: iconCategory === 'all' ? 'var(--accent-subtle)' : 'var(--bg-tertiary)', color: iconCategory === 'all' ? 'var(--accent-fg)' : 'var(--text-muted)' }}
-                >
-                  全部
-                </button>
-                {ICON_CATEGORIES.map((category) => {
-                  const active = iconCategory === category.id
-                  return (
-                    <button
-                      key={category.id}
-                      type="button"
-                      onClick={() => setIconCategory(category.id)}
-                      className="shrink-0 rounded-md px-2 py-1 text-[11px] transition"
-                      style={{ background: active ? 'var(--accent-subtle)' : 'var(--bg-tertiary)', color: active ? 'var(--accent-fg)' : 'var(--text-muted)' }}
-                      title={category.description}
-                    >
-                      {category.label}
-                    </button>
-                  )
-                })}
-              </div>
+              <TabStrip
+                label="图标分类"
+                variant="pill"
+                activeId={iconCategory}
+                onSelect={(id) => setIconCategory(id as IconCategoryId | 'all')}
+                items={[
+                  { id: 'all', label: '全部' },
+                  ...ICON_CATEGORIES.map((category) => ({ id: category.id, label: category.label })),
+                ]}
+              />
 
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7" data-testid="icon-catalog-grid">
                 {filteredIconAssets.map((asset) => {
@@ -782,9 +795,7 @@ export function UiControlsPanel({ initialSub }: { initialSub?: UiControlsSubId }
                 })}
               </div>
               {filteredIconAssets.length === 0 && (
-                <div className="rounded-lg border px-3 py-5 text-center text-xs" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>
-                  没找到匹配的图标。试试中文名或英文名。
-                </div>
+                <EmptyState title="没找到匹配的图标" description="试试中文名或英文名。" />
               )}
             </div>
           </StoryBlock>
@@ -792,11 +803,17 @@ export function UiControlsPanel({ initialSub }: { initialSub?: UiControlsSubId }
       )}
       {effectiveSub === 'feedback' && (
         <div className="space-y-3">
-          <StoryBlock title="错误反馈（常用 3 态）" source="src/components/playground/UiControlsPanel.tsx · merged fixture" edge>
+          <StoryBlock title="错误与状态反馈" source="src/components/foundation/InlineNotice.tsx" edge adopted>
             <div className="space-y-2">
-              <FixtureError title="未配置 API Key" body="请在设置 → 模型里填写密钥后再试。" action="打开设置" />
-              <FixtureError title="操作被权限策略拒绝" body="可以切换审批模式，或让 Agent 换更安全的替代方案。" action="查看权限" />
-              <FixtureError title="请求暂时失败" body="可能是限流或上游抖动。稍后再试，或检查网络 / Base URL。" action="重试" />
+              <InlineNotice tone="warning" action={<ActionButton size="sm" variant="plain">打开设置</ActionButton>}>
+                未配置 API Key，请在设置 → 模型里填写密钥后再试。
+              </InlineNotice>
+              <InlineNotice tone="danger" action={<ActionButton size="sm" variant="plain">查看权限</ActionButton>}>
+                操作被权限策略拒绝，可以切换审批模式，或让 Agent 换更安全的替代方案。
+              </InlineNotice>
+              <InlineNotice tone="danger" action={<ActionButton size="sm" tone="accent">重试</ActionButton>}>
+                请求暂时失败，可能是限流或上游抖动，请稍后再试或检查 Base URL。
+              </InlineNotice>
             </div>
           </StoryBlock>
           <StoryBlock title="Toast 四态" source="src/components/Toast.tsx" adopted>

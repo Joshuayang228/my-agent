@@ -179,7 +179,7 @@ export function WorldStatePanel({ snap, error }: { snap: WorldSnapshot | null; e
     <div className="space-y-4" data-testid="world-snapshot">
       <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
         只读透视：它以为自己是谁、在哪、今天计划与发布了什么。已截断长字段；不含 API Key。
-        <span className="ml-2 font-mono">@{fmt(snap.generatedAt)}</span>
+        <span className="ml-2 tabular-nums">@{fmt(snap.generatedAt)}</span>
       </p>
 
       <Section title={`计划 / 发布状态时间线${snap.eventsTruncated ? '（最近 30 条）' : ''}`}>
@@ -198,7 +198,7 @@ export function WorldStatePanel({ snap, error }: { snap: WorldSnapshot | null; e
                     : 'color-mix(in srgb, var(--warning) 8%, transparent)',
                 }}
               >
-                <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{fmt(event.scheduledAt)}</span>
+                <span className="tabular-nums text-[10px]" style={{ color: 'var(--text-muted)' }}>{fmt(event.scheduledAt)}</span>
                 <span style={{ color: event.status === 'published' ? 'var(--success)' : 'var(--warning)' }}>
                   {event.status === 'published' ? '已发布' : '计划中'}
                 </span>
@@ -220,7 +220,7 @@ export function WorldStatePanel({ snap, error }: { snap: WorldSnapshot | null; e
             {snap.executions.map((item) => (
               <div key={item.id} className="rounded border px-2 py-1.5 text-[11px]" style={{ borderColor: 'var(--border-color)' }}>
                 <div style={{ color: 'var(--text-primary)' }}>{item.action} · {item.reason}</div>
-                <div className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{fmt(item.attemptedAt)} · event {item.eventId.slice(0, 12)}</div>
+                <div className="tabular-nums text-[10px]" style={{ color: 'var(--text-muted)' }}>{fmt(item.attemptedAt)} · event {item.eventId.slice(0, 12)}</div>
               </div>
             ))}
           </div>
@@ -361,14 +361,14 @@ export function WorldStatePanel({ snap, error }: { snap: WorldSnapshot | null; e
             {snap.relationship.map((item) => (
               <div key={item.subjectId} className="rounded border px-2 py-1.5 text-[11px]" style={{ borderColor: 'var(--border-color)' }}>
                 <div style={{ color: 'var(--text-primary)' }}>{item.subjectId} · {item.phase}</div>
-                <div className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>内部连续性信号：{item.signal}/100（诊断值，不是好感度）</div>
+                <div className="tabular-nums text-[10px]" style={{ color: 'var(--text-muted)' }}>内部连续性信号：{item.signal}/100（诊断值，不是好感度）</div>
                 <div style={{ color: 'var(--text-secondary)' }}>{item.note || '（无说明）'}</div>
-                <div className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{fmt(item.updatedAt)}</div>
+                <div className="tabular-nums text-[10px]" style={{ color: 'var(--text-muted)' }}>{fmt(item.updatedAt)}</div>
               </div>
             ))}
           </div>
         )}
-        {snap.relationshipEvents.length > 0 && <details className="mt-2 rounded border px-2 py-1.5 text-[11px]" style={{ borderColor: 'var(--border-color)' }}><summary style={{ color: 'var(--text-secondary)' }}>近期关系依据（{snap.relationshipEvents.length}）</summary><div className="mt-1 space-y-1">{snap.relationshipEvents.map((item) => <div key={`${item.createdAt}:${item.subjectId}:${item.phase}`}><span style={{ color: 'var(--text-primary)' }}>{item.subjectId} · {item.phase} · {item.delta >= 0 ? `+${item.delta}` : item.delta}</span><div style={{ color: 'var(--text-secondary)' }}>{item.note || '（无说明）'}</div><div className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{fmt(item.createdAt)}{item.sourceEventId ? ` · 事件 ${item.sourceEventId}` : ''}</div></div>)}</div></details>}
+        {snap.relationshipEvents.length > 0 && <details className="mt-2 rounded border px-2 py-1.5 text-[11px]" style={{ borderColor: 'var(--border-color)' }}><summary style={{ color: 'var(--text-secondary)' }}>近期关系依据（{snap.relationshipEvents.length}）</summary><div className="mt-1 space-y-1">{snap.relationshipEvents.map((item) => <div key={`${item.createdAt}:${item.subjectId}:${item.phase}`}><span style={{ color: 'var(--text-primary)' }}>{item.subjectId} · {item.phase} · {item.delta >= 0 ?`+${item.delta}` : item.delta}</span><div style={{ color: 'var(--text-secondary)' }}>{item.note || '（无说明）'}</div><div className="tabular-nums text-[10px]" style={{ color: 'var(--text-muted)' }}>{fmt(item.createdAt)}{item.sourceEventId ?` · 事件 ${item.sourceEventId}` : ''}</div></div>)}</div></details>}
       </Section>
 
       <Section title="情绪事件">
@@ -378,7 +378,7 @@ export function WorldStatePanel({ snap, error }: { snap: WorldSnapshot | null; e
               <div key={`${item.createdAt}:${item.label}`} className="rounded border px-2 py-1.5 text-[11px]" style={{ borderColor: 'var(--border-color)' }}>
                 <div style={{ color: 'var(--text-primary)' }}>{item.label} · 强度 {item.intensity}/100</div>
                 <div style={{ color: 'var(--text-secondary)' }}>{item.note || '（无说明）'}</div>
-                <div className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{fmt(item.createdAt)}</div>
+                <div className="tabular-nums text-[10px]" style={{ color: 'var(--text-muted)' }}>{fmt(item.createdAt)}</div>
               </div>
             ))}
           </div>
@@ -406,7 +406,7 @@ export function WorldStatePanel({ snap, error }: { snap: WorldSnapshot | null; e
             <div className="space-y-1">
               {snap.dayScript.slots.map((slot, index) => (
                 <div key={`${slot.hour}:${slot.minute}:${index}`} className="rounded border px-2 py-1.5 text-[11px]" style={{ borderColor: 'var(--border-color)' }}>
-                  <span className="font-mono" style={{ color: 'var(--text-muted)' }}>
+                  <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
                     {String(slot.hour).padStart(2, '0')}:{String(slot.minute).padStart(2, '0')}
                   </span>{' '}
                   <span style={{ color: 'var(--text-primary)' }}>{slot.activity}</span>
@@ -423,7 +423,7 @@ export function WorldStatePanel({ snap, error }: { snap: WorldSnapshot | null; e
           <div className="space-y-1">
             {snap.moments.map((moment) => (
               <div key={moment.id} className="rounded border px-2 py-1.5 text-[11px]" style={{ borderColor: 'var(--border-color)' }}>
-                <div className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{fmt(moment.publishedAt)}</div>
+                <div className="tabular-nums text-[10px]" style={{ color: 'var(--text-muted)' }}>{fmt(moment.publishedAt)}</div>
                 <div style={{ color: 'var(--text-secondary)' }}>{moment.text}</div>
               </div>
             ))}
@@ -446,7 +446,7 @@ export function WorldStatePanel({ snap, error }: { snap: WorldSnapshot | null; e
           <div className="space-y-1">
             {snap.memories.map((memory) => (
               <div key={memory.id} className="flex gap-2 rounded border px-2 py-1 text-[11px]" style={{ borderColor: 'var(--border-color)' }}>
-                <span className="shrink-0 font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{memory.scope === 'role' ? '人物' : '共享'} · {memory.category}</span>
+                <span className="shrink-0 tabular-nums text-[10px]" style={{ color: 'var(--text-muted)' }}>{memory.scope === 'role' ? '人物' : '共享'} · {memory.category}</span>
                 <span style={{ color: 'var(--text-secondary)' }}>{memory.content}</span>
               </div>
             ))}

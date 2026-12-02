@@ -3,10 +3,13 @@
  */
 
 import { useEffect, useState, type ChangeEvent } from 'react'
-import { SelectField } from '../foundation/SelectField'
-import { TextField } from '../foundation/TextField'
 import { ActionButton } from '../foundation/ActionButton'
+import { Badge } from '../foundation/Badge'
 import { CheckboxField } from '../foundation/CheckboxField'
+import { InlineNotice } from '../foundation/InlineNotice'
+import { SelectField } from '../foundation/SelectField'
+import { SurfaceCard } from '../foundation/SurfaceCard'
+import { TextField } from '../foundation/TextField'
 
 export interface PlaygroundToolInfo {
   name: string
@@ -98,72 +101,76 @@ export function ToolRunPanel({ tools }: { tools: PlaygroundToolInfo[] }) {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-3" data-testid="tool-run">
-      {tools.length === 0 ? (
-        <div className="text-sm" style={{ color: 'var(--text-muted)' }}>加载工具列表中…</div>
-      ) : (
-        <>
-          <label className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            工具
-            <SelectField
-              value={name}
-              onChange={(e) => onPick(e.target.value)}
-              className="mt-1 w-full px-2 py-1.5 font-mono text-xs"
+    <div className="min-w-0 space-y-4" data-testid="tool-run">
+      <SurfaceCard padding="md" className="space-y-4">
+        {tools.length === 0 ? (
+          <div className="text-sm" style={{ color: 'var(--text-muted)' }}>加载工具列表中…</div>
+        ) : (
+          <>
+            <label className="block text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              工具
+              <SelectField
+                value={name}
+                onChange={(e) => onPick(e.target.value)}
+                className="mt-1.5 w-full px-2.5 py-1.5 font-mono text-xs"
+              >
+                {tools.map((t) => (
+                  <option key={t.name} value={t.name}>{t.name}</option>
+                ))}
+              </SelectField>
+            </label>
+            {selected && (
+              <p className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                <span>{selected.description}</span>
+                {selected.metadata.isDestructive && (
+                  <Badge tone="danger">破坏性</Badge>
+                )}
+              </p>
+            )}
+            <label className="block text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              参数 JSON
+              <TextField
+                appearance="outlined"
+                multiline
+                value={argsJson}
+                onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setArgsJson(e.target.value)}
+                rows={8}
+                className="mt-1.5 w-full resize-none px-2.5 py-2 font-mono text-xs"
+              />
+            </label>
+            <label className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              <CheckboxField
+                checked={confirmRisk}
+                onChange={(e) => setConfirmRisk(e.target.checked)}
+              />
+              <span>我了解风险，确认执行（破坏性或需审批时必选）</span>
+            </label>
+            <ActionButton
+              variant="solid"
+              disabled={running || !name}
+              onClick={() => void run()}
+              tone="accent"
+              size="md"
             >
-              {tools.map((t) => (
-                <option key={t.name} value={t.name}>{t.name}</option>
-              ))}
-            </SelectField>
-          </label>
-          {selected && (
-            <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-              {selected.description}
-              {selected.metadata.isDestructive && (
-                <span className="ml-2 text-red-400">破坏性</span>
-              )}
-            </p>
-          )}
-          <label className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            参数 JSON
-            <TextField
-              appearance="outlined"
-              multiline
-              value={argsJson}
-              onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setArgsJson(e.target.value)}
-              rows={8}
-              className="mt-1 w-full px-2 py-1.5 font-mono text-xs"
-            />
-          </label>
-          <label className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            <CheckboxField
-              checked={confirmRisk}
-              onChange={(e) => setConfirmRisk(e.target.checked)}
-            />
-            我了解风险，确认执行（破坏性 / 需审批时必选）
-          </label>
-          <ActionButton
-            disabled={running || !name}
-            onClick={() => void run()}
-            tone="accent"
-            size="md"
+              {running ? '执行中…' : '执行工具'}
+            </ActionButton>
+          </>
+        )}
+        {error && (
+          <InlineNotice tone="danger">{error}</InlineNotice>
+        )}
+        {meta && (
+          <p className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>{meta}</p>
+        )}
+        {output && (
+          <pre
+            className="max-h-[40vh] overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] border p-3 font-mono text-xs"
+            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
           >
-            {running ? '执行中…' : '执行工具'}
-          </ActionButton>
-        </>
-      )}
-      {error && (
-        <p className="rounded-lg border px-3 py-2 text-xs" style={{ borderColor: 'var(--danger, #c44)', color: 'var(--danger, #c44)' }}>
-          {error}
-        </p>
-      )}
-      {meta && (
-        <p className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>{meta}</p>
-      )}
-      {output && (
-        <pre className="max-h-[40vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border p-3 font-mono text-xs" style={{ borderColor: 'var(--border-color)', color: 'var(--text-primary)' }}>
-          {output}
-        </pre>
-      )}
+            {output}
+          </pre>
+        )}
+      </SurfaceCard>
     </div>
   )
 }

@@ -3,8 +3,10 @@
  */
 
 import { useState, type ChangeEvent, type KeyboardEvent } from 'react'
-import { TextField } from '../foundation/TextField'
 import { ActionButton } from '../foundation/ActionButton'
+import { InlineNotice } from '../foundation/InlineNotice'
+import { SurfaceCard } from '../foundation/SurfaceCard'
+import { TextField } from '../foundation/TextField'
 
 interface PromptInfo {
   full: string
@@ -83,94 +85,97 @@ export function PromptLabPanel({
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-3" data-testid="prompt-lab">
-      <div className="flex flex-wrap gap-2">
-        <ActionButton
-          disabled={loadingProd}
-          onClick={() => void loadProduction()}
-          size="md"
-        >
-          {loadingProd ? '载入中…' : '载入当前实装'}
-        </ActionButton>
-        <ActionButton
-          onClick={() => setSystemPrompt('')}
-          size="md"
-        >
-          清空 System（用默认试验指令）
-        </ActionButton>
-        <ActionButton
-          onClick={resetTurns}
-          size="md"
-          disabled={turns.length === 0}
-        >
-          清空对话轮次
-        </ActionButton>
-      </div>
-      <label className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>
-        System（会话覆盖）
-        <TextField
-          appearance="outlined"
-          multiline
-          value={systemPrompt}
-          onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setSystemPrompt(e.target.value)}
-          rows={6}
-          className="mt-1 w-full px-2 py-1.5 font-mono text-xs"
-          placeholder="空 = 使用默认 playground 指令；不写全局 settings"
-        />
-      </label>
-
-      {turns.length > 0 && (
-        <div
-          className="max-h-56 space-y-2 overflow-y-auto rounded-lg border p-3"
-          style={{ borderColor: 'var(--border-color)', background: 'var(--bg-secondary)' }}
-          data-testid="prompt-lab-transcript"
-        >
-          {turns.map((t, i) => (
-            <div key={`${t.role}-${i}`} className="text-[12px]">
-              <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                {t.role === 'user' ? 'User' : 'Assistant'}
-              </span>
-              <pre className="mt-0.5 whitespace-pre-wrap break-words font-sans" style={{ color: 'var(--text-primary)' }}>
-                {t.content}
-              </pre>
-            </div>
-          ))}
+    <div className="min-w-0 space-y-4" data-testid="prompt-lab">
+      <SurfaceCard padding="md" className="space-y-4">
+        <div className="flex flex-wrap gap-2">
+          <ActionButton
+            disabled={loadingProd}
+            onClick={() => void loadProduction()}
+            size="md"
+          >
+            {loadingProd ? '载入中…' : '载入当前实装'}
+          </ActionButton>
+          <ActionButton
+            onClick={() => setSystemPrompt('')}
+            size="md"
+          >
+            清空 System
+          </ActionButton>
+          <ActionButton
+            onClick={resetTurns}
+            size="md"
+            disabled={turns.length === 0}
+          >
+            清空对话轮次
+          </ActionButton>
         </div>
-      )}
+        <label className="block text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+          System（会话覆盖）
+          <TextField
+            appearance="outlined"
+            multiline
+            value={systemPrompt}
+            onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setSystemPrompt(e.target.value)}
+            rows={6}
+            className="mt-1.5 w-full resize-none px-2.5 py-2 font-mono text-xs"
+            placeholder="留空则使用默认试验指令，不写入全局设置"
+          />
+        </label>
 
-      <label className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>
-        User（下一轮）
-        <TextField
-          appearance="outlined"
-          multiline
-          value={userPrompt}
-          onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setUserPrompt(e.target.value)}
-          rows={3}
-          className="mt-1 w-full px-2 py-1.5 font-mono text-xs"
-          onKeyDown={(e: KeyboardEvent<HTMLTextAreaElement>) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              void run()
-            }
-          }}
-        />
-      </label>
-      <ActionButton
-        disabled={running || !userPrompt.trim()}
-        onClick={() => void run()}
-        tone="accent"
-        size="md"
-      >
-        {running ? '运行中…' : turns.length > 0 ? '继续试跑（带历史）' : '试跑（无工具）'}
-      </ActionButton>
-      {lastMeta && (
-        <p className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>{lastMeta}</p>
-      )}
-      {error && (
-        <p className="rounded-lg border px-3 py-2 text-xs" style={{ borderColor: 'var(--danger, #c44)', color: 'var(--danger, #c44)' }}>
-          {error}
-        </p>
-      )}
+        {turns.length > 0 && (
+          <div
+            className="max-h-56 space-y-2 overflow-y-auto rounded-[var(--radius-md)] border p-3"
+            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}
+            data-testid="prompt-lab-transcript"
+          >
+            {turns.map((t, i) => (
+              <div key={`${t.role}-${i}`} className="text-[12px]">
+                <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  {t.role === 'user' ? 'User' : 'Assistant'}
+                </span>
+                <pre className="mt-0.5 whitespace-pre-wrap break-words font-sans" style={{ color: 'var(--text-primary)' }}>
+                  {t.content}
+                </pre>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <label className="block text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+          User（下一轮）
+          <TextField
+            appearance="outlined"
+            multiline
+            value={userPrompt}
+            onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setUserPrompt(e.target.value)}
+            rows={3}
+            className="mt-1.5 w-full resize-none px-2.5 py-2 font-mono text-xs"
+            onKeyDown={(e: KeyboardEvent<HTMLTextAreaElement>) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                void run()
+              }
+            }}
+          />
+        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <ActionButton
+            variant="solid"
+            disabled={running || !userPrompt.trim()}
+            onClick={() => void run()}
+            tone="accent"
+            size="md"
+          >
+            {running ? '运行中…' : turns.length > 0 ? '继续试跑（带历史）' : '试跑（无工具）'}
+          </ActionButton>
+          {lastMeta && (
+            <span className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>{lastMeta}</span>
+          )}
+        </div>
+        {error && (
+          <InlineNotice tone="danger">{error}</InlineNotice>
+        )}
+      </SurfaceCard>
     </div>
   )
 }

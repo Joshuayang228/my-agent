@@ -35,7 +35,7 @@ export function WardrobeEvidenceContent({ result, loading, error, query, roleId,
           return <>
             <details className="debug-prompt-provenance"><summary>完整字段</summary><dl className="debug-candidate-facts">{wardrobeFields(item, result.timezone).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></details>
             <div className="debug-wardrobe-related">{item.record.links.map(link => <ActionButton key={`${link.view}:${link.id}`} variant="plain" onClick={() => onEvidence(link.view, link.id)}>{link.label}<ArrowUpRight size={14} /></ActionButton>)}</div>
-            <details className="debug-prompt-provenance"><summary>来源与原始记录</summary><p>收录时间不是换装时间；保存状态不证明当前实际穿着。未读引用不判不存在，来源事件不证明购买或穿上时间。本查询不提供图片文件，完整 payload 仅供诊断。</p><p>{item.record.source} · {item.id} · {item.record.roleId}</p><pre>{JSON.stringify(item.record.data, null, 2)}</pre></details>
+            <details className="debug-prompt-provenance"><summary>来源与原始记录</summary><p>{item.record.source} · {item.id} · {item.record.roleId}</p><pre>{JSON.stringify(item.record.data, null, 2)}</pre></details>
           </>
         }} />
     </> : result && <p className="debug-wardrobe-state" role="status">{result.state === 'unavailable' ? '诊断源暂不可用' : '此类证据尚无独立读取源'} · {result.boundary}</p>}

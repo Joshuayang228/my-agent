@@ -13,7 +13,13 @@ const text = (value: unknown) => typeof value === 'string' ? value : ''
 export function projectResidenceRecords(records: readonly DebugEvidenceRecord[]): ProjectedResidence[] {
   return records.map(record => {
     const payload = evidenceObject(record.data.payload)
-    const kind = record.kind === 'furniture' ? 'object' : record.kind === 'home' && (payload.recordType === 'residence' || payload.recordType === 'space') ? payload.recordType : 'unknown'
+    const kind = record.kind === 'furniture'
+      ? 'object'
+      : record.kind === 'home' && (payload.recordType === 'residence' || payload.recordType === 'space')
+        ? payload.recordType
+        : record.kind === 'home' && payload.recordType === undefined && !payload.residenceId
+          ? 'residence'
+          : 'unknown'
     const field = kind === 'space' ? 'residenceId' : kind === 'object' ? 'spaceId' : undefined
     let parentId: string | undefined, parentIssue: string | undefined
     if (field && payload[field] !== undefined) {

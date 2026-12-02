@@ -42,6 +42,14 @@ export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTest
     mounted.current = true
     return () => { mounted.current = false; testRequests.current.clear(); fetchRequests.current.clear() }
   }, [])
+  // 背景：从聊天页「管理模型设置…」直达模型页时，本组件会在 settings.get() 异步返回前先以空快照挂载。
+  // 设计意图：监听外部 connectionsRaw / routesRaw 变化同步到本地列表状态，避免直达模型页永久停留在空态。
+  // 关键约束：保存进行中（saving.current）跳过覆盖；仅同步已持久化列表，不清空用户当前编辑草稿。
+  useEffect(() => {
+    if (saving.current) return
+    setConnections(parse<ModelConnectionProfile[]>(connectionsRaw, []).map(withModels))
+    setRoutes(parse<ModelRouteProfile[]>(routesRaw, []))
+  }, [connectionsRaw, routesRaw])
   const [testState, setTestState] = useState<Record<string, 'idle' | 'testing' | 'success' | 'error'>>({})
   const [testError, setTestError] = useState<Record<string, string>>({})
   const [fetchState, setFetchState] = useState<Record<string, 'idle' | 'loading' | 'success' | 'error' | 'unsupported'>>({})
@@ -221,6 +229,15 @@ export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTest
     const next = [...routes, { purpose, connectionId, model, enabled: true }]
     await persist(connections, next)
   }
+  const reorderRoute = async (purpose: ModelRoutePurpose, fromIndex: number, toIndex: number) => {
+    const current = routes.filter((item) => item.purpose === purpose)
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= current.length || toIndex >= current.length) return
+    const nextPurpose = [...current]
+    const [moved] = nextPurpose.splice(fromIndex, 1)
+    nextPurpose.splice(toIndex, 0, moved)
+    const next = [...routes.filter((item) => item.purpose !== purpose), ...nextPurpose]
+    await persist(connections, next)
+  }
   const moveRoute = async (purpose: ModelRoutePurpose, index: number, direction: -1 | 1) => {
     const current = routes.filter((item) => item.purpose === purpose)
     const target = index + direction
@@ -235,12 +252,16 @@ export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTest
     editing={editing !== 'new'} busy={busy} hasApiKey={draft.hasApiKey} onChange={changeDraft}
     onCancel={() => { setEditing(null); setDraft({ id: '', name: '', baseUrl: '', model: '', apiKey: '', enabled: true }) }} onSave={() => void saveDraft()} />
 
-  return <fieldset disabled={busy} className="m-0 min-w-0 space-y-4 border-0 p-0" data-testid="settings-model-routing" aria-busy={busy}>
+  // 背景：SettingsPanel 用 LAYOUT_CLASSES.section（space-y-[...]）分隔模型路由区块与下方的“高级设置”卡片。
+  // 设计意图：移除 fieldset 上的 m-0（fieldset 默认边距已由 Preflight 重置，无需手写 m-0 清零）。
+  // 关键约束：Tailwind v4 的 space-y-* 经 :where(...) 编译为零权重，切勿恢复 m-0，否则会覆盖父级区块间距导致两张卡片贴死。
+  return <fieldset disabled={busy} className="min-w-0 space-y-4 border-0 p-0" data-testid="settings-model-routing" aria-busy={busy}>
     <ModelUsageArrangements purposes={PURPOSES} routes={routes} disabled={busy}
       options={available.map(({ connection, value, model }) => ({ value, label: `${connection.name} · ${model}` }))}
       routeLabel={route => `${connections.find(item => item.id === route.connectionId)?.name || route.connectionId} · ${route.model}`}
       onAdd={(purpose, value) => { void addRoute(purpose, value) }}
       onMove={(purpose, index, direction) => { void moveRoute(purpose, index, direction) }}
+      onReorder={(purpose, fromIndex, toIndex) => { void reorderRoute(purpose, fromIndex, toIndex) }}
       onToggle={route => { void persist(connections, routes.map(item => item === route ? { ...item, enabled: !item.enabled } : item)) }}
       onRemove={route => { void persist(connections, routes.filter(item => item !== route)) }} />
     <ModelConnectionList count={connections.length} onAdd={openAdd} disabled={busy || editing !== null}>

@@ -23,10 +23,10 @@ export function MemoryEvidenceContent({ result, loading, error, query, roleId, s
     {result?.issues.map((issue, index) => <p className="debug-memory-state" role="status" key={index}>{issue}；其余来源保留，不能认定列表完整。</p>)}
     {result?.state === 'ready' ? <>
       {missing && <p className="debug-memory-state" role="status">引用记忆未在当前人物范围返回，未选择其他条目代替。</p>}
-      {records.length > 0 && <p className="debug-memory-caption">{Boolean(query || category !== 'all') && `${matches.length} 项匹配 · `}{records.length} 条当前已读记忆 · 总数未知；共享条目会随人物范围保留。</p>}
-      {!matches.length && <p className="debug-memory-state" role="status">{records.length ? '当前已读范围没有匹配的记忆。' : '当前查询没有已读记忆，不代表系统没有长期记忆。'}</p>}
+      {records.length > 0 && <p className="debug-memory-caption">{Boolean(query || category !== 'all') && `命中 ${matches.length} 条 · `}已加载 {records.length} 条记忆（含全局共享条目）</p>}
+      {!matches.length && <p className="debug-memory-state" role="status">{records.length ? '当前筛选下没有匹配的记忆。' : '当前范围暂无已保存的长期记忆。'}</p>}
       <MemoryReading records={matches} allRecords={records} selectedId={selectedId} onSelect={setSelectedId} timezone={result.timezone} afterList={result.hasMore && result.nextCursor && <ActionButton disabled={loading || Boolean(error)} onClick={onNext}>读取下一页记忆</ActionButton>} renderActions={record => record.links.map(link => <ActionButton key={`${link.view}:${link.id}`} variant="plain" onClick={() => onEvidence(link.view, link.id)}>{link.label}</ActionButton>)} />
-      <details className="debug-memory-source"><summary>查询边界与关联入口</summary><p>当前查询按人物包含本桶与显式共享条目，不改写记忆，也不证明已召回或注入。画像查询的非反馈资料可跨桶读取，范围与本页不同。</p><p>{result.boundary}</p><ActionButton variant="plain" onClick={() => onEvidence('profile', '')}>查看用户画像摘要</ActionButton><ActionButton variant="plain" onClick={() => onEvidence('context', '')}>查看请求保存范围</ActionButton></details>
+      <details className="debug-memory-source"><summary>查询边界与关联入口</summary><p>{result.boundary}</p><ActionButton variant="plain" onClick={() => onEvidence('profile', '')}>查看用户画像摘要</ActionButton><ActionButton variant="plain" onClick={() => onEvidence('context', '')}>查看请求保存范围</ActionButton></details>
     </> : result && <p className="debug-memory-state" role="status">{result.state === 'unavailable' ? '诊断源暂不可用' : '此类证据尚无独立读取源'} · {result.boundary}</p>}
   </section>
 }

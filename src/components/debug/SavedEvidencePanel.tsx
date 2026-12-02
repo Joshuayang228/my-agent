@@ -1,10 +1,11 @@
-import { useEffect, useState, type ChangeEvent } from 'react'
+import { useEffect, useState } from 'react'
 import type { DebugEvidenceScope } from '../../shared/types'
 import type { DiagnosticHistoryRecord, DiagnosticHistoryResult } from '../../shared/debug-history'
 import type { ProactiveEvidenceResult } from '../../shared/proactive-evidence'
 import { ActionButton } from '../foundation/ActionButton'
+import { CheckboxField } from '../foundation/CheckboxField'
+import { DateField } from '../foundation/DateField'
 import { SelectField } from '../foundation/SelectField'
-import { TextField } from '../foundation/TextField'
 import { HistoryEvidenceReading, ProactiveDeliveryReading } from './HistoryEvidenceReading'
 
 type SavedResult = DiagnosticHistoryResult | ProactiveEvidenceResult
@@ -57,6 +58,8 @@ export function SavedEvidencePanel({ view, roleId, scope, onRoleChange, revision
   const [spanTrail, setSpanTrail] = useState<string[]>([])
   const focusId = spanTrail.at(-1) ?? targetId
   const [date, setDate] = useState('')
+  const [hideIdleLife, setHideIdleLife] = useState(true)
+  const [onlyErrors, setOnlyErrors] = useState(false)
   const [selected, setSelected] = useState<{ key: string; id?: string }>()
   const key = JSON.stringify([view, roleId, date, focusId])
   const source = useSavedPages(key, revision, async cursor => {
@@ -70,15 +73,49 @@ export function SavedEvidencePanel({ view, roleId, scope, onRoleChange, revision
     if (end) end.setDate(end.getDate() + 1)
     return window.electronAPI.debug.historyQuery({ kind: spanTrail.length ? 'span' : view === 'events' ? 'event' : 'span', roleId, from, to: end ? end.getTime() - 1 : undefined, recordId: focusId, cursor })
   })
+
+  const rawHistory = view !== 'proactive' ? (source.result as DiagnosticHistoryResult | undefined) : undefined
+  const isIdleLifeRecord = (record: DiagnosticHistoryRecord) => (
+    record.operation === 'life_tick'
+    && (record.status === 'ok' || (view === 'events' && record.status === 'running'))
+    && (record.durationMs ?? 0) < 1000
+  )
+  const idleLifeCount = rawHistory?.state === 'ready' ? rawHistory.records.filter(isIdleLifeRecord).length : 0
+  const errorCount = rawHistory?.state === 'ready'
+    ? rawHistory.records.filter((record) => record.status === 'error' || record.status === 'interrupted').length
+    : 0
+  const filteredHistory: DiagnosticHistoryResult | undefined = rawHistory?.state === 'ready' && (hideIdleLife || onlyErrors)
+    ? {
+        ...rawHistory,
+        records: rawHistory.records.filter((record) => {
+          if (hideIdleLife && isIdleLifeRecord(record)) return false
+          if (onlyErrors && record.status !== 'error' && record.status !== 'interrupted') return false
+          return true
+        }),
+      }
+    : rawHistory
+
   return <section className="debug-history-reading" data-testid={`saved-evidence-${view}`}>
     {targetId && !spanTrail.length && onClearTarget && <ActionButton variant="plain" onClick={onClearTarget}>返回全部记录</ActionButton>}
     {spanTrail.length > 0 && <ActionButton variant="plain" onClick={() => setSpanTrail(trail => trail.slice(0, -1))}>返回上一记录范围</ActionButton>}
-    <div className="debug-candidate-toolbar">
+    <div className="debug-candidate-toolbar gap-3">
       {scope && onRoleChange && <label>人物<SelectField aria-label="诊断人物" value={roleId} onChange={event => { setSpanTrail([]); onRoleChange(event.target.value) }}>{scope.roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</SelectField></label>}
-      {!focusId && <label>本机日期<TextField appearance="outlined" type="date" aria-label="保存记录日期" value={date} onChange={(event: ChangeEvent<HTMLInputElement>) => setDate(event.target.value)} /></label>}
+      {!focusId && <DateField aria-label="保存记录日期" value={date} onChange={setDate} />}
+      {view !== 'proactive' && !focusId && (
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
+            <CheckboxField checked={onlyErrors} onChange={(event) => setOnlyErrors(event.target.checked)} />
+            <span>仅看异常{errorCount > 0 ? ` (${errorCount})` : ''}</span>
+          </label>
+          <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
+            <CheckboxField checked={hideIdleLife} onChange={(event) => setHideIdleLife(event.target.checked)} />
+            <span>隐藏空转生活推进{idleLifeCount > 0 ? ` (${idleLifeCount})` : ''}</span>
+          </label>
+        </div>
+      )}
     </div>
     {source.loading && source.result && <p role="status">正在刷新；下方保留上次记录。</p>}
-    {view === 'proactive' ? <ProactiveDeliveryReading key={key} result={source.result as ProactiveEvidenceResult | undefined} state={source.state} onRetry={source.retry} targetId={targetId} onEvidence={onEvidence} /> : <HistoryEvidenceReading result={source.result as DiagnosticHistoryResult | undefined} state={source.state} selectedId={selected?.key === key ? selected.id : focusId} onSelect={id => setSelected({ key, id })} onRetry={source.retry} onCall={onCall} onEvidence={onEvidence} onSpan={(record, spanId) => setSpanTrail(trail => [...trail, `${record.processRunId}:span:${spanId}`])} />}
+    {view === 'proactive' ? <ProactiveDeliveryReading key={key} result={source.result as ProactiveEvidenceResult | undefined} state={source.state} onRetry={source.retry} targetId={targetId} onEvidence={onEvidence} /> : <HistoryEvidenceReading result={filteredHistory} state={source.state} selectedId={selected?.key === key ? selected.id : focusId} onSelect={id => setSelected({ key, id })} onRetry={source.retry} onCall={onCall} onEvidence={onEvidence} onSpan={(record, spanId) => setSpanTrail(trail => [...trail, `${record.processRunId}:span:${spanId}`])} />}
     {source.result?.state === 'ready' && source.result.hasMore && <ActionButton disabled={source.loading} onClick={source.more}>读取更早记录</ActionButton>}
   </section>
 }

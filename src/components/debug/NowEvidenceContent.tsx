@@ -18,7 +18,7 @@ export function NowEvidenceContent({ result, loading, error, roleId, scope, targ
   result: DebugEvidenceResult | null; loading: boolean; error: string; roleId: string; scope?: DebugEvidenceScope | null; targetId?: string
   onRoleChange?: (id: string) => void; onRetry: () => void; onEvidence: (view: DebugEvidenceView, id: string) => void
 }) {
-  const [expanded, setExpanded] = useState(Boolean(targetId))
+  const [expanded, setExpanded] = useState(true)
   const record = result?.records.find(record => !targetId || record.id === targetId)
   const world = evidenceObject(record?.data.world)
   const warning = worldSnapshotIssue(record?.data.world, record?.data.storedWorld)

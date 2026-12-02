@@ -1,250 +1,305 @@
 /**
- * 对话内 Debug 右侧栏（M32-G7）：LLM 调用链摘要。
- * 与全页 Debug Console 无关；打开后贴在 Chat 右侧。
+ * 对话侧边 Turn 级 Debug 抽屉（一套引擎，两个视口）。
  *
- * 侧栏只展示一次模型调用一行，流式 text/thinking 等高频事件仍留给全页
- * Debug Console，避免产品侧栏被实现细节淹没。
+ * 背景：旧版平铺 19 条 HTTP 记录、正序且无正文，既与全局 2.0 调用链底座分叉，也难以对应当前对话轮次。
+ * 设计意图：直接消费 `unified-trace-timeline.ts` 与 `LLMCallDetailView`，按「回合（Turn）」倒序聚合
+ * 主回复、工具步骤与后台副作用，并主动标出高上下文输入/报错/低缓存命中等反常，点击任意步骤原地看完整详情。
+ * 关键约束：复用 Foundation 原语（ActionButton / IconButton / Badge / Tooltip）；不维护第二套日志解析逻辑。
  */
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Activity,
-  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  ArrowUpRight,
   CheckCircle2,
-  Check,
   ChevronRight,
-  Copy,
   Download,
-  LoaderCircle,
+  Loader2,
+  Sparkles,
   Trash2,
+  Wrench,
   X,
+  AlertCircle,
 } from 'lucide-react'
-import type { LLMCallDetail, LLMCallSummary } from '../../shared/types'
+import type { DiagnosticHistoryRecord } from '../../shared/debug-history'
+import type { DebugTraceSpan } from '../../shared/debug-traces'
+import type { LLMCallSummary } from '../../shared/types'
+import { formatLLMCallerLabel } from '../../shared/llm-callers'
 import { ActionButton } from '../foundation/ActionButton'
-import { ConfirmPanel } from '../foundation/ConfirmPanel'
+import { Badge } from '../foundation/Badge'
 import { IconButton } from '../foundation/IconButton'
+import { Tooltip } from '../foundation/Tooltip'
 import {
-  formatDuration,
-  formatTokenK,
-  type ConversationDebugCall,
-} from './conversation-debug'
+  buildUnifiedTraceTimeline,
+  detectTurnAnomalies,
+  type UnifiedSpanNode,
+  type UnifiedTraceTask,
+} from '../debug/unified-trace-timeline'
+import { LLMCallDetailView } from '../debug/LLMCallDetailView'
+import { formatDuration, formatTokenK } from './conversation-debug'
 
-function splitModel(model: string): { provider: string; name: string } {
-  const separator = model.indexOf('/')
-  if (separator <= 0) return { provider: 'LLM', name: model }
-  return { provider: model.slice(0, separator), name: model.slice(separator + 1) }
+function formatTimeHMS(ts: number): string {
+  const d = new Date(ts)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
-function StatusIcon({ status }: { status: ConversationDebugCall['status'] }) {
+function StatusIcon({ status }: { status: UnifiedSpanNode['status'] }) {
   if (status === 'running') {
-    return <LoaderCircle size={12} className="animate-spin" style={{ color: 'var(--warning)' }} />
+    return <Loader2 size={13} className="shrink-0 animate-spin" style={{ color: 'var(--accent)' }} aria-hidden="true" />
   }
-  if (status === 'error') {
-    return <AlertCircle size={12} style={{ color: 'var(--danger)' }} />
+  if (status === 'error' || status === 'interrupted') {
+    return <AlertCircle size={13} className="shrink-0" style={{ color: 'var(--danger)' }} aria-hidden="true" />
   }
-  return <CheckCircle2 size={12} style={{ color: 'var(--success)' }} />
+  return <CheckCircle2 size={13} className="shrink-0" style={{ color: 'var(--success)' }} aria-hidden="true" />
 }
 
-function statusLabel(status: ConversationDebugCall['status']): string {
-  if (status === 'running') return '运行中…'
-  if (status === 'error') return '失败'
-  return '成功'
+function resolveStepCallId(node: UnifiedSpanNode): string | null {
+  if (node.llmSummary?.id) return node.llmSummary.id
+  if (node.spanType === 'llm_request') return node.spanId
+  return null
 }
 
-function fromStoredCall(record: LLMCallSummary): ConversationDebugCall {
-  return {
-    id: record.id,
-    startedAt: record.startedAt,
-    finishedAt: record.endedAt,
-    durationMs: record.durationMs,
-    model: record.provider ? `${record.provider}/${record.model}` : record.model,
-    caller: record.caller,
-    status: record.status === 'pending' ? 'running' : record.status,
-    promptTokens: record.promptTokens,
-    completionTokens: record.completionTokens,
-    toolCount: record.toolCallCount,
-    toolNames: [],
-    error: record.error,
-  }
-}
-
-function DetailRow({
-  label,
-  value,
-  multiline = false,
+function TurnCard({
+  task,
+  onInspectCall,
 }: {
-  label: string
-  value: string
-  /** 长正文：与元数据同行排版，可滚动，不另起「卡片块」 */
-  multiline?: boolean
+  task: UnifiedTraceTask
+  onInspectCall: (callId: string, title: string) => void
 }) {
-  return (
-    <div className="flex gap-3 text-[10px] leading-relaxed">
-      <span className="w-12 shrink-0" style={{ color: 'var(--text-muted)' }}>{label}</span>
-      <span
-        className={`min-w-0 flex-1 break-all select-text ${multiline ? 'max-h-32 overflow-auto whitespace-pre-wrap scrollbar-hover' : ''}`}
-        style={{ color: 'var(--text-secondary)' }}
+  const anomalies = useMemo(() => detectTurnAnomalies(task), [task])
+  const title = task.turnIndex
+    ? `第 ${task.turnIndex} 轮 · ${formatLLMCallerLabel(task.root.caller)}`
+    : formatLLMCallerLabel(task.root.caller)
+
+  const inspectableSteps = useMemo(() => {
+    const fromSteps = task.steps.map((s) => s.node)
+    if (fromSteps.length > 0) return fromSteps
+    return [task.root]
+  }, [task])
+
+  // 单步且无后台副作用时：不做多余折叠套娃，整张卡片点击直接进入详情。
+  const singleStepNode = inspectableSteps.length === 1 && task.linkedTasks.length === 0 ? inspectableSteps[0] : null
+  const singleCallId = singleStepNode ? resolveStepCallId(singleStepNode) : null
+
+  if (singleStepNode && singleCallId) {
+    const summary = singleStepNode.llmSummary
+    const cachePct = summary && summary.cacheReadTokens > 0
+      ? Math.round((summary.cacheReadTokens / Math.max(1, summary.promptTokens)) * 100)
+      : null
+    return (
+      <ActionButton
+        variant="plain"
+        onClick={() => onInspectCall(singleCallId, title)}
+        data-testid="chat-debug-turn-card"
+        className="flex !h-auto !min-h-0 w-full flex-col !items-stretch gap-1.5 rounded-[var(--radius-md)] border px-3 py-2.5 text-left transition-colors"
+        style={{
+          borderColor: task.hasError
+            ? 'color-mix(in srgb, var(--danger) 40%, var(--border-subtle))'
+            : 'var(--border-subtle)',
+          background: 'var(--card-bg)',
+        }}
       >
-        {value}
-      </span>
-    </div>
-  )
-}
+        <div className="flex min-w-0 items-center gap-2 leading-5">
+          <StatusIcon status={task.root.status} />
+          <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium leading-5" style={{ color: 'var(--text-primary)' }}>
+            {title}
+          </span>
+          <span className="shrink-0 text-[11px] leading-5 tabular-nums" style={{ color: 'var(--text-muted)' }}>
+            {formatTimeHMS(task.root.startedAt)}
+          </span>
+          <ChevronRight size={13} className="shrink-0" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+        </div>
 
-function CallRow({
-  call,
-  index,
-  expanded,
-  onToggle,
-  detail,
-  detailLoading,
-}: {
-  call: ConversationDebugCall
-  index: number
-  expanded: boolean
-  onToggle: () => void
-  detail?: LLMCallDetail | null
-  detailLoading: boolean
-}) {
-  const model = splitModel(call.model)
-  const [copied, setCopied] = useState(false)
-  const timestamp = new Date(call.startedAt).toLocaleTimeString('zh-CN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  })
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-5 text-[11.5px] leading-5 tabular-nums" style={{ color: 'var(--text-muted)' }}>
+          {task.primaryModel && (
+            <span className="truncate font-medium" style={{ color: 'var(--text-secondary)' }}>
+              {task.primaryModel}
+            </span>
+          )}
+          {summary && <span>↑{formatTokenK(summary.promptTokens)} ↓{formatTokenK(summary.completionTokens)}</span>}
+          {cachePct !== null && <span>缓存 {cachePct}%</span>}
+          {task.root.durationMs !== undefined && task.root.durationMs > 0 && (
+            <span>{formatDuration(task.root.durationMs)}</span>
+          )}
+          {task.totalToolCalls > 0 && (
+            <span className="inline-flex items-center gap-1">
+              <Wrench size={11} aria-hidden="true" />
+              {task.totalToolCalls} 工具
+            </span>
+          )}
+        </div>
+
+        {anomalies.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pl-5 pt-0.5">
+            {anomalies.map((item) => (
+              <span key={item.id} title={item.detail}>
+                <Badge tone={item.tone === 'danger' ? 'danger' : item.tone === 'warning' ? 'accent' : 'neutral'}>
+                  {item.tone !== 'neutral' && <AlertTriangle size={11} aria-hidden="true" />}
+                  {item.label}
+                </Badge>
+              </span>
+            ))}
+          </div>
+        )}
+      </ActionButton>
+    )
+  }
 
   return (
     <div
-      className="border-b transition-colors"
-      style={{ borderColor: 'var(--border-subtle)', background: expanded ? 'var(--hover-overlay)' : undefined }}
-      data-testid="conversation-debug-call"
+      className="rounded-[var(--radius-md)] border"
+      style={{
+        borderColor: task.hasError
+          ? 'color-mix(in srgb, var(--danger) 40%, var(--border-subtle))'
+          : 'var(--border-subtle)',
+        background: 'var(--card-bg)',
+      }}
+      data-testid="chat-debug-turn-card"
     >
-      <ActionButton
-        type="button"
-        onClick={onToggle}
-        className="h-auto min-h-0 w-full justify-start gap-2 rounded-none border-0 px-3 py-2 text-left"
-        style={{ color: 'inherit' }}
-      >
-        <span className="w-4 shrink-0 pt-0.5 text-right font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-          {index + 1}
-        </span>
-        <span className="shrink-0 pt-0.5">
-          <StatusIcon status={call.status} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span
-              className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
-              style={{ color: 'var(--accent-fg)', background: 'var(--accent-subtle)' }}
-            >
-              {call.caller === 'main' ? '主对话' : (call.caller || '辅助调用')}
-            </span>
-            <ChevronRight
-              size={10}
-              className={`shrink-0 transition-transform ${expanded ? 'rotate-90' : ''}`}
-              style={{ color: 'var(--text-muted)' }}
-            />
-            <span className="truncate font-mono text-[11px]" style={{ color: 'var(--text-primary)' }} title={call.model}>
-              {model.name}
-            </span>
-            <span className="ml-auto shrink-0 text-[10px]" style={{ color: 'var(--text-muted)' }}>{timestamp}</span>
+      <div className="flex flex-col gap-1.5 px-3 py-2.5">
+        <div className="flex min-w-0 items-center gap-2 leading-5">
+          <StatusIcon status={task.root.status} />
+          <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium leading-5" style={{ color: 'var(--text-primary)' }}>
+            {title}
           </span>
-          <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
-            <span>{model.provider}</span>
-            {call.status !== 'running' && (
-              <>
-                <span>·</span>
-                <span className="font-mono">
-                  ↑{formatTokenK(call.promptTokens)} ↓{formatTokenK(call.completionTokens)}
-                </span>
-                <span>·</span>
-                <span>{formatDuration(call.durationMs)}</span>
-              </>
-            )}
-            {(call.toolCount ?? call.toolNames.length) > 0 && (
-              <>
-                <span>·</span>
-                <span>{call.toolCount ?? call.toolNames.length} 个工具</span>
-              </>
-            )}
+          <span className="shrink-0 text-[11px] leading-5 tabular-nums" style={{ color: 'var(--text-muted)' }}>
+            {formatTimeHMS(task.root.startedAt)}
           </span>
-        </span>
-      </ActionButton>
+        </div>
 
-      {expanded && (
-        <div
-          className="space-y-1.5 border-t px-3 pb-2.5 pl-12 pt-2"
-          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)' }}
-        >
-          <DetailRow label="模型" value={call.model} />
-          <DetailRow label="调用者" value={call.caller === 'main' ? '主对话 (main)' : (call.caller || '辅助调用')} />
-          <DetailRow label="状态" value={statusLabel(call.status)} />
-          {call.status !== 'running' && (
-            <>
-              <DetailRow label="耗时" value={formatDuration(call.durationMs)} />
-              <DetailRow label="输入" value={`${formatTokenK(call.promptTokens)} tokens`} />
-              <DetailRow label="输出" value={`${formatTokenK(call.completionTokens)} tokens`} />
-            </>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-5 text-[11.5px] leading-5 tabular-nums" style={{ color: 'var(--text-muted)' }}>
+          {task.primaryModel && (
+            <span className="truncate font-medium" style={{ color: 'var(--text-secondary)' }}>
+              {task.primaryModel}
+            </span>
           )}
-          {(call.toolCount ?? call.toolNames.length) > 0 && (
-            <DetailRow
-              label="工具"
-              value={call.toolNames.length > 0 ? call.toolNames.join('、') : `${call.toolCount} 次工具调用`}
-            />
+          {task.root.durationMs !== undefined && task.root.durationMs > 0 && (
+            <span>{formatDuration(task.root.durationMs)}</span>
           )}
-          {call.error && (
-            <div
-              className="mt-1 rounded px-2 py-1.5 text-[10px] leading-relaxed"
-              style={{
-                color: 'var(--danger)',
-                background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
-                border: '1px solid color-mix(in srgb, var(--danger) 18%, transparent)',
-              }}
-            >
-              {call.error}
-            </div>
+          {task.totalTokens > 0 && (
+            <span>{formatTokenK(task.totalTokens)} tokens</span>
           )}
-          {detailLoading && <DetailRow label="详情" value="正在读取 Debug 正文…" />}
-          {detail && (
-            <>
-              <DetailRow
-                label="请求"
-                value={`${Array.isArray(detail.requestMessages) ? detail.requestMessages.length : 0} 条消息 · ${Array.isArray(detail.requestTools) ? detail.requestTools.length : 0} 个工具`}
-              />
-              {detail.responseReasoning && (
-                <DetailRow label="思考" value={detail.responseReasoning} multiline />
-              )}
-              {detail.responseContent ? (
-                <DetailRow label="正文" value={detail.responseContent} multiline />
-              ) : detail.status === 'success' && detail.responseReasoning ? (
-                <DetailRow label="正文" value="（空 — 可能被 thinking 占满 max_tokens）" />
-              ) : null}
-              <div className="mt-1 flex gap-1.5">
-                <ActionButton
-                  type="button"
-                  className="gap-1"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(JSON.stringify(detail, null, 2)).then(() => {
-                      setCopied(true)
-                      window.setTimeout(() => setCopied(false), 1200)
-                    }).catch(() => {})
-                  }}
-                >
-                  {copied ? <Check size={10} /> : <Copy size={10} />}
-                  {copied ? '已复制' : '复制 JSON'}
-                </ActionButton>
-                <ActionButton
-                  type="button"
-                  onClick={() => { void window.electronAPI?.debug.llmLogExport(call.id) }}
-                >
-                  导出 JSON
-                </ActionButton>
-              </div>
-            </>
+          {task.totalToolCalls > 0 && (
+            <span className="inline-flex items-center gap-1">
+              <Wrench size={11} aria-hidden="true" />
+              {task.totalToolCalls} 工具
+            </span>
+          )}
+          {task.linkedTasks.length > 0 && (
+            <span className="inline-flex items-center gap-1">
+              <Sparkles size={11} aria-hidden="true" />
+              {task.linkedTasks.length} 后台
+            </span>
           )}
         </div>
-      )}
+
+        {anomalies.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pl-5 pt-0.5">
+            {anomalies.map((item) => (
+              <span key={item.id} title={item.detail}>
+                <Badge tone={item.tone === 'danger' ? 'danger' : item.tone === 'warning' ? 'accent' : 'neutral'}>
+                  {item.tone !== 'neutral' && <AlertTriangle size={11} aria-hidden="true" />}
+                  {item.label}
+                </Badge>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-2 border-t px-3 py-2" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div className="space-y-1">
+          {inspectableSteps.map((node) => {
+            const callId = resolveStepCallId(node)
+            const summary = node.llmSummary
+            const label = summary ? formatLLMCallerLabel(summary.caller) : node.title
+            const rowMeta = [
+              summary ? `↑${formatTokenK(summary.promptTokens)} ↓${formatTokenK(summary.completionTokens)}` : null,
+              summary && summary.cacheReadTokens > 0
+                ? `缓存 ${Math.round((summary.cacheReadTokens / Math.max(1, summary.promptTokens)) * 100)}%`
+                : null,
+              node.durationMs ? formatDuration(node.durationMs) : null,
+            ].filter(Boolean).join(' · ')
+
+            if (callId) {
+              return (
+                <ActionButton
+                  key={node.spanId}
+                  variant="plain"
+                  onClick={() => onInspectCall(callId, label)}
+                  className="flex !h-auto !min-h-0 w-full items-center !justify-between gap-2 rounded-[var(--radius-sm)] !border-0 px-2 py-1.5 text-left"
+                  style={{ background: 'color-mix(in srgb, var(--bg-secondary) 70%, transparent)' }}
+                >
+                  <span className="flex min-w-0 items-center gap-1.5 leading-5">
+                    <StatusIcon status={node.status} />
+                    <span className="truncate text-[12px] font-medium leading-5" style={{ color: 'var(--text-primary)' }}>
+                      {label}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5 text-[11px] leading-5 tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                    <span>{rowMeta}</span>
+                    <ChevronRight size={12} aria-hidden="true" />
+                  </span>
+                </ActionButton>
+              )
+            }
+
+            return (
+              <div
+                key={node.spanId}
+                className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2 py-1 text-[11.5px] leading-5"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <StatusIcon status={node.status} />
+                  <span className="truncate">{label}</span>
+                </span>
+                {rowMeta && <span className="shrink-0 text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>{rowMeta}</span>}
+              </div>
+            )
+          })}
+        </div>
+
+        {task.linkedTasks.length > 0 && (
+          <div className="space-y-1.5 border-t pt-2" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="text-[11px] font-medium leading-4" style={{ color: 'var(--text-muted)' }}>
+              本轮触发的后台副作用
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {task.linkedTasks.map((linked) => {
+                const targetId = task.linkedTaskTargetIds?.[linked.spanId] ?? resolveStepCallId(linked)
+                const callerLabel = formatLLMCallerLabel(linked.caller)
+                const dur = linked.durationMs ? formatDuration(linked.durationMs) : ''
+                const tok = linked.llmSummary?.totalTokens ? `${formatTokenK(linked.llmSummary.totalTokens)}t` : ''
+                const meta = [dur, tok].filter(Boolean).join(' · ')
+                return (
+                  <ActionButton
+                    key={linked.spanId}
+                    variant="plain"
+                    size="sm"
+                    disabled={!targetId}
+                    onClick={() => {
+                      if (targetId) onInspectCall(targetId, callerLabel)
+                    }}
+                    className="!h-auto !min-h-0 gap-1.5 rounded-[var(--radius-sm)] border px-2 py-1 text-[11.5px] leading-4"
+                    style={{
+                      borderColor: linked.status === 'error' ? 'var(--danger)' : 'var(--border-subtle)',
+                      background: 'var(--bg-secondary)',
+                      color: linked.status === 'error' ? 'var(--danger)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    <span className="font-medium" style={{ color: 'var(--text-primary)' }}>{callerLabel}</span>
+                    {meta && <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>{meta}</span>}
+                  </ActionButton>
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
@@ -252,57 +307,42 @@ function CallRow({
 export function ConversationDebugAside({
   sessionId,
   persistedCalls,
+  historyRecords = [],
+  liveSpans = [],
   persistedLoading = false,
+  onOpenFullDebug,
   onClose,
 }: {
   sessionId?: string | null
   persistedCalls: LLMCallSummary[]
+  historyRecords?: DiagnosticHistoryRecord[]
+  liveSpans?: DebugTraceSpan[]
   persistedLoading?: boolean
+  onOpenFullDebug?: (callId?: string) => void
   onClose: () => void
 }) {
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
-  const [details, setDetails] = useState<Record<string, LLMCallDetail | null>>({})
-  const [detailLoadingIds, setDetailLoadingIds] = useState<Set<string>>(() => new Set())
+  const [selectedCall, setSelectedCall] = useState<{ id: string; title: string } | null>(null)
   const [pendingClear, setPendingClear] = useState(false)
-  const storedIds = useMemo(() => new Set(persistedCalls.map((call) => call.id)), [persistedCalls])
-  const calls = useMemo(
-    () => persistedCalls.map(fromStoredCall),
-    [persistedCalls],
-  )
-  const runningCount = calls.filter((call) => call.status === 'running').length
-  const errorCount = calls.filter((call) => call.status === 'error').length
-  const totalTokens = calls.reduce(
-    (sum, call) => sum + call.promptTokens + call.completionTokens,
-    0,
-  )
-  const totalDuration = calls.reduce((sum, call) => sum + (call.durationMs ?? 0), 0)
 
-  const toggleCall = (id: string) => {
-    setExpandedIds((previous) => {
-      const next = new Set(previous)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
+  const tasks = useMemo(() => {
+    const timeline = buildUnifiedTraceTimeline({
+      liveSpans,
+      historyRecords,
+      llmCalls: persistedCalls,
     })
-    if (!expandedIds.has(id) && storedIds.has(id) && details[id] === undefined && !detailLoadingIds.has(id)) {
-      setDetailLoadingIds((previous) => new Set(previous).add(id))
-      void window.electronAPI?.debug.llmLogGet(id).then((detail) => {
-        setDetails((previous) => ({ ...previous, [id]: detail }))
-        setDetailLoadingIds((previous) => {
-          const next = new Set(previous)
-          next.delete(id)
-          return next
-        })
-      }).catch(() => {
-        setDetails((previous) => ({ ...previous, [id]: null }))
-        setDetailLoadingIds((previous) => {
-          const next = new Set(previous)
-          next.delete(id)
-          return next
-        })
-      })
-    }
-  }
+    // 会话侧栏只聚焦当前会话：保留完整 Turn，若历史 span 缺失导致模型日志被标为孤儿碎片，也保留所有携带 llmSummary 的调用，避免主对话静默消失。
+    return timeline.tasks.filter((task) => !task.isOrphanFragment || Boolean(task.root.llmSummary))
+  }, [liveSpans, historyRecords, persistedCalls])
+
+  useEffect(() => {
+    setSelectedCall(null)
+    setPendingClear(false)
+  }, [sessionId])
+
+  const runningCount = persistedCalls.filter((call) => call.status === 'pending').length
+  const errorCount = persistedCalls.filter((call) => call.status === 'error').length
+  const totalTokens = persistedCalls.reduce((sum, call) => sum + call.totalTokens, 0)
+  const totalDuration = persistedCalls.reduce((sum, call) => sum + (call.durationMs ?? 0), 0)
 
   return (
     <aside
@@ -311,97 +351,159 @@ export function ConversationDebugAside({
       data-testid="conversation-debug-aside"
     >
       <div
-        className="flex shrink-0 items-center gap-2 border-b px-3 py-2.5"
+        className="flex shrink-0 items-center gap-1.5 border-b px-3 py-2"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
-        <Activity size={14} style={{ color: 'var(--accent)' }} />
-        <span className="flex-1 text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-          LLM 调用链
-        </span>
-        {runningCount > 0 ? (
-          <span className="rounded-full px-1.5 py-0.5 font-mono text-[10px]" style={{ color: 'var(--warning)', background: 'color-mix(in srgb, var(--warning) 14%, transparent)' }}>
-            {runningCount} 运行中
-          </span>
-        ) : calls.length > 0 ? (
-          <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>{calls.length} 次</span>
-        ) : null}
-        {sessionId && (
+        {selectedCall ? (
           <>
             <IconButton
-              label="导出当前会话 Debug JSONL"
+              label="返回调用链"
+              title=""
               size={28}
-              className="text-[var(--text-muted)] transition hover:bg-[var(--hover-overlay)]"
-              onClick={() => { void window.electronAPI?.debug.llmLogsExport({ sessionId, includeSubagents: true }) }}
+              className="text-[var(--text-secondary)]"
+              onClick={() => setSelectedCall(null)}
             >
-              <Download size={13} />
+              <ArrowLeft size={14} />
             </IconButton>
-            {calls.length > 0 && (
+            <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold leading-5" style={{ color: 'var(--text-primary)' }}>
+              {selectedCall.title}
+            </span>
+          </>
+        ) : (
+          <>
+            <Activity size={14} className="shrink-0" style={{ color: 'var(--accent)' }} aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold leading-5" style={{ color: 'var(--text-primary)' }}>
+              对话调用链
+            </span>
+            {runningCount > 0 ? (
+              <Badge tone="accent">{runningCount} 运行中</Badge>
+            ) : tasks.length > 0 ? (
+              <span className="shrink-0 text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                {tasks.length} 轮 · {persistedCalls.length} 次
+              </span>
+            ) : null}
+          </>
+        )}
+
+        {sessionId && !selectedCall && (
+          <>
+            <Tooltip label="导出当前会话日志" side="bottom" align="center">
               <IconButton
-                label="清空当前会话 Debug 记录"
+                label="导出当前会话日志"
+                title=""
                 size={28}
-                className="text-[var(--text-muted)] transition hover:bg-[var(--hover-overlay)]"
-                onClick={() => setPendingClear(true)}
+                className="text-[var(--text-muted)]"
+                onClick={() => { void window.electronAPI?.debug.llmLogsExport({ sessionId, includeSubagents: true }) }}
               >
-                <Trash2 size={13} />
+                <Download size={13} />
               </IconButton>
+            </Tooltip>
+            {persistedCalls.length > 0 && (
+              <Tooltip label="清空当前会话日志" side="bottom" align="center">
+                <IconButton
+                  label="清空当前会话日志"
+                  title=""
+                  size={28}
+                  className="text-[var(--text-muted)] hover:!text-[var(--danger)]"
+                  onClick={() => setPendingClear(true)}
+                >
+                  <Trash2 size={13} />
+                </IconButton>
+              </Tooltip>
             )}
           </>
         )}
-        <IconButton
-          label="关闭对话 Debug"
-          size={28}
-          className="text-[var(--text-muted)] transition hover:bg-[var(--hover-overlay)]"
-          onClick={onClose}
-        >
-          <X size={14} />
-        </IconButton>
+
+        {onOpenFullDebug && (
+          <Tooltip label="在全页 Debug 中打开" side="bottom" align="center">
+            <IconButton
+              label="在全页 Debug 中打开"
+              title=""
+              size={28}
+              className="text-[var(--text-muted)]"
+              onClick={() => onOpenFullDebug(selectedCall?.id)}
+            >
+              <ArrowUpRight size={14} />
+            </IconButton>
+          </Tooltip>
+        )}
+
+        <Tooltip label="关闭" side="bottom" align="end">
+          <IconButton
+            label="关闭对话 Debug"
+            title=""
+            size={28}
+            className="text-[var(--text-muted)]"
+            onClick={onClose}
+          >
+            <X size={14} />
+          </IconButton>
+        </Tooltip>
       </div>
 
-      {pendingClear && sessionId && (
-        <div className="shrink-0 border-b p-3" style={{ borderColor: 'var(--border-subtle)' }}>
-          <ConfirmPanel
-            icon={<Trash2 size={15} />}
-            title="清空当前会话的 Debug 记录？"
-            description="只会移除本次会话的调用链记录，不影响聊天消息。"
-            confirmLabel="清空记录"
-            onCancel={() => setPendingClear(false)}
-            onConfirm={() => {
-              void window.electronAPI?.debug.llmLogsClear(sessionId).finally(() => setPendingClear(false))
-            }}
-          />
+      {pendingClear && sessionId && !selectedCall && (
+        <div
+          className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 text-[11.5px]"
+          style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)', color: 'var(--text-secondary)' }}
+        >
+          <span>确认清空当前会话的 Debug 记录？</span>
+          <div className="flex items-center gap-1.5">
+            <ActionButton variant="plain" size="sm" onClick={() => setPendingClear(false)}>取消</ActionButton>
+            <ActionButton
+              variant="solid"
+              tone="danger"
+              size="sm"
+              onClick={() => {
+                setPendingClear(false)
+                void window.electronAPI?.debug.llmLogsClear(sessionId)
+              }}
+            >
+              清空
+            </ActionButton>
+          </div>
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-auto scrollbar-hover">
-        {calls.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center" style={{ color: 'var(--text-muted)' }}>
-            <Activity size={26} strokeWidth={1.3} />
-            <span className="text-[11px]">{persistedLoading ? '读取 Debug 记录…' : '等待 LLM 调用…'}</span>
-          </div>
-        ) : (
-          calls.map((call, index) => (
-            <CallRow
-              key={call.id}
-              call={call}
-              index={index}
-              expanded={expandedIds.has(call.id)}
-              onToggle={() => toggleCall(call.id)}
-              detail={details[call.id]}
-              detailLoading={detailLoadingIds.has(call.id)}
-            />
-          ))
-        )}
-      </div>
+      {selectedCall ? (
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+          <LLMCallDetailView
+            callId={selectedCall.id}
+            stepTitle={selectedCall.title}
+            compactHeader
+          />
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+          {persistedLoading && tasks.length === 0 ? (
+            <div className="flex h-36 items-center justify-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              正在读取当前会话调用链…
+            </div>
+          ) : tasks.length === 0 ? (
+            <div className="flex h-36 flex-col items-center justify-center gap-2 text-center" style={{ color: 'var(--text-muted)' }}>
+              <Activity size={18} className="opacity-45" aria-hidden="true" />
+              <div className="text-[12px]">发送消息后，这里将按回合展示主回复与后台副作用</div>
+            </div>
+          ) : (
+            tasks.map((task) => (
+              <TurnCard
+                key={task.id}
+                task={task}
+                onInspectCall={(id, title) => setSelectedCall({ id, title })}
+              />
+            ))
+          )}
+        </div>
+      )}
 
-      {calls.length > 0 && (
+      {persistedCalls.length > 0 && !selectedCall && (
         <div
-          className="flex shrink-0 flex-wrap gap-x-3 gap-y-1 border-t px-3 py-2 text-[10px]"
+          className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t px-3 py-2 text-[11px] tabular-nums"
           style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
         >
-          <span>共 {calls.length} 次</span>
+          <span>共 {persistedCalls.length} 次调用</span>
           {totalTokens > 0 && <span>{formatTokenK(totalTokens)} tokens</span>}
           {totalDuration > 0 && <span>{formatDuration(totalDuration)}</span>}
-          {errorCount > 0 && <span style={{ color: 'var(--danger)' }}>{errorCount} 次错误</span>}
+          {errorCount > 0 && <span style={{ color: 'var(--danger)' }}>{errorCount} 次异常</span>}
         </div>
       )}
     </aside>

@@ -3,6 +3,7 @@ import { __test, loadAuxLLMConfig, loadImageGenerationConfig, loadMainLLMConfig 
 import type { ModelConnectionProfile, ModelRoutePurpose } from '../../src/shared/types'
 import { buildFallbackConfig } from '../../electron/main/llm/failover'
 import { hasLLMAuthentication } from '../../src/shared/llm-connection-test'
+import { promoteChatModelInRoutes, resolveChatModelMenuGroups } from '../../src/shared/model-routing'
 
 const { getAllSettings, getSetting } = vi.hoisted(() => ({ getAllSettings: vi.fn(), getSetting: vi.fn() }))
 vi.mock('../../electron/main/storage/settings-store', () => ({ getAllSettings, getSetting }))
@@ -172,6 +173,85 @@ describe('model configuration factories', () => {
 })
 
 describe('model routing', () => {
+  it('聊天模型菜单分组严格对齐主对话，其余可用模型排除生图与停用项', () => {
+    const connections = JSON.stringify([
+      {
+        id: 'ds',
+        name: 'DeepSeek 连接',
+        baseUrl: 'https://api.deepseek.com',
+        enabled: true,
+        models: [
+          { id: 'deepseek-flash', enabled: true },
+          { id: 'deepseek-v4-pro', enabled: true },
+          { id: 'deepseek-off', enabled: false },
+          { id: 'deepseek-img', enabled: true },
+        ],
+      },
+      {
+        id: 'img',
+        name: '绘图连接',
+        baseUrl: 'https://img.test/v1',
+        enabled: true,
+        models: [{ id: 'flux-pro', enabled: true }],
+      },
+      {
+        id: 'disabled-conn',
+        name: '停用连接',
+        baseUrl: 'https://off.test/v1',
+        enabled: false,
+        models: [{ id: 'hidden-model', enabled: true }],
+      },
+    ])
+    const routes = JSON.stringify([
+      { purpose: 'primary', connectionId: 'ds', model: 'deepseek-flash', enabled: true },
+      { purpose: 'primary', connectionId: 'ds', model: 'deepseek-off', enabled: true },
+      { purpose: 'auxiliary', connectionId: 'ds', model: 'deepseek-v4-pro', enabled: true },
+      { purpose: 'image', connectionId: 'img', model: 'flux-pro', enabled: true },
+      { purpose: 'image', connectionId: 'ds', model: 'deepseek-img', enabled: true },
+    ])
+
+    const groups = resolveChatModelMenuGroups(connections, routes)
+    expect(groups.primaryModels).toEqual([
+      { connectionId: 'ds', connectionName: 'DeepSeek 连接', model: 'deepseek-flash' },
+    ])
+    expect(groups.activePrimary).toEqual({
+      connectionId: 'ds',
+      connectionName: 'DeepSeek 连接',
+      model: 'deepseek-flash',
+    })
+    expect(groups.otherModels).toEqual([
+      { connectionId: 'ds', connectionName: 'DeepSeek 连接', model: 'deepseek-v4-pro' },
+    ])
+  })
+
+  it('promoteChatModelInRoutes 主对话内切换仅置顶重排，从其他可用模型选用会置顶并保留非主对话路由', () => {
+    const initialRoutes = JSON.stringify([
+      { purpose: 'primary', connectionId: 'ds', model: 'deepseek-flash', enabled: true },
+      { purpose: 'primary', connectionId: 'ds', model: 'deepseek-chat', enabled: true },
+      { purpose: 'auxiliary', connectionId: 'ds', model: 'deepseek-flash', enabled: true },
+      { purpose: 'image', connectionId: 'img', model: 'flux-pro', enabled: true },
+    ])
+
+    // 1. 主对话内部切换：不新增条目，只调整顺位
+    const reordered = promoteChatModelInRoutes(initialRoutes, { connectionId: 'ds', model: 'deepseek-chat' })
+    expect(reordered).toEqual([
+      { purpose: 'primary', connectionId: 'ds', model: 'deepseek-chat', enabled: true },
+      { purpose: 'primary', connectionId: 'ds', model: 'deepseek-flash', enabled: true },
+      { purpose: 'auxiliary', connectionId: 'ds', model: 'deepseek-flash', enabled: true },
+      { purpose: 'image', connectionId: 'img', model: 'flux-pro', enabled: true },
+    ])
+
+    // 2. 从“其他可用模型”选用：提拔为主对话第 1 位，原主对话条目保留为备用链
+    const promoted = promoteChatModelInRoutes(initialRoutes, { connectionId: 'ds', model: 'deepseek-v4-pro' })
+    expect(promoted).toEqual([
+      { purpose: 'primary', connectionId: 'ds', model: 'deepseek-v4-pro', enabled: true },
+      { purpose: 'primary', connectionId: 'ds', model: 'deepseek-flash', enabled: true },
+      { purpose: 'primary', connectionId: 'ds', model: 'deepseek-chat', enabled: true },
+      { purpose: 'auxiliary', connectionId: 'ds', model: 'deepseek-flash', enabled: true },
+      { purpose: 'image', connectionId: 'img', model: 'flux-pro', enabled: true },
+    ])
+  })
+
   it('只选择启用连接和启用路由，并覆盖路由模型名', () => {
     const result = __test.resolveRoutedConfig(
       JSON.stringify([

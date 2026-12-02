@@ -20,7 +20,7 @@ export function LocationEvidenceContent({ result, loading, error, roleId, scope,
   result: DebugEvidenceResult | null; loading: boolean; error: string; roleId: string; scope?: DebugEvidenceScope | null; targetId?: string; revision: number
   onRoleChange?: (id: string) => void; onRetry: () => void; onEvidence: (view: DebugEvidenceView, id: string) => void; onAsset: (key: string) => void
 }) {
-  const [expanded, setExpanded] = useState(Boolean(targetId))
+  const [expanded, setExpanded] = useState(true)
   const record = result?.records.find(record => !targetId || record.id === targetId)
   const world = evidenceObject(record?.data.world)
   const timezone = result?.timezone ?? ''

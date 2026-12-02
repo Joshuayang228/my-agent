@@ -2,8 +2,29 @@ import { describe, expect, it } from 'vitest'
 import { parseSpreadsheetPreview } from '../../electron/main/utils/document-parser'
 import { joinYamlFrontmatter, splitYamlFrontmatter } from '../../src/components/chat/right-dock/preview/markdown-frontmatter'
 import {
+  addWorkspaceAnnotation,
+  clearAllFileAnnotateModes,
+  clearFileAnnotateMode,
+  clearWorkspaceAnnotations,
+  getActiveWorkspaceAnnotationAnchorRect,
+  getFileAnnotateMode,
+  getWorkspaceAnnotations,
+  removeWorkspaceAnnotation,
+  requestInsertAnnotationRef,
+  setActiveWorkspaceAnnotationId,
+  setFileAnnotateMode,
+  subscribeInsertAnnotationRef,
+  toggleFileAnnotateMode,
+  updateWorkspaceAnnotation,
+} from '../../src/components/chat/right-dock/preview/annotation-store'
+import {
+  PICKER_PINS_MESSAGE_TYPE,
+  PICKER_STYLE_APPLY_MESSAGE_TYPE,
   buildHtmlPickerSrcDoc,
+  buildWebviewHtmlPickerBootstrapScript,
+  buildWebviewHtmlPickerDispatchScript,
   columnIndexToLetter,
+  diffHtmlInlineStyles,
   formatAnnotationQueueForChat,
   formatCellRange,
   formatDocxSelectionAnnotation,
@@ -13,6 +34,7 @@ import {
   formatSpreadsheetAnnotation,
   isCellInRange,
   parseHtmlPickerMessage,
+  parseWebviewHtmlPickerConsoleMessage,
   sanitizeDocxHtml,
   sliceRangeAsMarkdown,
 } from '../../src/components/chat/right-dock/preview/annotation-format'
@@ -65,6 +87,14 @@ describe('workspace rich preview & annotation formatters', () => {
     const injected = buildHtmlPickerSrcDoc(html, true, 'tok-1')
     expect(injected).toContain('__ma_pick_hover')
     expect(injected).toContain('tok-1')
+
+    const standbyDoc = buildHtmlPickerSrcDoc(html, false, 'tok-1', { standby: true })
+    expect(standbyDoc).toContain('var isActive = false;')
+    expect(standbyDoc).toContain('my-agent:html-picker-toggle')
+    expect(standbyDoc).toContain('my-agent:html-picker-pins')
+    expect(standbyDoc).toContain('my-agent:html-picker-pin-click')
+    expect(standbyDoc).toContain('__ma_pick_pin')
+    expect(standbyDoc).toContain('tok-1')
 
     // token 不匹配应被拦截
     expect(parseHtmlPickerMessage({
@@ -246,5 +276,159 @@ describe('workspace rich preview & annotation formatters', () => {
     const plain = '# 没有 Frontmatter\n\n---\n\n内容'
     expect(splitYamlFrontmatter(plain)).toEqual({ frontmatter: '', body: plain })
     expect(joinYamlFrontmatter('', plain)).toBe(plain)
+  })
+
+  it('syncs workspace annotation store add/update/remove/clear and ref insertion', () => {
+    clearWorkspaceAnnotations()
+    const created = addWorkspaceAnnotation({
+      filePath: 'demo.html',
+      anchorLabel: '#cta',
+      selector: '#cta',
+      excerpt: '立即体验',
+      comment: '字号调大一点',
+      formattedText: '[页面元素批注] 文件：`demo.html`\n\n修改要求：字号调大一点',
+    })
+    expect(getWorkspaceAnnotations()).toHaveLength(1)
+    expect(getWorkspaceAnnotations()[0].selector).toBe('#cta')
+
+    updateWorkspaceAnnotation(created.id, '改成次要按钮')
+    expect(getWorkspaceAnnotations()[0].comment).toBe('改成次要按钮')
+    expect(getWorkspaceAnnotations()[0].formattedText).toContain('修改要求：改成次要按钮')
+
+    const received: string[] = []
+    const unsub = subscribeInsertAnnotationRef((token) => received.push(token))
+    requestInsertAnnotationRef(1)
+    unsub()
+    expect(received).toEqual(['[#1]'])
+
+    removeWorkspaceAnnotation(created.id)
+    expect(getWorkspaceAnnotations()).toHaveLength(0)
+  })
+
+  it('isolates annotateMode per file and defaults unseen files to off', () => {
+    clearAllFileAnnotateModes()
+    expect(getFileAnnotateMode('docs/a.md')).toBe(false)
+    expect(getFileAnnotateMode('docs/b.md')).toBe(false)
+
+    toggleFileAnnotateMode('docs/a.md')
+    expect(getFileAnnotateMode('docs/a.md')).toBe(true)
+    expect(getFileAnnotateMode('docs/b.md')).toBe(false)
+
+    setFileAnnotateMode('docs/b.md', true)
+    expect(getFileAnnotateMode('docs/a.md')).toBe(true)
+    expect(getFileAnnotateMode('docs/b.md')).toBe(true)
+
+    clearFileAnnotateMode('docs/a.md')
+    expect(getFileAnnotateMode('docs/a.md')).toBe(false)
+    expect(getFileAnnotateMode('docs/b.md')).toBe(true)
+
+    clearAllFileAnnotateModes()
+    expect(getFileAnnotateMode('docs/b.md')).toBe(false)
+  })
+
+  it('tracks active pin anchor rect and emits rect in HTML picker pin click script', () => {
+    clearWorkspaceAnnotations()
+    const item = addWorkspaceAnnotation({
+      filePath: 'docs/plan.md',
+      anchorLabel: '已划选 10 字',
+      excerpt: '测试锚点矩形',
+      comment: '就近弹出气泡',
+      formattedText: '测试',
+    })
+    const rect = { top: 120, left: 680, bottom: 138, right: 698, width: 18, height: 18 }
+    setActiveWorkspaceAnnotationId(item.id, rect)
+    expect(getActiveWorkspaceAnnotationAnchorRect()).toEqual(rect)
+
+    setActiveWorkspaceAnnotationId(item.id, null)
+    expect(getActiveWorkspaceAnnotationAnchorRect()).toBeNull()
+
+    setActiveWorkspaceAnnotationId(item.id, rect)
+    removeWorkspaceAnnotation(item.id)
+    expect(getActiveWorkspaceAnnotationAnchorRect()).toBeNull()
+
+    const doc = buildHtmlPickerSrcDoc('<html><body><button>OK</button></body></html>', false, 'tok-pin', { standby: true })
+    expect(doc).toContain('var bRect = badge.getBoundingClientRect()')
+    expect(doc).toContain(PICKER_STYLE_APPLY_MESSAGE_TYPE)
+  })
+
+  it('parses HTML element style snapshots and formats style diffs across queue updates', () => {
+    clearWorkspaceAnnotations()
+    const baseStyles = {
+      text: '鹈鹕出发啦',
+      color: 'rgb(23, 59, 72)',
+      backgroundColor: 'rgba(0, 0, 0, 0)',
+      opacity: '1',
+      fontFamily: 'Inter, sans-serif',
+    }
+    const picked = parseHtmlPickerMessage({
+      type: 'my-agent:html-element-pick',
+      token: 'tok-style',
+      payload: {
+        tagName: 'h1',
+        selector: 'h1.hero',
+        textSnippet: '鹈鹕出发啦',
+        htmlSnippet: '<h1 class="hero">鹈鹕出发啦</h1>',
+        rect: { width: 200, height: 40 },
+        styles: baseStyles,
+      },
+    }, 'tok-style')
+    expect(picked?.styles).toEqual(baseStyles)
+
+    const nextStyles = { ...baseStyles, color: '#1d4ed8', opacity: '0.85' }
+    const diffs = diffHtmlInlineStyles(baseStyles, nextStyles)
+    expect(diffs.map((d) => d.label)).toEqual(['文本颜色', 'Opacity'])
+
+    const created = addWorkspaceAnnotation({
+      filePath: 'card.html',
+      anchorLabel: 'h1.hero',
+      selector: 'h1.hero',
+      tagName: 'h1',
+      excerpt: '鹈鹕出发啦',
+      comment: '调整配色',
+      baseStyles,
+      styleDraft: nextStyles,
+      formattedText: formatHtmlElementAnnotation({
+        filePath: 'card.html',
+        element: picked!,
+        comment: '调整配色',
+        styleDiffs: diffs,
+      }),
+    })
+    expect(created.formattedText).toContain('参考样式调整：')
+    expect(created.formattedText).toContain('- 文本颜色：`rgb(23, 59, 72)` → `#1d4ed8`')
+
+    const updatedStyles = { ...baseStyles, text: '立即出发' }
+    updateWorkspaceAnnotation(created.id, '改文案', updatedStyles)
+    const updated = getWorkspaceAnnotations()[0]
+    expect(updated.styleDraft).toEqual(updatedStyles)
+    expect(updated.formattedText).toContain('- 文本：`鹈鹕出发啦` → `立即出发`')
+    expect(updated.formattedText).not.toContain('#1d4ed8')
+    expect(updated.formattedText).toContain('修改/批注说明：改文案')
+  })
+
+  it('shares picker/pin runtime and console protocol with Electron webview transport', () => {
+    const bootstrap = buildWebviewHtmlPickerBootstrapScript('tok-wv', true)
+    expect(bootstrap).toContain('__maHtmlPickerDispatch')
+    expect(bootstrap).toContain('__ma_pick_pin')
+    expect(bootstrap).toContain('var bRect = badge.getBoundingClientRect()')
+
+    const dispatch = buildWebviewHtmlPickerDispatchScript({
+      type: PICKER_PINS_MESSAGE_TYPE,
+      token: 'tok-wv',
+      pins: [{ id: 'a1', num: 1, selector: 'button.cta', comment: '改一下' }],
+      visible: true,
+    })
+    expect(dispatch).toContain('window.__maHtmlPickerDispatch')
+    expect(dispatch).toContain(PICKER_PINS_MESSAGE_TYPE)
+
+    const raw = parseWebviewHtmlPickerConsoleMessage('__MY_AGENT_HTML_PICKER__:' + JSON.stringify({
+      type: 'my-agent:html-element-pick',
+      token: 'tok-wv',
+      payload: { tagName: 'button', selector: 'button.cta', textSnippet: '提交', htmlSnippet: '<button>提交</button>' },
+    }))
+    expect(raw).not.toBeNull()
+    const picked = parseHtmlPickerMessage(raw, 'tok-wv')
+    expect(picked?.selector).toBe('button.cta')
+    expect(parseWebviewHtmlPickerConsoleMessage('unrelated log')).toBeNull()
   })
 })

@@ -2,6 +2,7 @@ import { useState, type ChangeEvent } from 'react'
 import { Search } from 'lucide-react'
 import type { DebugEvidenceRecord, DebugEvidenceResult, DebugEvidenceScope, DebugEvidenceView } from '../../shared/debug-evidence'
 import { ActionButton } from '../foundation/ActionButton'
+import { DateField } from '../foundation/DateField'
 import { SelectField } from '../foundation/SelectField'
 import { TextField } from '../foundation/TextField'
 import { evidenceObject, evidenceTime } from './EvidenceSummary'
@@ -35,17 +36,16 @@ export function LifeEventEvidenceContent({ view, result, loading, error, date, q
     <div className="debug-candidate-toolbar">
       {scope && onRoleChange && <div className="debug-focused-scope"><label>人物<SelectField aria-label="诊断人物" value={roleId} onChange={event => onRoleChange(event.target.value)}>{scope.roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</SelectField></label></div>}
       <label className="debug-candidate-search"><Search size={14} /><TextField appearance="outlined" className="h-8 px-3" aria-label="搜索当前页证据" placeholder="搜索已读名称、正文或字段" disabled={!ready} value={query} onChange={(event: ChangeEvent<HTMLInputElement>) => { setSelectedId(undefined); onQueryChange(event.target.value) }} /></label>
-      {!targetId && <label className="debug-evidence-date">日期<TextField appearance="outlined" className="h-8 px-2" type="date" aria-label="证据日期" value={date} onChange={(event: ChangeEvent<HTMLInputElement>) => onDateChange(event.target.value)} /></label>}
+      {!targetId && <label className="debug-evidence-date">日期<DateField aria-label="证据日期" value={date} onChange={onDateChange} /></label>}
     </div>
     {error && <div className="debug-recent-state" role="alert"><p>{result ? `刷新失败，保留上次${readLabel}和全部已读页；下方不是最新结果。` : error}</p><ActionButton onClick={onRetry}>重试</ActionButton></div>}
     {loading && <p className="debug-recent-state" role="status">正在读取{readLabel}…</p>}
     {ready ? <>
-      <p className="debug-recent-range"><span>{date || '全部日期'} · 按计划时间 · {result.timezone}</span><span aria-label={view === 'activity' ? '行为证据范围计数' : '事项范围计数'}>{filtered.length} 条{query ? '匹配 · 已读取范围' : '已读取'} · 总数未知</span></p>
+      <p className="debug-recent-range"><span>{date || '全部日期'} · 按计划时间 · {result.timezone}</span><span aria-label={view === 'activity' ? '行为证据范围计数' : '事项范围计数'}>{query ? `命中 ${filtered.length} 条` : `已加载 ${filtered.length} 条`}</span></p>
       {result.issues.map((issue, index) => <p className="debug-recent-state" role="status" key={index}>{issue}</p>)}
-      {selectedId && !filtered.some(record => record.id === selectedId) && <p className="debug-recent-state" role="status">引用{readLabel}未在该人物范围找到，未选择替代记录。</p>}
-      {!filtered.length && <p className="debug-recent-state" role="status">{result.records.length ? '没有匹配的证据' : '此范围没有记录'}</p>}
+      {selectedId && !filtered.some(record => record.id === selectedId) && <p className="debug-recent-state" role="status">引用的生活事件不在当前人物范围内。</p>}
+      {!filtered.length && <p className="debug-recent-state" role="status">{result.records.length ? '没有匹配的事件' : '当前人物暂无生活事件记录'}</p>}
       <EventTimelineReading items={items} selectedId={selectedId} onSelect={setSelectedId} renderDetail={({ record }) => <>
-        <p className="debug-recent-state">计划时间不代表发布时间；已发布不证明活动完成。</p>
         {record.truncated && <p role="status">正文或结构已截断。</p>}
         {record.body ? <p className="debug-reading-body">{record.body}</p> : <p className="debug-recent-state">此{readLabel}未保存正文。</p>}
         <details className="debug-prompt-provenance"><summary>完整字段</summary>{fullFields(record)}</details>

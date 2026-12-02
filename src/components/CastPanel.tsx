@@ -358,7 +358,7 @@ export function CastPanel({
                         {starting === line.otherId ? "开启中…" : "开聊"}
                       </ActionButton>
                       {brief?.canBeProtagonist && onOpenShelf ? (
-                        <ActionButton className="gap-1" onClick={onOpenShelf} title="换活跃主角请走角色架，不是召唤">
+                        <ActionButton className="gap-1" onClick={onOpenShelf} title="请在角色架中切换当前伙伴">
                           <LayoutGrid size={11} />
                           去角色架
                         </ActionButton>

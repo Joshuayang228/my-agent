@@ -16,7 +16,7 @@ export function PageHeader({
   titleRowTestId,
 }: {
   title: string
-  description: string
+  description?: string
   meta?: ReactNode
   topMeta?: ReactNode
   descriptionInline?: boolean
@@ -31,11 +31,11 @@ export function PageHeader({
         <div className="flex min-w-0 items-baseline gap-3" data-testid={titleRowTestId}>
           <div className={descriptionInline ? 'flex min-w-0 flex-1 items-baseline gap-x-3 gap-y-1' : 'min-w-0 flex-1'}>
             <h1 className="shrink-0 text-[1.05rem] font-semibold tracking-[-0.015em]" style={{ color: 'var(--text-primary)' }}>{title}</h1>
-            {descriptionInline && <p className="min-w-0 truncate text-[11px] leading-5 tracking-[0.01em]" style={{ color: 'var(--text-muted)' }}>{description}</p>}
+            {descriptionInline && description && <p className="min-w-0 truncate text-[11px] leading-5 tracking-[0.01em]" style={{ color: 'var(--text-muted)' }}>{description}</p>}
           </div>
           {topMeta ? topMeta : (metaInline && meta)}
         </div>
-        {!descriptionInline && <p className="mt-1 max-w-2xl text-[11px] leading-5" style={{ color: 'var(--text-muted)' }}>{description}</p>}
+        {!descriptionInline && description && <p className="mt-1 max-w-2xl text-[11px] leading-5" style={{ color: 'var(--text-muted)' }}>{description}</p>}
         {(!metaInline || Boolean(topMeta)) && meta}
       </div>
     </header>

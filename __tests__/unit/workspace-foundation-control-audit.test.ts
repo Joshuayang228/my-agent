@@ -45,13 +45,21 @@ describe('正式工作区 Foundation 控件门禁', () => {
 
   it('formal workspace shared controls stay bound to Foundation', () => {
     const requiredBindings = {
-      'src/components/chat/right-dock/ChatRightDock.tsx': ['TabStrip', 'WorkspaceToolMenu'],
-      'src/components/chat/right-dock/WorkspaceFilesPanel.tsx': ['TabStrip'],
-      'src/components/chat/right-dock/ReviewPanel.tsx': ['DiffViewer', 'DiffViewControls', 'IconButton', 'ActionButton'],
-      'src/components/chat/right-dock/TerminalPanel.tsx': ['IconButton', 'TextField'],
+      'src/components/chat/right-dock/ChatRightDock.tsx': ['WorkspaceDockHeader'],
+      'src/components/chat/right-dock/WorkspaceDockHeader.tsx': ['TabStrip', 'WorkspaceToolMenu', 'IconButton', 'ActionButton'],
+      'src/components/chat/right-dock/WorkspaceFilesPanel.tsx': ['TabStrip', 'IconButton'],
+      'src/components/chat/right-dock/ReviewPanel.tsx': ['DiffViewer', 'DiffViewControls', 'IconButton', 'ActionButton', 'SelectField', 'EmptyState', 'ErrorState'],
+      'src/components/chat/right-dock/TerminalPanel.tsx': ['IconButton', 'ActionButton', 'TextField'],
       'src/components/chat/right-dock/BrowserPanel.tsx': ['IconButton', 'Button', 'EmptyState', 'ErrorState', 'TextField'],
-      'src/components/chat/right-dock/SideChatPanel.tsx': ['IconButton', 'ActionButton', 'TextField', 'MarkdownRenderer'],
-      'src/components/FileBrowser.tsx': ['IconButton', 'ActionButton', 'SegmentedControl', 'TextField', 'MarkdownRenderer'],
+      'src/components/chat/right-dock/SideChatPanel.tsx': ['IconButton', 'ActionButton', 'EmptyState', 'TextField', 'MarkdownRenderer'],
+      'src/components/FileBrowser.tsx': ['IconButton', 'ActionButton', 'EmptyState', 'ErrorState', 'TextField', 'MarkdownRenderer'],
+      'src/components/chat/right-dock/preview/SpreadsheetPreview.tsx': ['SegmentedControl', 'Badge', 'EmptyState'],
+      'src/components/chat/right-dock/preview/DocxPreview.tsx': ['EmptyState', 'WorkspaceSubtoolbar'],
+      'src/components/chat/right-dock/preview/PdfPreview.tsx': ['SegmentedControl', 'IconButton', 'EmptyState', 'ErrorState'],
+      'src/components/chat/right-dock/preview/PptxPreview.tsx': ['ActionButton', 'Badge', 'IconButton', 'EmptyState'],
+      'src/components/chat/right-dock/preview/HtmlAnnotatePreview.tsx': ['SegmentedControl', 'ActionButton'],
+      'src/components/chat/right-dock/preview/AnnotationBar.tsx': ['ActionButton', 'IconButton', 'TextField'],
+      'src/components/chat/right-dock/preview/AnnotationQueueDrawer.tsx': ['ActionButton', 'IconButton', 'TextField'],
       'src/components/MarkdownRenderer.tsx': ['IconButton'],
       'src/components/shell/PrimarySidebar.tsx': ['ActionButton'],
     }

@@ -114,7 +114,7 @@ export default function MentionPopup({ query, anchor, onSelect, onClose }: Menti
   return (
     <div
       ref={popupRef}
-      className="fixed z-50 w-72 rounded-lg border shadow-lg"
+      className="fixed z-[var(--z-popover)] w-72 rounded-lg border shadow-lg"
       style={{
         top: anchor.top,
         left: anchor.left,

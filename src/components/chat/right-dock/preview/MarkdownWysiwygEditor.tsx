@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy, Save, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { Markdown } from '@tiptap/markdown'
@@ -10,9 +10,12 @@ import Placeholder from '@tiptap/extension-placeholder'
 import { ActionButton } from '../../../foundation/ActionButton'
 import { IconButton } from '../../../foundation/IconButton'
 import { SegmentedControl } from '../../../foundation/SegmentedControl'
+import { WorkspaceSubtoolbar } from '../../../foundation/WorkspaceSubtoolbar'
 import { AnnotationBar } from './AnnotationBar'
 import { CodeMirrorEditor } from './CodeMirrorEditor'
+import { DocumentAnnotationPinsOverlay } from './DocumentAnnotationPinsOverlay'
 import { formatDocxSelectionAnnotation, type AnnotationQueueItem } from './annotation-format'
+import { toggleFileAnnotateMode, useFileAnnotateMode } from './annotation-store'
 import { joinYamlFrontmatter, splitYamlFrontmatter } from './markdown-frontmatter'
 
 interface MarkdownWysiwygEditorProps {
@@ -20,6 +23,7 @@ interface MarkdownWysiwygEditorProps {
   content: string
   mtimeMs?: number
   readOnly?: boolean
+  onOpenExternal?: () => void
   onDirtyChange?: (dirty: boolean) => void
   onRegisterSaveHandler?: (handler: (() => Promise<{ ok: boolean; error?: string }>) | null) => void
   onSendToChat?: (text: string) => void
@@ -38,6 +42,7 @@ export function MarkdownWysiwygEditor({
   content,
   mtimeMs,
   readOnly = false,
+  onOpenExternal,
   onDirtyChange,
   onRegisterSaveHandler,
   onSendToChat,
@@ -52,6 +57,7 @@ export function MarkdownWysiwygEditor({
   const [saveError, setSaveError] = useState<string | null>(null)
   const [conflictMtime, setConflictMtime] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
+  const annotateMode = useFileAnnotateMode(filePath)
   const [selectedText, setSelectedText] = useState('')
 
   const savedContentRef = useRef(content)
@@ -61,6 +67,7 @@ export function MarkdownWysiwygEditor({
   const savingRef = useRef(false)
   const suppressNextUpdateRef = useRef(false)
   const wysiwygContainerRef = useRef<HTMLDivElement>(null)
+  const paperRef = useRef<HTMLDivElement>(null)
   const onDirtyChangeRef = useRef(onDirtyChange)
   onDirtyChangeRef.current = onDirtyChange
 
@@ -219,66 +226,55 @@ export function MarkdownWysiwygEditor({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid="markdown-wysiwyg-editor">
-      <div className="workspace-subtoolbar flex shrink-0 select-none items-center justify-between gap-2 border-b px-3 text-[11px]">
-        <div className="flex min-w-0 items-center gap-2">
-          <SegmentedControl
-            ariaLabel="Markdown 编辑模式切换"
-            value={mode}
-            onChange={handleModeChange}
-            items={[
-              { id: 'wysiwyg', label: '所见即所得' },
-              { id: 'source', label: '源码' },
-            ]}
-          />
-          {frontmatter && mode === 'wysiwyg' && (
-            <span
-              className="hidden truncate text-[10.5px] sm:inline"
-              style={{ color: 'var(--text-muted)' }}
-              title="头部 YAML Frontmatter 已原样保留，切至源码模式可编辑"
-            >
-              Frontmatter 已保留
-            </span>
-          )}
-          {dirty && (
-            <span className="text-[10.5px]" style={{ color: 'var(--warning)' }}>
-              未保存
-            </span>
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          <IconButton
-            label={copied ? '已复制' : '复制 Markdown'}
-            size={24}
-            style={{ color: copied ? 'var(--success)' : 'var(--text-muted)' }}
-            onClick={() => { void handleCopy() }}
-          >
-            {copied ? <Check size={12} /> : <Copy size={12} />}
-          </IconButton>
-          {canSave && (
-            <ActionButton
-              size="sm"
-              tone="accent"
-              disabled={saving || !dirty}
-              onClick={() => { void performSave(false) }}
-            >
-              <Save size={12} />
-              <span>{saving ? '保存中…' : '保存'}</span>
-            </ActionButton>
-          )}
-        </div>
-      </div>
+    <div className="relative flex h-full min-h-0 flex-col" data-testid="markdown-wysiwyg-editor">
+      <WorkspaceSubtoolbar
+        leading={
+          <>
+            <SegmentedControl
+              ariaLabel="Markdown 编辑模式切换"
+              value={mode}
+              onChange={handleModeChange}
+              items={[
+                { id: 'wysiwyg', label: '预览' },
+                { id: 'source', label: '源码' },
+              ]}
+            />
+            {frontmatter && mode === 'wysiwyg' && (
+              <span
+                className="hidden truncate text-[10.5px] sm:inline"
+                style={{ color: 'var(--text-muted)' }}
+                title="头部 YAML Frontmatter 已原样保留，切至源码模式可编辑"
+              >
+                Frontmatter 已保留
+              </span>
+            )}
+          </>
+        }
+        annotateAction={(onSendToChat || onQueueAnnotation)
+          ? { active: annotateMode, onToggle: () => toggleFileAnnotateMode(filePath) }
+          : undefined}
+        saveAction={canSave ? { dirty, saving, onSave: () => { void performSave(false) } } : undefined}
+        copyAction={{ copied, label: '复制 Markdown', onCopy: () => { void handleCopy() } }}
+        onOpenExternal={onOpenExternal}
+      />
 
       {mode === 'wysiwyg' ? (
         <div
           ref={wysiwygContainerRef}
-          className="workspace-surface-stage min-h-0 flex-1 overflow-auto px-5 py-6 sm:px-8"
+          className="workspace-surface-stage min-h-0 flex-1 overflow-auto px-5 pb-28 pt-1.5 sm:px-7"
           onMouseUp={captureSelection}
           onKeyUp={captureSelection}
         >
-          <div className="workspace-surface-paper mx-auto min-h-[360px] max-w-[740px] rounded-[var(--radius-card)] border px-7 py-6">
+          <div
+            ref={paperRef}
+            className="workspace-surface-paper relative mx-auto min-h-[360px] max-w-[740px] rounded-[var(--radius-card)] border px-7 py-6"
+          >
             <EditorContent editor={editor} className="markdown-wysiwyg-prose" />
+            <DocumentAnnotationPinsOverlay
+              contentRef={paperRef}
+              filePath={filePath}
+              layoutKey={draftMarkdown.length}
+            />
           </div>
         </div>
       ) : (
@@ -289,6 +285,8 @@ export function MarkdownWysiwygEditor({
             languageHint="markdown"
             readOnly={readOnly}
             embedded
+            onSendToChat={onSendToChat}
+            onQueueAnnotation={onQueueAnnotation}
             onChange={handleSourceChange}
           />
         </div>
@@ -317,11 +315,11 @@ export function MarkdownWysiwygEditor({
       {mode === 'wysiwyg' && (onSendToChat || onQueueAnnotation) && (
         <AnnotationBar
           testId="markdown-annotation-bar"
-          anchorLabel={selectedText ? `已划选 ${selectedText.length} 字` : '整篇文档'}
+          filePath={filePath}
+          anchorLabel={selectedText ? `已划选 ${selectedText.length} 字` : null}
           selectionActive={Boolean(selectedText)}
-          quickTriggerLabel="批注全文"
-          excerpt={selectedText || '划选上方任意文字可精准引用片段，或针对整篇文档写批注'}
-          emptyHint="划选正文片段即可引用批注，或点击右侧针对全文提问"
+          excerpt={selectedText || undefined}
+          emptyHint="划选正文片段即可引用批注"
           placeholder="例如：帮我把这段表述润色得更凝练…"
           onClearAnchor={selectedText ? () => setSelectedText('') : undefined}
           onAddToQueue={onQueueAnnotation ? (comment) => {

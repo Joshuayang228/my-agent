@@ -249,6 +249,40 @@ Get-ChildItem "d:\projects\my-agent\_reference" -Force -Recurse -Depth 3
 
 **解决**：将 `electron-builder.json` 的 `directories.output` 临时改为项目外路径（如 `D:/temp/my-agent-release/${version}`），打包完成后再改回
 
+## 诊断历史分页上限硬编码与跨表时间窗错位（2026-11-27）
+
+**问题**：① 前端 `historyQuery` 传入 `limit: 300` 后返回空数组，导致调用链主对话与生活推进全部消失；② 跨分页截断的子模型调用（仅比最早一条 history 早 1 分钟）被误判为「超过 7 天保留期」漏到左栏。
+
+**原因**：
+- `diagnostic-history-store.ts` 的 Zod 校验将 `limit` 上限锁在 `DIAGNOSTIC_HISTORY_LIMITS.maxPageSize`（100），前端硬编码 `300` 直接触发参数校验失败；
+- `diagnostic_history` 按 Span 分页、`llm_debug_logs` 按模型调用分页，两者的时间覆盖窗口天然不等，不能用 `startedAt < oldestHistoryTs` 代替 7 天保留期判断。
+
+**解决**：
+- 前端统一复用 `src/shared/debug-history.ts` 的 `DIAGNOSTIC_HISTORY_LIMITS.maxPageSize` 与 `retentionMs`（多拉数据用游标翻页，不突破单页上限）；
+- 判断超期仅剩 `llm-log` 的旧记录时使用真实时间差 `nowMs - startedAt > DIAGNOSTIC_HISTORY_LIMITS.retentionMs`。
+
+> 教训：前后端分页上限与保留期必须共享同一份常量契约；禁止拿一页的边界时间戳推导另一张表的保留期。
+
+## 后台任务复用 sessionId 误显示主对话正文（2026-11-27）
+
+**问题**：点击历史「用户画像」等异步后台步骤时，下方「本轮对话」还原并展示了主对话的用户提问与 600 字助手回复（实际该后台调用仅输出 1 Token）。
+
+**原因**：`profile` / `chat-resonance` / `title` 等后台任务为了因果关联也携带了触发它们的 `sessionId`；详情组件仅凭 `Boolean(detail.sessionId)` 就去会话表读取聊天正文，未校验 `detail.caller === 'main'`。
+
+**解决**：历史态仅在 `detail.caller === 'main' && detail.sessionId` 时从会话表还原问答正文；历史非主对话后台任务默认聚焦「资产」Tab，并在「输入与输出」明确说明未保存原文。
+
+> 教训：`sessionId` 只表示「归属/触发自某会话」，不表示该调用的输入输出就是聊天正文。
+
+## OpenAI 兼容协议漏解析 Prompt Cache 字段（2026-11-27）
+
+**问题**：使用 `deepseek-flash` 等 OpenAI 兼容协议模型时，调用链里的缓存命中永远记录为 `0`。
+
+**原因**：`electron/main/llm/index.ts` 仅在 Anthropic 协议分支解析了 `cache_read_input_tokens` / `cache_creation_input_tokens`，OpenAI 流式 `usage` 分支只读了 `prompt_tokens` 与 `completion_tokens`。
+
+**解决**：新增 `extractOpenAICacheTokens()`，在 OpenAI 流式 `usage` 解析中兼容读取 `prompt_tokens_details.cached_tokens`（OpenAI 标准）、`prompt_cache_hit_tokens`（DeepSeek 原生）以及代理透传的 `cache_read_input_tokens` / `cache_creation_input_tokens`。
+
+> 教训：多厂商 OpenAI 兼容接口的缓存字段命名不统一，接入新指标时必须同时覆盖标准字段与主流兼容别名并补单测。
+
 > 教训：Windows 上构建 Electron 安装包时，输出目录避免在被实时监控的路径下
 
 ## 权限责任链：ask 不能压在审批库前面

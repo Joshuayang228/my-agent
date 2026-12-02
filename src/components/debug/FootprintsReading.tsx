@@ -19,23 +19,25 @@ export function FootprintsReading<T extends FootprintReadingItem>({ items, allIt
   const rows = useRef(new Map<string, HTMLButtonElement>())
   const detail = useRef<HTMLElement>(null)
   const selected = allItems.find(item => item.id === selectedId)
-  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'start' }) }, [selectedId, Boolean(selected)])
-  return <>
-    {items.length > 0 && <div className="debug-travel-list" data-reading-layout="travel">{GROUPS.map(group => {
-      const entries = items.filter(item => item.group === group.id).sort((a, b) => b.sortDate.localeCompare(a.sortDate) || a.id.localeCompare(b.id))
-      return entries.length > 0 && <section key={group.id} data-travel-group={group.id}><h3>{group.label} · {entries.length}</h3>{entries.map(item => <article key={item.id} data-record-id={item.id} className="debug-travel-row">
-        <ActionButton ref={node => { if (node) rows.current.set(item.id, node); else rows.current.delete(item.id) }} variant="plain" className="debug-travel-name" style={{ color: 'var(--text-primary)' }} aria-label={item.title} aria-expanded={selectedId === item.id} onClick={() => onSelect(item.id)}>{item.title}</ActionButton>
-        <p className="debug-travel-meta"><span>{item.dateLabel}</span>{group.id === 'actual' && <span>{item.statusLabel}</span>}{item.destination && <span>{item.destination}</span>}</p>
-        {item.issue && <p className="debug-travel-state">资料不完整：{item.issue}</p>}
-      </article>)}</section>
-    })}</div>}
-    {afterList}
+  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, Boolean(selected)])
+  return <div className="debug-master-detail" data-detail-open={Boolean(selected)}>
+    <div className="debug-master-main">
+      {items.length > 0 && <div className="debug-travel-list" data-reading-layout="travel">{GROUPS.map(group => {
+        const entries = items.filter(item => item.group === group.id).sort((a, b) => b.sortDate.localeCompare(a.sortDate) || a.id.localeCompare(b.id))
+        return entries.length > 0 && <section key={group.id} data-travel-group={group.id}><h3>{group.label} · {entries.length}</h3>{entries.map(item => <article key={item.id} data-record-id={item.id} className="debug-travel-row">
+          <ActionButton ref={node => { if (node) rows.current.set(item.id, node); else rows.current.delete(item.id) }} variant="plain" className="debug-travel-name" style={{ color: 'var(--text-primary)' }} aria-label={item.title} aria-expanded={selectedId === item.id} onClick={() => onSelect(item.id)}>{item.title}</ActionButton>
+          <p className="debug-travel-meta"><span>{item.dateLabel}</span>{group.id === 'actual' && <span>{item.statusLabel}</span>}{item.destination && <span>{item.destination}</span>}</p>
+          {item.issue && <p className="debug-travel-state">资料不完整：{item.issue}</p>}
+        </article>)}</section>
+      })}</div>}
+      {afterList}
+    </div>
     {selected && <article key={selected.id} ref={detail} className="debug-travel-detail" aria-label="领域证据详情">
       <ActionButton variant="plain" onClick={() => { onSelect(undefined); requestAnimationFrame(() => rows.current.get(selected.id)?.focus()) }}><ArrowLeft size={14} />返回列表</ActionButton><h3>{selected.title}</h3>
-      <p className="debug-travel-state">{selected.issue ? '资料不完整，以下为已读原始记录；不据此确认实际出发。' : selected.group === 'actual' ? '明确记录为已出发旅行；创建时间不作为访问日期。' : selected.group === 'place' ? '地点资料不自动转换为旅行；访问日期未记录。' : '未确认实际出发，不纳入实际旅行。'}</p>
+      <p className="debug-travel-state">{selected.issue ? '资料不完整，以下为原始记录。' : selected.group === 'actual' ? '已出发旅行' : selected.group === 'place' ? '地点记录（访问日期未记录）' : '未确认出发'}</p>
       {selected.story ? <p className="debug-travel-body">{selected.story}</p> : <p className="debug-travel-meta">{selected.group === 'place' ? '地点说明未提供' : '旅行经历正文未提供'}</p>}
       {selected.stops.map(stop => <section className="debug-travel-stop" key={stop.key}><h4>{stop.date ?? '日期未提供'} · {stop.name}</h4><p className="debug-travel-body">{stop.story}</p></section>)}
       {renderDetail(selected)}
     </article>}
-  </>
+  </div>
 }

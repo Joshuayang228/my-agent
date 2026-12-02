@@ -81,8 +81,8 @@ function CandidateSwitch({ checked, compact = false, description, label, onChang
   return <SettingSwitch checked={checked} compact={compact} description={description} label={label} onChange={onChange} scope={scope} testId={testId} />
 }
 
-function AppearancePage({ activeTheme, fontScale, onFontScaleChange, onThemeChange }: { activeTheme: ThemeStudyId; fontScale: string; onFontScaleChange: (value: string) => void; onThemeChange: (value: ThemeStudyId) => void }) {
-  return <AppearanceSettingsContent showHeader={false} prefix="settings-candidate" theme={activeTheme} fontScale={fontScale} onThemeChange={onThemeChange} onFontScaleChange={onFontScaleChange} />
+function AppearancePage({ activeTheme, fontScale, onFontScaleChange, onThemeChange, chatBackdropEnabled, onChatBackdropEnabledChange, chatBackdropOpacity, onChatBackdropOpacityChange }: { activeTheme: ThemeStudyId; fontScale: string; onFontScaleChange: (value: string) => void; onThemeChange: (value: ThemeStudyId) => void; chatBackdropEnabled: boolean; onChatBackdropEnabledChange: (value: boolean) => void; chatBackdropOpacity: number; onChatBackdropOpacityChange: (value: number) => void }) {
+  return <AppearanceSettingsContent showHeader={false} prefix="settings-candidate" testIdPrefix="settings-candidate-" theme={activeTheme} fontScale={fontScale} onThemeChange={onThemeChange} onFontScaleChange={onFontScaleChange} chatBackdropEnabled={chatBackdropEnabled} onChatBackdropEnabledChange={onChatBackdropEnabledChange} chatBackdropOpacity={chatBackdropOpacity} onChatBackdropOpacityChange={onChatBackdropOpacityChange} />
 }
 
 function CompanionPage({ momentTips, onMomentTipsChange, onOpenRoleShelf, onProactiveGreetingChange, proactiveGreeting, expertise, onExpertiseChange }: { momentTips: boolean; onMomentTipsChange: (value: boolean) => void; onOpenRoleShelf?: () => void; onProactiveGreetingChange: (value: boolean) => void; proactiveGreeting: boolean; expertise: string; onExpertiseChange: (value: string) => void }) {
@@ -98,20 +98,15 @@ function CompanionPage({ momentTips, onMomentTipsChange, onOpenRoleShelf, onProa
   const [imageMaxPerDay, setImageMaxPerDay] = useState('1')
   const [imagePolicy, setImagePolicy] = useState<'never' | 'existing' | 'generated'>('never')
   const [interactionPolicy, setInteractionPolicy] = useState<'never' | 'occasional' | 'regular'>('occasional')
-  const [chatBackdropEnabled, setChatBackdropEnabled] = useState(true)
-  const [chatBackdropOpacity, setChatBackdropOpacity] = useState(12)
   return <CompanionSettingsContent
     showHeader={false}
+    activeCompanion={{ name: '小林', description: '安静细心、记得你偏好的日常伙伴' }}
     expertise={expertise as 'auto' | 'novice' | 'intermediate' | 'expert'}
     onExpertiseChange={onExpertiseChange as (value: 'auto' | 'novice' | 'intermediate' | 'expert') => void}
     momentTipsMuted={!momentTips}
     onMomentTipsMutedChange={(muted) => onMomentTipsChange(!muted)}
     proactiveGreeting={proactiveGreeting}
     onProactiveGreetingChange={onProactiveGreetingChange}
-    chatBackdropEnabled={chatBackdropEnabled}
-    onChatBackdropEnabledChange={setChatBackdropEnabled}
-    chatBackdropOpacity={chatBackdropOpacity}
-    onChatBackdropOpacityChange={setChatBackdropOpacity}
     quietStart={quietStart}
     quietEnd={quietEnd}
     maxPerDay={maxPerDay}
@@ -212,7 +207,7 @@ function ModelPage({ selectedProvider }: { selectedProvider: string; onProviderC
     const timers = fetchTimers.current
     return () => { timers.forEach((timer) => window.clearTimeout(timer)); timers.clear() }
   }, [])
-  const [parameters, setParameters] = useState({ sessionTokenBudget: '0', dailyTokenBudget: '0', llmTemperature: '0.7' })
+  const [parameters, setParameters] = useState({ sessionTokenBudget: '0', dailyTokenBudget: '0', llmTemperature: '0.7', llmTopP: '1', llmMaxTokens: '' })
   const primaryTarget = resolveRoutedConfigs(JSON.stringify(connections.map(connection => ({ ...connection, enabled: true }))),
     JSON.stringify(routes.primary.map(route => ({ ...route, purpose: 'primary', model: route.modelId }))), 'primary')[0]
   const selectedProviderConfig = allProviders.find((item) => item.providerId === providerId)
@@ -355,6 +350,7 @@ function ModelPage({ selectedProvider }: { selectedProvider: string; onProviderC
   const availableModels = connections.flatMap((connection) => connection.models.filter((model) => model.enabled).map((model) => ({ connectionId: connection.id, connectionName: connection.name, modelId: model.id })))
   const addRoute = (purpose: ModelRoutePurpose, key: string) => { const [connectionId, modelId] = key.split('::'); if (!connectionId || !modelId) return; setRoutes((current) => ({ ...current, [purpose]: current[purpose].some((item) => item.connectionId === connectionId && item.modelId === modelId) ? current[purpose] : [...current[purpose], { connectionId, modelId, enabled: true }] })) }
   const moveRoute = (purpose: ModelRoutePurpose, index: number, direction: -1 | 1) => setRoutes((current) => { const next = [...current[purpose]]; const target = index + direction; if (target < 0 || target >= next.length) return current; [next[index], next[target]] = [next[target], next[index]]; return { ...current, [purpose]: next } })
+  const reorderRoute = (purpose: ModelRoutePurpose, fromIndex: number, toIndex: number) => setRoutes((current) => { const next = [...current[purpose]]; if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= next.length || toIndex >= next.length) return current; const [moved] = next.splice(fromIndex, 1); next.splice(toIndex, 0, moved); return { ...current, [purpose]: next } })
   const connectionForm = <ModelConnectionForm preview editing={Boolean(editingId)}
     value={{ name, source, presetId: providerId, provider: CONNECTION_ADAPTERS.find((item) => item.id === adapter)!.provider, baseUrl, apiKey }}
     onChange={(next) => {
@@ -368,7 +364,7 @@ function ModelPage({ selectedProvider }: { selectedProvider: string; onProviderC
         routes={ROUTE_PURPOSES.flatMap(purpose => routes[purpose.id].map(route => ({ purpose: purpose.id, connectionId: route.connectionId, model: route.modelId, enabled: route.enabled })))}
         options={availableModels.map(item => ({ value: `${item.connectionId}::${item.modelId}`, label: `${item.connectionName} · ${item.modelId}` }))}
         routeLabel={route => `${connections.find(item => item.id === route.connectionId)?.name || route.connectionId} · ${route.model}`}
-        onAdd={addRoute} onMove={moveRoute}
+        onAdd={addRoute} onMove={moveRoute} onReorder={reorderRoute}
         onToggle={route => setRoutes(current => ({ ...current, [route.purpose]: current[route.purpose].map(item => item.connectionId === route.connectionId && item.modelId === route.model ? { ...item, enabled: !item.enabled } : item) }))}
         onRemove={route => setRoutes(current => ({ ...current, [route.purpose]: current[route.purpose].filter(item => item.connectionId !== route.connectionId || item.modelId !== route.model) }))} />
       <ModelConnectionList count={connections.length} onAdd={openAdd} disabled={showAdd || editingId !== null} testIdPrefix="settings-candidate">
@@ -517,6 +513,8 @@ export function SettingsExperienceCandidate({ companionDetail, memoryDetail, ini
   const [expertise, setExpertise] = useState('auto')
   const [permissionMode, setPermissionMode] = useState('auto')
   const [developerMode, setDeveloperMode] = useState(false)
+  const [chatBackdropEnabled, setChatBackdropEnabled] = useState(true)
+  const [chatBackdropOpacity, setChatBackdropOpacity] = useState(12)
 
   useEffect(() => {
     // 背景：记忆页和设置页共用候选壳层，切换场景时可能保留上一次的设置分区。
@@ -530,7 +528,7 @@ export function SettingsExperienceCandidate({ companionDetail, memoryDetail, ini
   return <div aria-label="设置候选版" className="flex min-h-[620px] w-full min-w-0 overflow-hidden rounded-[var(--radius-lg)] border" style={{ ...layoutProfileStyle('settings'), ...getThemeStudyStyle(THEME_STUDIES.find((theme) => theme.id === activeTheme)!), borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)' }} data-layout-profile="settings" data-playground-theme={activeTheme} data-testid={testId}>
     <SettingsLayout activeSection={activeSection} onSelect={setActiveSection} onClose={onClose} showNavigationTitle={false} prefix="settings-candidate">
       <SettingsPageHeader {...SETTINGS_PAGE_HEADERS[activeSection]} spacing="layout" />
-      {activeSection === 'appearance' && <AppearancePage activeTheme={activeTheme} fontScale={fontScale} onFontScaleChange={setFontScale} onThemeChange={setActiveTheme} />}{activeSection === 'memory' && <MemoryPage detail={memoryDetail} />}{activeSection === 'companion' && (companionDetail ?? <CompanionPage expertise={expertise} momentTips={momentTips} onExpertiseChange={setExpertise} onOpenRoleShelf={onOpenRoleShelf} onMomentTipsChange={setMomentTips} onProactiveGreetingChange={setProactiveGreeting} proactiveGreeting={proactiveGreeting} />)}{activeSection === 'model' && <ModelPage selectedProvider={selectedProvider} onProviderChange={setSelectedProvider} />}{activeSection === 'data' && <DataPage />}{activeSection === 'permissions' && <PermissionsPage mode={permissionMode} onModeChange={setPermissionMode} />}{activeSection === 'skills' && <CapabilityPage mode="skills" />}{activeSection === 'mcp' && <CapabilityPage mode="mcp" />}{activeSection === 'about' && <AboutPage developerMode={developerMode} onDeveloperModeChange={setDeveloperMode} />}
+      {activeSection === 'appearance' && <AppearancePage activeTheme={activeTheme} fontScale={fontScale} onFontScaleChange={setFontScale} onThemeChange={setActiveTheme} chatBackdropEnabled={chatBackdropEnabled} onChatBackdropEnabledChange={setChatBackdropEnabled} chatBackdropOpacity={chatBackdropOpacity} onChatBackdropOpacityChange={setChatBackdropOpacity} />}{activeSection === 'memory' && <MemoryPage detail={memoryDetail} />}{activeSection === 'companion' && (companionDetail ?? <CompanionPage expertise={expertise} momentTips={momentTips} onExpertiseChange={setExpertise} onOpenRoleShelf={onOpenRoleShelf} onMomentTipsChange={setMomentTips} onProactiveGreetingChange={setProactiveGreeting} proactiveGreeting={proactiveGreeting} />)}{activeSection === 'model' && <ModelPage selectedProvider={selectedProvider} onProviderChange={setSelectedProvider} />}{activeSection === 'data' && <DataPage />}{activeSection === 'permissions' && <PermissionsPage mode={permissionMode} onModeChange={setPermissionMode} />}{activeSection === 'skills' && <CapabilityPage mode="skills" />}{activeSection === 'mcp' && <CapabilityPage mode="mcp" />}{activeSection === 'about' && <AboutPage developerMode={developerMode} onDeveloperModeChange={setDeveloperMode} />}
     </SettingsLayout>
   </div>
 }

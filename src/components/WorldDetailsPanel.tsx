@@ -4,6 +4,7 @@ import { ActionButton } from './foundation/ActionButton'
 import { IconButton } from './foundation/IconButton'
 import { ErrorState } from './foundation/ErrorState'
 import { LAYOUT_CLASSES } from '../shared/content-layout'
+import { invalidateWorldPanelCache, readWorldPanelCache, writeWorldPanelCache } from '../shared/world-panel-cache'
 import { WorldCultureContent, WorldHomeContent, WorldFootprintsContent, type LivingAsset, type LivingAssetImageReader, type LivingAssetImageRevealer } from './world/WorldLivingContent'
 import {
   WorldAssetActions,
@@ -23,6 +24,7 @@ type WorldDetailTab = 'culture' | 'home' | 'footprints'
 
 interface WorldDetailsPanelProps {
   tab: WorldDetailTab
+  roleId?: string
   /** 人物世界统一工具栏触发真实生活面重新读取；独立面板不传入。 */
   refreshToken?: number
   onLoadingChange?: (loading: boolean) => void
@@ -67,6 +69,7 @@ const ADD_LABEL: Record<WorldDetailTab, string> = {
  */
 export function WorldDetailsPanel({
   tab,
+  roleId: expectedRoleId,
   refreshToken,
   onLoadingChange,
   onGenerateAssetImage,
@@ -82,16 +85,19 @@ export function WorldDetailsPanel({
 }: WorldDetailsPanelProps) {
   const isPreview = previewAssets !== undefined
   const canEdit = allowAssetEditing && (!isPreview || previewEditable)
-  const [state, setState] = useState<WorldDetailsState | null>(isPreview ? {
+  const initialCached = !isPreview ? readWorldPanelCache<WorldDetailsState>('details', expectedRoleId) : null
+  const [state, setState] = useState<WorldDetailsState | null>(() => (isPreview ? {
     roleId: 'preview',
     roleName: previewRoleName,
     presence: previewPresence,
     moments: previewMoments ?? [],
     assets: previewAssets ?? [],
-  } : null)
+  } : initialCached))
+  const stateRef = useRef<WorldDetailsState | null>(state)
+  stateRef.current = state
   const [error, setError] = useState('')
   const [writeError, setWriteError] = useState('')
-  const [loading, setLoading] = useState(!isPreview)
+  const [loading, setLoading] = useState(!isPreview && !initialCached)
   const lastRefreshToken = useRef(refreshToken)
   useEffect(() => { onLoadingChange?.(loading) }, [loading, onLoadingChange])
   const [busy, setBusy] = useState(false)
@@ -121,7 +127,7 @@ export function WorldDetailsPanel({
     return window.electronAPI.companion.revealAssetImage(assetId, imageId)
   }, [isPreview])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (isPreview) {
       setState({
         roleId: 'preview',
@@ -138,7 +144,8 @@ export function WorldDetailsPanel({
       setLoading(false)
       return
     }
-    setLoading(true)
+    const silent = Boolean(opts?.silent && stateRef.current)
+    if (!silent) setLoading(true)
     setError('')
     try {
       const [active, presence, moments, assets] = await Promise.all([
@@ -150,18 +157,21 @@ export function WorldDetailsPanel({
       const confirmed = await window.electronAPI.companion.getActive()
       if (requestId.current !== currentRequest || !mounted.current) return
       if (confirmed.id !== active.id || [presence.roleId, moments.roleId, assets.roleId].some((roleId) => roleId !== active.id)) {
+        invalidateWorldPanelCache('details')
         setState(null)
         throw new Error('ROLE_CHANGED')
       }
-      setState({ roleId: active.id, roleName: active.name, presence: presence.presence, moments: moments.items.filter(item => item.roleId === active.id), assets: assets.items.filter(item => item.roleId === active.id) })
+      const nextState: WorldDetailsState = { roleId: active.id, roleName: active.name, presence: presence.presence, moments: moments.items.filter(item => item.roleId === active.id), assets: assets.items.filter(item => item.roleId === active.id) }
+      writeWorldPanelCache('details', active.id, nextState)
+      setState(nextState)
     } catch {
-      if (requestId.current === currentRequest && mounted.current) setError('生活面暂时无法加载，请重试。')
+      if (requestId.current === currentRequest && mounted.current && !silent) setError('生活面暂时无法加载，请重试。')
     } finally {
-      if (requestId.current === currentRequest && mounted.current) setLoading(false)
+      if (requestId.current === currentRequest && mounted.current && !silent) setLoading(false)
     }
   }, [isPreview, previewAssets, previewMoments, previewPresence, previewRoleName])
 
-  useEffect(() => { void load(); return () => { requestId.current++ } }, [load])
+  useEffect(() => { void load({ silent: Boolean(stateRef.current) }); return () => { requestId.current++ } }, [load])
 
   useEffect(() => {
     if (refreshToken === undefined || refreshToken === lastRefreshToken.current) return
@@ -177,6 +187,7 @@ export function WorldDetailsPanel({
       // 切角不取消已发出的写入；更换代次隔离旧响应，新角色可独立操作。
       // 旧请求不得清草稿、发布错误或释放新角色的写入锁。
       writeEpoch.current++
+      invalidateWorldPanelCache('details')
       writing.current = false
       setBusy(false)
       setState(null)
@@ -301,7 +312,7 @@ export function WorldDetailsPanel({
   if (error && !state) return <div className={`${LAYOUT_CLASSES.gutter} ${LAYOUT_CLASSES.block}`}>{readFailure}</div>
   if (!state) return null
 
-  return <fieldset disabled={busy} aria-busy={busy || loading} className="m-0 flex h-full min-h-0 min-w-0 flex-col border-0 p-0" data-testid="world-details">
+  return <fieldset disabled={busy} aria-busy={busy || loading} className="flex h-full min-h-0 min-w-0 flex-col border-0 p-0" data-testid="world-details">
     {showDetailTitle && !error && (
       <div className="flex shrink-0 items-center justify-between gap-3 px-4 pt-3">
         {showDetailTitle ? (

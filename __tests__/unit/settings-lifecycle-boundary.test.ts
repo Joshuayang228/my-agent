@@ -21,4 +21,12 @@ describe('正式设置生命周期边界', () => {
     expect(mcp).toContain('beforeLeaveRef?: Ref<() => boolean>')
     expect(mcp).toContain('useImperativeHandle(beforeLeaveRef')
   })
+
+  it('直达模型页时 ModelRoutingSettings 会监听外部快照变化并同步列表状态', () => {
+    const model = read('src/components/settings/ModelRoutingSettings.tsx')
+    expect(model).toContain('if (saving.current) return')
+    expect(model).toContain('setConnections(parse<ModelConnectionProfile[]>(connectionsRaw, []).map(withModels))')
+    expect(model).toContain('setRoutes(parse<ModelRouteProfile[]>(routesRaw, []))')
+    expect(model).toContain('[connectionsRaw, routesRaw]')
+  })
 })

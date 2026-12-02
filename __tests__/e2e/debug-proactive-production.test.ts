@@ -43,7 +43,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
       await body.locator('.debug-recent-title').first().click()
       const detail = body.getByRole('article', { name: '领域证据详情' })
       await expect(detail).toBeVisible()
-      if (view === 'proactive') await expect(detail).toContainText('不证明用户看见或阅读')
+      if (view === 'proactive') await expect(detail).toContainText('已呈现')
       await detail.getByText(view === 'proactive' ? '投递依据与来源' : '关联与保存字段', { exact: true }).click()
       await expect(detail.locator('pre')).toContainText('lin-newer')
       await page.evaluate(() => { (window as unknown as { __savedMode: string }).__savedMode = 'fail' })

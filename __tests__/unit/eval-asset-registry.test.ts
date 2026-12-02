@@ -13,7 +13,7 @@ const { getEvalCaseGraderAssetCatalog } = await import('../../evals/asset-regist
 const { EVAL_SCENARIOS, REGISTERED_EVAL_SCENARIOS } = await import('../../evals/scenario-registry')
 
 describe('Eval Case / Grader 生产资产目录', () => {
-  it('普通 Scenario 使用唯一注册表并覆盖 F/P/B/C 全部 23 个场景', () => {
+  it('普通 Scenario 使用唯一注册表并覆盖 F/P/B/C 与五大考场全部 41 个场景', () => {
     const ids = EVAL_SCENARIOS.map((scenario) => scenario.id)
 
     expect(ids).toEqual([
@@ -21,9 +21,18 @@ describe('Eval Case / Grader 生产资产目录', () => {
       'P01', 'P02', 'P03', 'P04', 'P05', 'P06',
       'B01', 'B02', 'B03', 'B04', 'B05', 'B06', 'B07',
       'C01', 'C02',
+      'PC01', 'PC02', 'PC03',
+      'SP01', 'SP02', 'SP03', 'SP04', 'SP05', 'SP06', 'SP07',
+      'MC01', 'MC02', 'MC03',
+      'AT01', 'AT02', 'AT03',
+      'SS01', 'SS02',
     ])
     expect(new Set(ids).size).toBe(ids.length)
-    expect(REGISTERED_EVAL_SCENARIOS.every((item) => item.source.startsWith('evals/scenarios/'))).toBe(true)
+    expect(
+      REGISTERED_EVAL_SCENARIOS.every(
+        (item) => item.source.startsWith('evals/scenarios/') || item.source.startsWith('evals/unified/suites/'),
+      ),
+    ).toBe(true)
   })
 
   it('登记普通与 Skill Case，并为每个实际 Grader 生成结构化资产', () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Trash2, MessageSquareShare, ArrowLeft, Smile, Sun, Heart, CloudRain, type LucideIcon } from 'lucide-react'
 import { ActionButton } from '../foundation/ActionButton'
 import { IconButton } from '../foundation/IconButton'
@@ -7,6 +7,7 @@ import { ConfirmPanel } from '../foundation/ConfirmPanel'
 import { EmptyState } from '../foundation/EmptyState'
 import { ErrorState } from '../foundation/ErrorState'
 import { contentGutterStyle } from '../../shared/content-layout'
+import { readWorldPanelCache, writeWorldPanelCache } from '../../shared/world-panel-cache'
 import type { CompanionInnerThoughtRecord } from '../../shared/types'
 
 interface WorldJournalPanelProps {
@@ -63,7 +64,9 @@ export function WorldJournalPanel({
   onPreviewRetry,
   presentation = 'shelf',
 }: WorldJournalPanelProps) {
-  const [thoughts, setThoughts] = useState<CompanionInnerThoughtRecord[]>(previewThoughts ?? [])
+  const cachedThoughts = previewThoughts === undefined ? readWorldPanelCache<CompanionInnerThoughtRecord[]>('journal', roleId) : null
+  const [thoughts, setThoughts] = useState<CompanionInnerThoughtRecord[]>(() => previewThoughts ?? cachedThoughts ?? [])
+  const hasCachedRef = useRef(cachedThoughts !== null)
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [selectedThoughtId, setSelectedThoughtId] = useState<string | null>(null)
@@ -77,26 +80,36 @@ export function WorldJournalPanel({
     }
   }, [previewThoughts])
 
-  const loadThoughts = useCallback(async () => {
+  const loadThoughts = useCallback(async (opts?: { silent?: boolean }) => {
     if (previewThoughts !== undefined) return
     if (!window.electronAPI?.companion?.listInnerThoughts) return
-    setLoading(true)
+    const silent = Boolean(opts?.silent && hasCachedRef.current)
+    if (!silent) {
+      setLoading(true)
+      onLoadingChange?.(true)
+    }
     setLoadError('')
-    onLoadingChange?.(true)
     try {
       const records = await window.electronAPI.companion.listInnerThoughts(roleId)
+      writeWorldPanelCache('journal', roleId, records)
+      hasCachedRef.current = true
       setThoughts(records)
     } catch (err) {
-      setLoadError('日记读取失败，请重试。')
+      if (!silent) setLoadError('日记读取失败，请重试。')
       console.warn('Failed to load inner thoughts:', err)
     } finally {
-      setLoading(false)
-      onLoadingChange?.(false)
+      if (!silent) {
+        setLoading(false)
+        onLoadingChange?.(false)
+      }
     }
   }, [previewThoughts, roleId, onLoadingChange])
 
+  const lastRefreshToken = useRef(refreshToken)
   useEffect(() => {
-    void loadThoughts()
+    const isManualRefresh = refreshToken !== lastRefreshToken.current
+    lastRefreshToken.current = refreshToken
+    void loadThoughts({ silent: !isManualRefresh && hasCachedRef.current })
   }, [loadThoughts, refreshToken])
 
   // 监听新独白实时广播（仅在真实 Electron 环境下激活）
@@ -105,12 +118,20 @@ export function WorldJournalPanel({
     if (!window.electronAPI?.companion?.onInnerThoughtCreated) return
     const unsubscribe = window.electronAPI.companion.onInnerThoughtCreated((newThought) => {
       if (newThought.roleId === roleId) {
-        setThoughts((prev) => [newThought, ...prev.filter((t) => t.id !== newThought.id)])
+        setThoughts((prev) => {
+          const next = [newThought, ...prev.filter((t) => t.id !== newThought.id)]
+          writeWorldPanelCache('journal', roleId, next)
+          return next
+        })
       }
     })
     const unsubNightly = window.electronAPI.companion.onNightlyReflectionCreated?.((newThought) => {
       if (newThought.roleId === roleId) {
-        setThoughts((prev) => [newThought, ...prev.filter((t) => t.id !== newThought.id)])
+        setThoughts((prev) => {
+          const next = [newThought, ...prev.filter((t) => t.id !== newThought.id)]
+          writeWorldPanelCache('journal', roleId, next)
+          return next
+        })
       }
     })
     return () => {
@@ -131,7 +152,11 @@ export function WorldJournalPanel({
     setDeleting(true)
     try {
       await window.electronAPI.companion.deleteInnerThought(id)
-      setThoughts((prev) => prev.filter((t) => t.id !== id))
+      setThoughts((prev) => {
+        const next = prev.filter((t) => t.id !== id)
+        writeWorldPanelCache('journal', roleId, next)
+        return next
+      })
       setSelectedThoughtId((current) => current === id ? null : current)
       setPendingDeleteId(null)
     } catch (err) {

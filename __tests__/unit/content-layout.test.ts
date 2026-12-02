@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
 import { ActionButton } from '../../src/components/foundation/ActionButton'
 import { LayoutLanguageSamples } from '../../src/components/playground/LayoutLanguageSamples'
-import { CONTENT_LAYOUT, LAYOUT_CLASSES, LAYOUT_DENSITIES, LAYOUT_EXCEPTIONS, LAYOUT_PROFILES, SPACING, layoutDensityStyle, layoutProfileStyle, contentGutterStyle, readingContentStyle } from '../../src/shared/content-layout'
+import { CONTENT_LAYOUT, LAYOUT_CLASSES, LAYOUT_DENSITIES, LAYOUT_EXCEPTIONS, LAYOUT_PROFILES, MEDIA_FRAME_PRESETS, SPACING, layoutDensityStyle, layoutProfileStyle, contentGutterStyle, readingContentStyle } from '../../src/shared/content-layout'
 
 function hasSharedDetail(source: string, id: string) {
   const file = ts.createSourceFile('candidate.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
@@ -95,7 +95,11 @@ describe('共享内容布局候选', () => {
     expect(mediaButton).not.toContain('px-2.5')
   })
   it('足迹、文化角、家居物件与礼物柜画廊统一使用 LAYOUT_CLASSES.cardGrid 与 mediaFrameStyle', () => {
-    expect(LAYOUT_CLASSES.cardGrid).toContain('lg:grid-cols-3')
+    expect(LAYOUT_CLASSES.cardGrid).toContain('minmax(190px,220px)')
+    expect(LAYOUT_CLASSES.portraitGrid).toContain('minmax(150px,176px)')
+    expect(MEDIA_FRAME_PRESETS.scene.maxWidth).toBe(300)
+    expect(MEDIA_FRAME_PRESETS.overview.maxWidth).toBe(460)
+    expect(MEDIA_FRAME_PRESETS.portraitHero.maxWidth).toBe(200)
     for (const rel of ['world/WorldTravelGallery', 'world/WorldCultureGallery', 'world/WorldHomeGallery', 'world/WorldKeepsakesPanel']) {
       const source = readFileSync(new URL(`../../src/components/${rel}.tsx`, import.meta.url), 'utf8')
       expect(source).toContain('LAYOUT_CLASSES.cardGrid')

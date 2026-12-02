@@ -125,7 +125,7 @@ export function WorldTodayTimeline({
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-mono font-medium" style={{ color: isCurrent ? 'var(--accent-fg)' : 'var(--text-primary)' }}>
+                      <span className="font-medium tabular-nums" style={{ color: isCurrent ? 'var(--accent-fg)' : 'var(--text-primary)' }}>
                         {slot.timeStr}
                       </span>
                       <Badge tone={isCurrent ? 'accent' : isPast ? 'neutral' : 'neutral'}>

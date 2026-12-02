@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Image as ImageIcon, MessageSquareShare, RotateCcw } from 'lucide-react'
 import { IconButton } from '../foundation/IconButton'
 import { ActionButton } from '../foundation/ActionButton'
+import { PopoverSurface } from '../foundation/PopoverSurface'
 import { CompanionAvatar } from '../CompanionAvatar'
 import type { CompanionTodayTimeline } from '../../shared/types'
 
@@ -288,15 +289,19 @@ export function WorldProfileHeader({ profile, roleId, initialTimeline, onTakeToC
               >
                 <ImageIcon size={13} />
               </IconButton>
-              {menuOpen && (
-                <div
-                  role="menu"
-                  className="absolute right-0 top-full z-30 mt-1.5 flex w-32 flex-col gap-0.5 rounded-[var(--radius-md)] border p-1 shadow-lg"
-                  style={{
-                    background: 'var(--bg-primary)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
+              <PopoverSurface
+                open={menuOpen}
+                onClose={() => setMenuOpen(false)}
+                containerRef={menuRef}
+                placement="bottom-right"
+                role="menu"
+                ariaLabel="头像与封面操作"
+                className="mt-1.5 flex w-32 flex-col gap-0.5 rounded-[var(--radius-md)] p-1"
+                style={{
+                  background: 'var(--bg-primary)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
                   <ActionButton
                     variant="plain"
                     size="sm"
@@ -329,8 +334,7 @@ export function WorldProfileHeader({ profile, roleId, initialTimeline, onTakeToC
                     <RotateCcw size={11} className="mr-1 inline" />
                     恢复默认
                   </ActionButton>
-                </div>
-              )}
+              </PopoverSurface>
             </div>
           ) : null}
         </div>

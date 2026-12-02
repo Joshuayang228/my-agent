@@ -10,9 +10,11 @@
  * 关键约束：外层禁止 overflow-hidden 以免裁切自定义浮层与悬浮提示；快捷入口清单持久化于 localStorage。
  */
 
-import { createElement, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createElement, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import {
   Check,
+  Clock,
+  GripVertical,
   Layers,
   MessageCircle,
   MoreHorizontal,
@@ -23,15 +25,20 @@ import {
 import type { ShellView } from './SecondaryNav'
 import { isWorldView, type WorldTab } from './WorldHub'
 import { CompanionAvatar } from '../CompanionAvatar'
+import { PopoverSurface, computeViewportSafePosition, type AnchorRectLike } from '../foundation/PopoverSurface'
+import { Tooltip } from '../foundation/Tooltip'
 import { getWorldSurfaceIcon } from '../../shared/icon-registry'
 
+export type RailShortcutId = 'scheduler' | WorldTab
+
 export interface RailWorldShortcutOption {
-  id: WorldTab
+  id: RailShortcutId
   label: string
   icon: ReactNode
 }
 
 export const RAIL_WORLD_SHORTCUT_OPTIONS: readonly RailWorldShortcutOption[] = [
+  { id: 'scheduler', label: '定时任务', icon: createElement(Clock, { size: 20, strokeWidth: 1.65 }) },
   { id: 'moments', label: '朋友圈', icon: createElement(getWorldSurfaceIcon('moments'), { size: 20, strokeWidth: 1.65 }) },
   { id: 'journal', label: '日记', icon: createElement(getWorldSurfaceIcon('journal'), { size: 20, strokeWidth: 1.65 }) },
   { id: 'keepsakes', label: '礼物', icon: createElement(getWorldSurfaceIcon('keepsakes'), { size: 20, strokeWidth: 1.65 }) },
@@ -42,30 +49,56 @@ export const RAIL_WORLD_SHORTCUT_OPTIONS: readonly RailWorldShortcutOption[] = [
   { id: 'footprints', label: '足迹', icon: createElement(getWorldSurfaceIcon('footprints'), { size: 20, strokeWidth: 1.65 }) },
 ]
 
-export const DEFAULT_RAIL_WORLD_SHORTCUTS: readonly WorldTab[] = ['moments', 'journal', 'keepsakes']
+export const DEFAULT_RAIL_WORLD_SHORTCUTS: readonly RailShortcutId[] = ['scheduler', 'moments', 'journal', 'keepsakes']
 export const RAIL_WORLD_SHORTCUTS_STORAGE_KEY = 'my-agent:rail-world-shortcuts'
+const RAIL_SCHEDULER_MIGRATED_KEY = 'my-agent:rail-scheduler-migrated-v1'
 
-const VALID_WORLD_TABS = new Set<WorldTab>(RAIL_WORLD_SHORTCUT_OPTIONS.map((o) => o.id))
+const VALID_SHORTCUT_IDS = new Set<RailShortcutId>(RAIL_WORLD_SHORTCUT_OPTIONS.map((o) => o.id))
 
-export function loadRailWorldShortcuts(): WorldTab[] {
+export function loadRailWorldShortcuts(): RailShortcutId[] {
   try {
     const raw = localStorage.getItem(RAIL_WORLD_SHORTCUTS_STORAGE_KEY)
     if (!raw) return [...DEFAULT_RAIL_WORLD_SHORTCUTS]
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return [...DEFAULT_RAIL_WORLD_SHORTCUTS]
-    const valid = parsed.filter((id): id is WorldTab => typeof id === 'string' && VALID_WORLD_TABS.has(id as WorldTab))
-    return Array.from(new Set(valid))
+    const valid = Array.from(
+      new Set(parsed.filter((id): id is RailShortcutId => typeof id === 'string' && VALID_SHORTCUT_IDS.has(id as RailShortcutId))),
+    )
+    // 一次性平滑迁移：老用户存量快捷列表不含 scheduler 时，自动插入「对话」正下方；后续取消勾选永久记住。
+    if (!valid.includes('scheduler') && !localStorage.getItem(RAIL_SCHEDULER_MIGRATED_KEY)) {
+      const migrated: RailShortcutId[] = ['scheduler', ...valid]
+      localStorage.setItem(RAIL_SCHEDULER_MIGRATED_KEY, '1')
+      localStorage.setItem(RAIL_WORLD_SHORTCUTS_STORAGE_KEY, JSON.stringify(migrated))
+      return migrated
+    }
+    return valid
   } catch {
     return [...DEFAULT_RAIL_WORLD_SHORTCUTS]
   }
 }
 
-export function saveRailWorldShortcuts(shortcuts: readonly WorldTab[]): void {
+export function saveRailWorldShortcuts(shortcuts: readonly RailShortcutId[]): void {
   try {
+    localStorage.setItem(RAIL_SCHEDULER_MIGRATED_KEY, '1')
     localStorage.setItem(RAIL_WORLD_SHORTCUTS_STORAGE_KEY, JSON.stringify(shortcuts))
   } catch {
     // 忽略受限环境存储失败
   }
+}
+
+export function reorderRailShortcuts(
+  list: readonly RailShortcutId[],
+  sourceId: RailShortcutId,
+  targetId: RailShortcutId,
+): RailShortcutId[] {
+  if (sourceId === targetId) return [...list]
+  const from = list.indexOf(sourceId)
+  const to = list.indexOf(targetId)
+  if (from === -1 || to === -1) return [...list]
+  const next = [...list]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved)
+  return next
 }
 
 export function NavigationRail({
@@ -88,8 +121,8 @@ export function NavigationRail({
   avatarSrc?: string | null
   activeView: ShellView
   activeWorldTab: WorldTab
-  worldShortcuts: readonly WorldTab[]
-  onChangeWorldShortcuts: (next: WorldTab[]) => void
+  worldShortcuts: readonly RailShortcutId[]
+  onChangeWorldShortcuts: (next: RailShortcutId[]) => void
   onOpenShelf: () => void
   onNavigate: (view: ShellView) => void
   onOpenWorldTab: (tab: WorldTab) => void
@@ -101,34 +134,62 @@ export function NavigationRail({
   showRightBorder?: boolean
 }) {
   const [customizeOpen, setCustomizeOpen] = useState(false)
+  const [anchorRect, setAnchorRect] = useState<AnchorRectLike | null>(null)
   const [avatarHovered, setAvatarHovered] = useState(false)
+  const [draggingId, setDraggingId] = useState<RailShortcutId | null>(null)
+  const [draftOrder, setDraftOrder] = useState<RailShortcutId[] | null>(null)
+  const draftOrderRef = useRef<RailShortcutId[] | null>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (!customizeOpen) return
-    const handlePointerDown = (e: MouseEvent) => {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-        setCustomizeOpen(false)
-      }
-    }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCustomizeOpen(false)
-    }
-    document.addEventListener('mousedown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [customizeOpen])
+  const setLiveDraft = (next: RailShortcutId[] | null) => {
+    draftOrderRef.current = next
+    setDraftOrder(next)
+  }
 
-  const shortcutItems = worldShortcuts
+  useEffect(() => {
+    if (!customizeOpen) {
+      setAnchorRect(null)
+      return
+    }
+    const updateAnchor = () => {
+      const rect = popoverRef.current?.getBoundingClientRect()
+      if (rect) setAnchorRect({ top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left })
+    }
+    updateAnchor()
+    window.addEventListener('resize', updateAnchor)
+    return () => window.removeEventListener('resize', updateAnchor)
+  }, [customizeOpen, worldShortcuts.length])
+
+  useEffect(() => {
+    if (!draggingId) return
+    const clearDrag = () => {
+      setDraggingId(null)
+      setLiveDraft(null)
+    }
+    window.addEventListener('dragend', clearDrag)
+    window.addEventListener('blur', clearDrag)
+    return () => {
+      window.removeEventListener('dragend', clearDrag)
+      window.removeEventListener('blur', clearDrag)
+    }
+  }, [draggingId])
+
+  const activeShortcuts = draftOrder ?? worldShortcuts
+
+  const shortcutItems = activeShortcuts
     .map((id) => RAIL_WORLD_SHORTCUT_OPTIONS.find((opt) => opt.id === id))
     .filter((item): item is RailWorldShortcutOption => Boolean(item))
 
+  const hasWorldShortcut = shortcutItems.some((item) => item.id !== 'scheduler')
   const inWorld = isWorldView(activeView)
 
-  const toggleShortcut = (id: WorldTab) => {
+  // 弹层清单：已勾选的按当前导轨顺序排在前面（可拖拽调整顺序），未勾选的按默认顺序排在后面。
+  const orderedPopoverOptions: RailWorldShortcutOption[] = [
+    ...shortcutItems,
+    ...RAIL_WORLD_SHORTCUT_OPTIONS.filter((opt) => !activeShortcuts.includes(opt.id)),
+  ]
+
+  const toggleShortcut = (id: RailShortcutId) => {
     const exists = worldShortcuts.includes(id)
     const next = exists
       ? worldShortcuts.filter((item) => item !== id)
@@ -136,11 +197,44 @@ export function NavigationRail({
     onChangeWorldShortcuts(next)
   }
 
+  const startDrag = (id: RailShortcutId, event: DragEvent<HTMLElement>) => {
+    setDraggingId(id)
+    setLiveDraft([...worldShortcuts])
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', id)
+  }
+
+  const previewReorder = (targetId: RailShortcutId, event: DragEvent<HTMLElement>) => {
+    if (!draggingId) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    if (draggingId === targetId) return
+    const current = draftOrderRef.current ?? [...worldShortcuts]
+    const next = reorderRailShortcuts(current, draggingId, targetId)
+    if (next.some((id, index) => id !== current[index])) {
+      setLiveDraft(next)
+    }
+  }
+
+  const commitDrag = () => {
+    const committed = draftOrderRef.current
+    if (committed && committed.some((id, index) => id !== worldShortcuts[index])) {
+      onChangeWorldShortcuts(committed)
+    }
+    setDraggingId(null)
+    setLiveDraft(null)
+  }
+
+  const cancelDrag = () => {
+    setDraggingId(null)
+    setLiveDraft(null)
+  }
+
   return (
     <nav
       aria-label="主导航导轨"
       data-testid="navigation-rail"
-      className={`relative z-30 flex w-[54px] shrink-0 flex-col items-center py-3.5 ${showRightBorder ? 'border-r' : ''}`}
+      className={`relative z-[var(--z-floating)] flex w-[54px] shrink-0 flex-col items-center py-3.5 ${showRightBorder ? 'border-r' : ''}`}
       style={{
         background: frosted
           ? 'color-mix(in srgb, var(--card-bg) 22%, transparent)'
@@ -156,28 +250,41 @@ export function NavigationRail({
         onMouseEnter={() => setAvatarHovered(true)}
         onMouseLeave={() => setAvatarHovered(false)}
       >
-        <button
-          type="button"
-          onClick={onOpenShelf}
-          aria-label={`切换伙伴（当前：${personaName || '伙伴'}）`}
-          data-testid="rail-avatar-button"
-          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-fg)]"
-          style={{
-            background: avatarHovered ? 'var(--sidebar-hover)' : undefined,
-          }}
-        >
-          <CompanionAvatar
-            src={avatarSrc}
-            name={personaName || '伙伴'}
-            role="assistant"
-            size="md"
-          />
-        </button>
-        {avatarHovered && <RailTooltip label={`${personaName || '伙伴'} · 切换伙伴`} />}
+        <Tooltip label={`${personaName || '伙伴'} · 切换伙伴`} side="right" align="center">
+          <button
+            type="button"
+            onClick={onOpenShelf}
+            aria-label={`切换伙伴（当前：${personaName || '伙伴'}）`}
+            data-testid="rail-avatar-button"
+            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-fg)]"
+            style={{
+              background: avatarHovered ? 'var(--sidebar-hover)' : undefined,
+            }}
+          >
+            <CompanionAvatar
+              src={avatarSrc}
+              name={personaName || '伙伴'}
+              role="assistant"
+              size="md"
+            />
+          </button>
+        </Tooltip>
       </div>
 
       {/* 核心导航区：38×38 圆角热区 + 20px 几何图标 + 避免朋友圈与人物世界重复 */}
-      <div className="flex flex-col items-center gap-2">
+      <div
+        className="flex flex-col items-center gap-2"
+        onDragOver={(e) => {
+          if (!draggingId) return
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'move'
+        }}
+        onDrop={(e) => {
+          if (!draggingId) return
+          e.preventDefault()
+          commitDrag()
+        }}
+      >
         <RailIconBtn
           active={activeView === 'chat'}
           label="对话"
@@ -192,24 +299,48 @@ export function NavigationRail({
         </RailIconBtn>
 
         {shortcutItems.map((item) => {
-          const active = inWorld && activeWorldTab === item.id
+          const isScheduler = item.id === 'scheduler'
+          const active = isScheduler ? activeView === 'scheduler' : inWorld && activeWorldTab === item.id
           const showBadge = item.id === 'moments' && unreadMomentsCount > 0
+          const isDragging = draggingId === item.id
           return (
-            <RailIconBtn
+            <div
               key={item.id}
-              active={active}
-              label={item.label}
-              onClick={() => onOpenWorldTab(item.id)}
-              testId={`rail-shortcut-${item.id}`}
-              badgeCount={showBadge ? unreadMomentsCount : 0}
+              draggable
+              onDragStart={(e) => startDrag(item.id, e)}
+              onDragOver={(e) => previewReorder(item.id, e)}
+              onDrop={(e) => {
+                e.preventDefault()
+                commitDrag()
+              }}
+              onDragEnd={cancelDrag}
+              className={`rounded-[var(--radius-md)] transition-all duration-150 ${isDragging ? 'scale-[0.94]' : ''}`}
+              style={{
+                opacity: isDragging ? 0.35 : 1,
+              }}
             >
-              {item.icon}
-            </RailIconBtn>
+              <RailIconBtn
+                active={active}
+                label={item.label}
+                onClick={() => {
+                  if (isScheduler) {
+                    onNavigate(activeView === 'scheduler' ? 'chat' : 'scheduler')
+                  } else {
+                    onOpenWorldTab(item.id as WorldTab)
+                  }
+                }}
+                testId={`rail-shortcut-${item.id}`}
+                badgeCount={showBadge ? unreadMomentsCount : 0}
+                hideTooltip={Boolean(draggingId)}
+              >
+                {item.icon}
+              </RailIconBtn>
+            </div>
           )
         })}
 
-        {/* 仅在用户取消了全部快捷入口（0 项）时，才兜底显示一颗「人物世界」总入口，避免与「朋友圈」重复 */}
-        {shortcutItems.length === 0 && (
+        {/* 仅在用户取消了全部世界快捷入口时，才兜底显示一颗「人物世界」总入口，避免与「朋友圈」重复 */}
+        {!hasWorldShortcut && (
           <RailIconBtn
             active={inWorld}
             label="人物世界"
@@ -233,66 +364,128 @@ export function NavigationRail({
             <MoreHorizontal size={20} strokeWidth={1.75} />
           </RailIconBtn>
 
-          {customizeOpen && (
-            <div
-              role="dialog"
-              aria-label="自定义左侧快捷入口"
-              data-testid="rail-shortcuts-popover"
-              className="absolute left-full top-0 z-50 ml-2.5 w-48 rounded-[var(--radius-md)] border p-2 shadow-lg backdrop-blur-md"
-              style={{
-                background: 'color-mix(in srgb, var(--dropdown-bg, var(--card-bg)) 96%, transparent)',
-                borderColor: 'var(--border-color)',
-              }}
-            >
-              <div className="mb-1.5 flex items-center justify-between px-1.5">
-                <span className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  左侧快捷入口
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onChangeWorldShortcuts([...DEFAULT_RAIL_WORLD_SHORTCUTS])}
-                  className="cursor-pointer text-[10px] transition hover:underline"
-                  style={{ color: 'var(--text-muted)' }}
+          {(() => {
+            const safePos = anchorRect
+              ? computeViewportSafePosition(anchorRect, {
+                  width: 208,
+                  estimatedHeight: 344,
+                  gap: 10,
+                  margin: 44,
+                  preferredSide: 'right',
+                })
+              : null
+            return (
+              <PopoverSurface
+                open={customizeOpen}
+                onClose={() => setCustomizeOpen(false)}
+                containerRef={popoverRef}
+                portal
+                anchorRect={anchorRect}
+                preferredSide="right"
+                width={208}
+                estimatedHeight={344}
+                gap={10}
+                role="dialog"
+                ariaLabel="自定义左侧快捷入口"
+                testId="rail-shortcuts-popover"
+                className="max-h-[calc(100vh-56px)] overflow-y-auto rounded-[var(--radius-md)] p-2 backdrop-blur-md"
+                style={{
+                  background: 'color-mix(in srgb, var(--dropdown-bg, var(--card-bg)) 96%, transparent)',
+                  ...(safePos ? { top: safePos.top, left: safePos.left, width: 208 } : {}),
+                }}
+              >
+                <div className="mb-1.5 flex items-center justify-between px-1.5">
+                  <span className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    左侧快捷入口
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onChangeWorldShortcuts([...DEFAULT_RAIL_WORLD_SHORTCUTS])}
+                    className="cursor-pointer text-[11px] transition hover:underline"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    恢复默认
+                  </button>
+                </div>
+                <div
+                  className="flex flex-col gap-0.5"
+                  onDragOver={(e) => {
+                    if (!draggingId) return
+                    e.preventDefault()
+                    e.dataTransfer.dropEffect = 'move'
+                  }}
+                  onDrop={(e) => {
+                    if (!draggingId) return
+                    e.preventDefault()
+                    commitDrag()
+                  }}
                 >
-                  恢复默认
-                </button>
-              </div>
-              <div className="flex flex-col gap-0.5">
-                {RAIL_WORLD_SHORTCUT_OPTIONS.map((opt) => {
-                  const checked = worldShortcuts.includes(opt.id)
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => toggleShortcut(opt.id)}
-                      data-testid={`rail-shortcut-toggle-${opt.id}`}
-                      className="flex w-full cursor-pointer items-center justify-between rounded-[var(--radius-sm)] px-2 py-1.5 text-left text-[12px] transition hover:bg-[var(--hover-overlay)]"
-                      style={{
-                        color: checked ? 'var(--text-primary)' : 'var(--text-secondary)',
-                      }}
-                    >
-                      <span className="flex items-center gap-2">
-                        <span style={{ color: checked ? 'var(--accent-fg)' : 'var(--text-muted)' }}>
-                          {opt.icon}
-                        </span>
-                        <span>{opt.label}</span>
-                      </span>
-                      <span
-                        className="flex h-4 w-4 items-center justify-center rounded border"
+                  {orderedPopoverOptions.map((opt) => {
+                    const checked = activeShortcuts.includes(opt.id)
+                    const isDragging = checked && draggingId === opt.id
+                    return (
+                      <div
+                        key={opt.id}
+                        draggable={checked}
+                        onDragStart={(e) => {
+                          if (!checked) return
+                          startDrag(opt.id, e)
+                        }}
+                        onDragOver={(e) => {
+                          if (!checked) return
+                          previewReorder(opt.id, e)
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          if (checked) commitDrag()
+                        }}
+                        onDragEnd={cancelDrag}
+                        className="transition-all duration-150"
                         style={{
-                          borderColor: checked ? 'var(--accent-fg)' : 'var(--border-color)',
-                          background: checked ? 'var(--accent-subtle)' : 'transparent',
-                          color: 'var(--accent-fg)',
+                          opacity: isDragging ? 0.35 : 1,
                         }}
                       >
-                        {checked && <Check size={11} strokeWidth={2.4} />}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )}
+                        <button
+                          type="button"
+                          onClick={() => toggleShortcut(opt.id)}
+                          data-testid={`rail-shortcut-toggle-${opt.id}`}
+                          className="flex w-full cursor-pointer items-center justify-between rounded-[var(--radius-sm)] px-1.5 py-1.5 text-left text-[12px] transition hover:bg-[var(--hover-overlay)]"
+                          style={{
+                            color: checked ? 'var(--text-primary)' : 'var(--text-secondary)',
+                          }}
+                        >
+                          <span className="flex items-center gap-1.5">
+                            <span
+                              className={checked ? 'cursor-grab opacity-55 hover:opacity-100' : 'opacity-0'}
+                              style={{ color: 'var(--text-muted)' }}
+                              aria-hidden="true"
+                            >
+                              <GripVertical size={12} />
+                            </span>
+                            <span style={{ color: checked ? 'var(--accent-fg)' : 'var(--text-muted)' }}>
+                              {opt.icon}
+                            </span>
+                            <span>{opt.label}</span>
+                          </span>
+                          <span
+                            className="flex h-4 w-4 items-center justify-center rounded border"
+                            style={{
+                              borderColor: checked ? 'var(--accent-fg)' : 'var(--border-color)',
+                              background: checked ? 'var(--accent-subtle)' : 'transparent',
+                              color: 'var(--accent-fg)',
+                            }}
+                          >
+                            {checked && <Check size={11} strokeWidth={2.4} />}
+                          </span>
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              </PopoverSurface>
+            )
+          })()}
         </div>
       </div>
 
@@ -346,22 +539,6 @@ export function NavigationRail({
   )
 }
 
-function RailTooltip({ label }: { label: string }) {
-  return (
-    <span
-      role="tooltip"
-      className="pointer-events-none absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] font-medium shadow-md backdrop-blur-md"
-      style={{
-        background: 'color-mix(in srgb, var(--dropdown-bg, var(--card-bg)) 96%, transparent)',
-        borderColor: 'var(--border-color)',
-        color: 'var(--text-primary)',
-      }}
-    >
-      {label}
-    </span>
-  )
-}
-
 function RailIconBtn({
   active,
   label,
@@ -386,26 +563,25 @@ function RailIconBtn({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      <button
-        type="button"
-        aria-label={label}
-        data-testid={testId}
-        onClick={onClick}
-        onFocus={() => setHovered(true)}
-        onBlur={() => setHovered(false)}
-        className="flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-[11px] transition-all duration-150 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-fg)]"
-        style={{
-          color: active || hovered ? 'var(--text-primary)' : 'var(--text-secondary)',
-          background: active
-            ? 'var(--sidebar-active)'
-            : hovered
-              ? 'var(--sidebar-hover)'
-              : undefined,
-        }}
-      >
-        {children}
-      </button>
-      {hovered && !hideTooltip && <RailTooltip label={label} />}
+      <Tooltip label={label} side="right" align="center" disabled={hideTooltip}>
+        <button
+          type="button"
+          aria-label={label}
+          data-testid={testId}
+          onClick={onClick}
+          className="flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-[11px] transition-all duration-150 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-fg)]"
+          style={{
+            color: active || hovered ? 'var(--text-primary)' : 'var(--text-secondary)',
+            background: active
+              ? 'var(--sidebar-active)'
+              : hovered
+                ? 'var(--sidebar-hover)'
+                : undefined,
+          }}
+        >
+          {children}
+        </button>
+      </Tooltip>
       {badgeCount > 0 && (
         <span
           data-testid="world-unread-badge"

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy, Save, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { EditorState, type Extension } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
@@ -12,6 +12,11 @@ import { markdown } from '@codemirror/lang-markdown'
 import { yaml } from '@codemirror/lang-yaml'
 import { ActionButton } from '../../../foundation/ActionButton'
 import { IconButton } from '../../../foundation/IconButton'
+import { WorkspaceSubtoolbar } from '../../../foundation/WorkspaceSubtoolbar'
+import { AnnotationBar, type AnnotationAnchorRect } from './AnnotationBar'
+import { DocumentAnnotationPinsOverlay } from './DocumentAnnotationPinsOverlay'
+import { formatCodeSelectionAnnotation, type AnnotationQueueItem } from './annotation-format'
+import { toggleFileAnnotateMode, useFileAnnotateMode } from './annotation-store'
 
 interface CodeMirrorEditorProps {
   filePath: string
@@ -22,10 +27,13 @@ interface CodeMirrorEditorProps {
   readOnly?: boolean
   /** 为 true 时隐藏内置顶栏，作为受控源码编辑器嵌入 Markdown/HTML 视图 */
   embedded?: boolean
+  onOpenExternal?: () => void
   onChange?: (nextValue: string) => void
   onDirtyChange?: (dirty: boolean) => void
   onRegisterSaveHandler?: (handler: (() => Promise<{ ok: boolean; error?: string }>) | null) => void
   onSaved?: (nextContent: string, nextMtimeMs: number) => void
+  onSendToChat?: (text: string) => void
+  onQueueAnnotation?: (item: Omit<AnnotationQueueItem, 'id' | 'createdAt'>) => void
 }
 
 function getLanguageExtension(languageHint?: string, filePath?: string): Extension[] {
@@ -96,13 +104,23 @@ export function CodeMirrorEditor({
   mtimeMs,
   readOnly = false,
   embedded = false,
+  onOpenExternal,
   onChange,
   onDirtyChange,
   onRegisterSaveHandler,
   onSaved,
+  onSendToChat,
+  onQueueAnnotation,
 }: CodeMirrorEditorProps) {
+  const annotateMode = useFileAnnotateMode(filePath)
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
+  const [codeSelection, setCodeSelection] = useState<{
+    text: string
+    startLine: number
+    endLine: number
+    rect: AnnotationAnchorRect | null
+  } | null>(null)
   const savedContentRef = useRef(content)
   const currentContentRef = useRef(content)
   const mtimeRef = useRef(mtimeMs)
@@ -181,6 +199,7 @@ export function CodeMirrorEditor({
     setDirty(false)
     setSaveError(null)
     setConflictMtime(null)
+    setCodeSelection(null)
     if (!embedded) onDirtyChangeRef.current?.(false)
 
     const saveKeymap = keymap.of([
@@ -260,45 +279,128 @@ export function CodeMirrorEditor({
     } catch { /* ignore */ }
   }
 
+  const captureCodeSelection = useCallback(() => {
+    const view = viewRef.current
+    if (!view) return
+    const sel = view.state.selection.main
+    if (sel.empty) {
+      setCodeSelection(null)
+      return
+    }
+    const text = view.state.sliceDoc(sel.from, sel.to).trim()
+    if (!text) {
+      setCodeSelection(null)
+      return
+    }
+    const startLine = view.state.doc.lineAt(sel.from).number
+    const endLine = view.state.doc.lineAt(sel.to).number
+    const startCoords = view.coordsAtPos(sel.from)
+    const endCoords = view.coordsAtPos(sel.to)
+    let rect: AnnotationAnchorRect | null = null
+    if (startCoords && endCoords) {
+      const top = Math.min(startCoords.top, endCoords.top)
+      const bottom = Math.max(startCoords.bottom, endCoords.bottom)
+      const left = Math.min(startCoords.left, endCoords.left)
+      const right = Math.max(startCoords.right, endCoords.right)
+      rect = {
+        top,
+        left,
+        bottom,
+        right,
+        width: Math.max(24, right - left),
+        height: Math.max(16, bottom - top),
+      }
+    }
+    setCodeSelection({
+      text: text.slice(0, 600),
+      startLine,
+      endLine,
+      rect,
+    })
+  }, [])
+
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid="codemirror-editor">
+    <div className="relative flex h-full min-h-0 flex-col" data-testid="codemirror-editor">
       {!embedded && (
-        <div className="workspace-subtoolbar flex shrink-0 select-none items-center justify-between gap-2 border-b px-3 text-[11px]">
-          <div className="flex min-w-0 items-center gap-2">
+        <WorkspaceSubtoolbar
+          leading={
             <span className="font-mono text-[10.5px] uppercase" style={{ color: 'var(--text-muted)' }}>
               {languageHint || filePath.split('.').pop() || 'text'}
             </span>
-            {dirty && (
-              <span className="text-[10.5px]" style={{ color: 'var(--warning)' }}>
-                未保存
-              </span>
-            )}
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <IconButton
-              label={copied ? '已复制' : '复制代码'}
-              size={24}
-              style={{ color: copied ? 'var(--success)' : 'var(--text-muted)' }}
-              onClick={() => { void handleCopy() }}
-            >
-              {copied ? <Check size={12} /> : <Copy size={12} />}
-            </IconButton>
-            {canSave && (
-              <ActionButton
-                size="sm"
-                tone="accent"
-                disabled={saving || !dirty}
-                onClick={() => { void performSave(false) }}
-              >
-                <Save size={12} />
-                <span>{saving ? '保存中…' : '保存'}</span>
-              </ActionButton>
-            )}
-          </div>
-        </div>
+          }
+          annotateAction={(onSendToChat || onQueueAnnotation)
+            ? { active: annotateMode, onToggle: () => toggleFileAnnotateMode(filePath) }
+            : undefined}
+          saveAction={canSave ? { dirty, saving, onSave: () => { void performSave(false) } } : undefined}
+          copyAction={{ copied, label: '复制代码', onCopy: () => { void handleCopy() } }}
+          onOpenExternal={onOpenExternal}
+        />
       )}
 
-      <div ref={hostRef} className="min-h-0 flex-1 overflow-hidden" />
+      <div className="workspace-surface-stage min-h-0 flex-1 overflow-hidden px-3 pb-3 pt-1.5">
+        <div className="workspace-surface-paper relative h-full overflow-hidden rounded-[var(--radius-card)] border">
+          <div
+            ref={hostRef}
+            className="h-full overflow-hidden"
+            onMouseUp={captureCodeSelection}
+            onKeyUp={captureCodeSelection}
+          />
+          <DocumentAnnotationPinsOverlay
+            contentRef={hostRef}
+            filePath={filePath}
+            layoutKey={content.length}
+          />
+        </div>
+      </div>
+
+      {(onSendToChat || onQueueAnnotation) && (
+        <AnnotationBar
+          testId="code-annotation-bar"
+          filePath={filePath}
+          anchorLabel={codeSelection
+            ? (codeSelection.startLine === codeSelection.endLine
+              ? `L${codeSelection.startLine}`
+              : `L${codeSelection.startLine}-L${codeSelection.endLine}`)
+            : null}
+          anchorRect={codeSelection?.rect ?? null}
+          selectionActive={Boolean(codeSelection)}
+          excerpt={codeSelection?.text}
+          emptyHint="划选任意代码行即可针对该片段提问或修改"
+          placeholder="例如：帮我重构这段逻辑并补充边界校验…"
+          onClearAnchor={() => setCodeSelection(null)}
+          onAddToQueue={onQueueAnnotation ? (comment) => {
+            if (!codeSelection) return
+            const rangeLabel = codeSelection.startLine === codeSelection.endLine
+              ? `L${codeSelection.startLine}`
+              : `L${codeSelection.startLine}-L${codeSelection.endLine}`
+            onQueueAnnotation({
+              filePath,
+              anchorLabel: rangeLabel,
+              excerpt: codeSelection.text.slice(0, 120),
+              comment,
+              formattedText: formatCodeSelectionAnnotation({
+                filePath,
+                startLine: codeSelection.startLine,
+                endLine: codeSelection.endLine,
+                languageHint,
+                selectedText: codeSelection.text,
+                comment,
+              }),
+            })
+          } : undefined}
+          onSubmit={(comment) => {
+            if (!codeSelection) return
+            onSendToChat?.(formatCodeSelectionAnnotation({
+              filePath,
+              startLine: codeSelection.startLine,
+              endLine: codeSelection.endLine,
+              languageHint,
+              selectedText: codeSelection.text,
+              comment,
+            }))
+          }}
+        />
+      )}
 
       {!embedded && saveError && (
         <div

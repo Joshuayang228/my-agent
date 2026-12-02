@@ -62,11 +62,13 @@ describe('Foundation story registry', () => {
     }
     const codeSource = consumers[0]
     const diffSource = resolve('src/components/foundation/DiffViewer.tsx')
+    const reviewPanelSource = resolve('src/components/chat/right-dock/ReviewPanel.tsx')
     for (const file of consumers.slice(0, 4)) expect(rendersShared(program.getSourceFile(file)!, 'CodeBlock', codeSource), file).toBe(true)
-    for (const file of consumers.slice(4)) {
+    for (const file of consumers.slice(4, 6)) {
       expect(rendersShared(program.getSourceFile(file)!, 'DiffViewer', diffSource), file).toBe(true)
       expect(rendersShared(program.getSourceFile(file)!, 'DiffViewControls', diffSource), file).toBe(true)
     }
+    expect(rendersShared(program.getSourceFile(consumers[6])!, 'ReviewPanel', reviewPanelSource), consumers[6]).toBe(true)
     expect(UI_COMPONENT_REGISTRY['developer.diff-viewer'].sourcePath).toBe('src/components/foundation/DiffViewer.tsx')
     const functions = program.getSourceFile(fixture)!.statements.filter(ts.isFunctionDeclaration)
     expect(functions.map((node) => rendersShared(node, 'CodeBlock', codeSource))).toEqual([false, false, true, false, false])
@@ -80,9 +82,12 @@ describe('Foundation story registry', () => {
       expect(source).toContain('foundation/IconButton')
       expect(source).toMatch(/<IconButton[\s\S]*label=/)
     }
-    const dock = readFileSync('src/components/chat/right-dock/ChatRightDock.tsx', 'utf8')
-    expect(dock).toContain('foundation/WorkspaceToolMenu')
-    expect(dock).toMatch(/<WorkspaceToolMenu[\s\S]*onSelect=/)
+    const dockHeader = readFileSync('src/components/chat/right-dock/WorkspaceDockHeader.tsx', 'utf8')
+    expect(dockHeader).toContain('foundation/WorkspaceToolMenu')
+    expect(dockHeader).toMatch(/<WorkspaceToolMenu[\s\S]*onSelect=/)
+    for (const file of ['src/components/chat/right-dock/ChatRightDock.tsx', 'src/components/playground/WorkspaceExperienceCandidate.tsx']) {
+      expect(readFileSync(file, 'utf8')).toContain('<WorkspaceDockHeader')
+    }
     const menu = readFileSync('src/components/foundation/WorkspaceToolMenu.tsx', 'utf8')
     expect(menu).toContain("from './IconButton'")
     expect(menu).toMatch(/<IconButton[\s\S]*label=/)
@@ -129,11 +134,11 @@ describe('Foundation story registry', () => {
 
   it('SegmentedControl 的 Foundation 实现覆盖故事和正式文件预览', () => {
     const story = readFileSync('src/components/playground/FoundationAdvancedStories.tsx', 'utf8')
-    const production = readFileSync('src/components/FileBrowser.tsx', 'utf8')
+    const production = readFileSync('src/components/chat/right-dock/preview/HtmlAnnotatePreview.tsx', 'utf8')
     expect(story).toContain("from '../foundation/SegmentedControl'")
     expect(story).toMatch(/<SegmentedControl[\s\S]*ariaLabel=/)
-    expect(production).toContain("from './foundation/SegmentedControl'")
-    expect(production).toMatch(/<SegmentedControl[\s\S]*value=\{htmlView\}/)
+    expect(production).toContain("from '../../../foundation/SegmentedControl'")
+    expect(production).toMatch(/<SegmentedControl[\s\S]*value=\{viewMode\}/)
   })
 
   it('Foundation 文字按钮实现覆盖故事和正式工作区恢复动作', () => {

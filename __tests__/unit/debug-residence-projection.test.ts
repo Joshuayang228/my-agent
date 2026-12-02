@@ -20,6 +20,15 @@ describe('家居真实资产阅读投影', () => {
     expect(items[2].displayInHome).toBe(false)
     expect(JSON.stringify(records)).toBe(before)
   })
+  it('未写 recordType 的顶层 home 资产（如千里阳光号）识别为住所，子空间正确归属', () => {
+    const records = [
+      record('sunny', 'home', { shortName: '千里阳光号', residence: '梦之船' }, 'luffy'),
+      record('deck', 'home', { recordType: 'space', residenceId: 'sunny' }, 'luffy'),
+    ]
+    const items = projectResidenceRecords(records)
+    expect(items.map(item => item.kind)).toEqual(['residence', 'space'])
+    expect(residenceParent(items[1], items)?.id).toBe('sunny')
+  })
   it('旧类型、坏引用和陈列字段保留原文，不修正后冒充有效关系', () => {
     const records = [record('unknown', 'home', { recordType: 'old-home' }), record('bad', 'furniture', { spaceId: ' space ', displayInHome: 'true', displayEvidence: [12] }), record('unplaced', 'furniture', {})]
     records[0].truncated = true

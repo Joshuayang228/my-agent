@@ -17,4 +17,14 @@ describe('空态文字默认居中与操作槽保留', () => {
     expect(html).not.toContain('h-[22px]')
     expect(html).toContain('重试')
   })
+  it('工作区 minimal 变体无边框、无卡片背景并支持居中图标徽章', () => {
+    const html = renderToStaticMarkup(createElement(EmptyState, {
+      ...props,
+      variant: 'minimal',
+      icon: createElement('svg', { 'data-icon': 'empty' }),
+    }))
+    expect(html).not.toContain('rounded-xl border')
+    expect(html).toContain('my-auto')
+    expect(html).toContain('data-icon="empty"')
+  })
 })

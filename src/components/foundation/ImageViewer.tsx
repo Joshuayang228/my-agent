@@ -151,7 +151,7 @@ export function ImageViewer({ items, initialIndex = 0, open, onClose }: ImageVie
 
   const viewer = (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-black/80 p-6 backdrop-blur-sm"
+      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center overflow-hidden bg-black/80 p-6 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="图片预览"

@@ -1,6 +1,7 @@
 
 export type ShellView =
   | 'chat'
+  | 'scheduler'
   | 'skills'
   | 'memory'
   | 'world'

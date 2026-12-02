@@ -1,30 +1,42 @@
 import { useState, useEffect, useCallback, useRef, useImperativeHandle, type Ref } from 'react'
+import { Plus, RefreshCw } from 'lucide-react'
 import { useToast } from './Toast'
 import { PermissionSettingsContent } from './settings/PermissionSettingsContent'
 import { MemoryPanel } from './MemoryPanel'
 import { SkillsPanel } from './SkillsPanel'
 import { CharacterShelfPanel } from './CharacterShelfPanel'
 import { ActionButton } from './foundation/ActionButton'
+import { IconButton } from './foundation/IconButton'
 import { SettingsLayout, type SettingsPageId } from './settings/SettingsLayout'
-import { CompanionSettingsContent, type CompanionExpertise } from './settings/CompanionSettingsContent'
+import { CompanionSettingsContent, type ActiveCompanionSummary, type CompanionExpertise } from './settings/CompanionSettingsContent'
 import { SettingCard, SettingRow, SettingsPageHeader } from './settings/SettingsFields'
-import { AboutSettingsContent } from './settings/AboutSettingsContent'
+import { AboutSettingsContent, type AboutUpdateState } from './settings/AboutSettingsContent'
 import { DataSettingsContent, type DataSettingsAction } from './settings/DataSettingsContent'
-import { AppearanceSettingsContent } from './settings/AppearanceSettingsContent'
+import { AppearanceSettingsContent, type ThemeTransitionOrigin } from './settings/AppearanceSettingsContent'
 import { ModelRoutingSettings } from './settings/ModelRoutingSettings'
 import { ModelAdvancedSettings } from './settings/ModelAdvancedSettings'
 import { modelParameterError } from '../shared/model-parameters'
 import { resolveRoutedConfigs } from '../shared/model-routing'
 import { backupFailureMessage } from '../shared/backup-errors'
 import { McpServiceCard, type McpServiceState } from './settings/McpServiceCard'
-import type { McpServerStatus } from '../shared/types'
+import type {
+  AppIconStatus,
+  McpServerStatus,
+  SettingsRuntimeSummary,
+  StorageCleanupCategory,
+  StorageCleanupResult,
+  StorageOverview,
+} from '../shared/types'
 import { McpConnectionForm } from './settings/McpConnectionForm'
 import { McpServiceList } from './settings/McpServiceList'
 import { LAYOUT_CLASSES, layoutProfileStyle } from '../shared/content-layout'
+import { parseCustomShortcuts, setActiveAppShortcuts } from '../shared/shortcuts'
 import { SETTINGS_PAGE_HEADERS } from '../shared/settings-page-headers'
 
 interface SettingsForm {
   llmTemperature: string
+  llmTopP: string
+  llmMaxTokens: string
   activeRoleId: string
   executionMode: string
   /** auto | novice | intermediate | expert — 能力解释粒度（M30-G3） */
@@ -55,6 +67,12 @@ interface SettingsForm {
   /** PermissionRule[] JSON — 自定义命令/工具规则 */
   permissionRules: string
   developerMode: string
+  appIconTooltip: string
+  closeToTray: string
+  autoStartOnLogin: string
+  sendShortcut: string
+  globalWakeShortcut: string
+  customShortcuts: string
 }
 
 type McpServerEntry = import('../shared/types').McpServerConfig
@@ -63,6 +81,8 @@ interface McpToolEntry { serverId: string; serverName: string; name: string; des
 
 const DEFAULTS: SettingsForm = {
   llmTemperature: '0.7',
+  llmTopP: '1',
+  llmMaxTokens: '',
   activeRoleId: 'luffy',
   executionMode: 'auto',
   userExpertiseLevel: 'auto',
@@ -86,6 +106,12 @@ const DEFAULTS: SettingsForm = {
   dailyTokenBudget: '0',
   permissionRules: '[]',
   developerMode: 'false',
+  appIconTooltip: '',
+  closeToTray: 'true',
+  autoStartOnLogin: 'false',
+  sendShortcut: 'enter',
+  globalWakeShortcut: 'CommandOrControl+Shift+A',
+  customShortcuts: '{}',
 }
 
 interface RoleInfo {
@@ -108,7 +134,7 @@ interface SettingsPanelProps {
   onClose: () => void
   saveBeforeLeaveRef?: Ref<() => Promise<boolean>>
   currentTheme?: string
-  onThemeChange?: (themeId: string) => void
+  onThemeChange?: (themeId: string, origin?: ThemeTransitionOrigin) => void
   /** Playground 只读预览：不读取、写入或探测真实设置。 */
   preview?: boolean
   /** 只在 Playground preview 中生效；正式设置从外观开始，未配置模型时进入模型。 */
@@ -143,8 +169,12 @@ export function SettingsPanel({
 
   const [dataBusy, setDataBusy] = useState<DataSettingsAction | null>(null)
   const dataBusyRef = useRef(false)
+  const [storageOverview, setStorageOverview] = useState<StorageOverview | null>(null)
+  const [storageLoading, setStorageLoading] = useState(false)
+  const storageGenerationRef = useRef(0)
   const [verifiedConnectionKey, setVerifiedConnectionKey] = useState('')
   const [protagonists, setProtagonists] = useState<RoleInfo[]>([])
+  const [activeCompanion, setActiveCompanion] = useState<(ActiveCompanionSummary & { id?: string }) | null>(null)
   const [mcpServers, setMcpServers] = useState<McpServerEntry[]>([])
   const [mcpStatuses, setMcpStatuses] = useState<McpServerStatus[]>([])
   const [mcpTools, setMcpTools] = useState<McpToolEntry[] | null>(null)
@@ -164,6 +194,12 @@ export function SettingsPanel({
   const [modelRoutes, setModelRoutes] = useState('[]')
   const modelBeforeLeaveRef = useRef<(() => boolean) | null>(null)
   const [mcpAdding, setMcpAdding] = useState(false)
+  const [appIcon, setAppIcon] = useState<AppIconStatus | null>(null)
+  const [appIconBusy, setAppIconBusy] = useState(false)
+  const [runtimeSummary, setRuntimeSummary] = useState<SettingsRuntimeSummary | null>(null)
+  const [aboutUpdateState, setAboutUpdateState] = useState<AboutUpdateState>({ phase: 'idle' })
+  const skillsRefreshRef = useRef<(() => void) | null>(null)
+  const [skillsRefreshState, setSkillsRefreshState] = useState({ busy: false, visible: true })
 
   useEffect(() => {
     if (preview) setActiveSection(previewInitialSection ?? 'appearance')
@@ -237,8 +273,12 @@ export function SettingsPanel({
   useEffect(() => {
     if (preview || !window.electronAPI) return
     window.electronAPI.settings.get().then((s) => {
+      const shortcut = s.sendShortcut === 'ctrl-enter' ? 'ctrl-enter' : 'enter'
+      localStorage.setItem('chatSendShortcut', shortcut)
       setForm({
         llmTemperature: s.llmTemperature || DEFAULTS.llmTemperature,
+        llmTopP: s.llmTopP || DEFAULTS.llmTopP,
+        llmMaxTokens: s.llmMaxTokens ?? DEFAULTS.llmMaxTokens,
         activeRoleId: s.activeRoleId || DEFAULTS.activeRoleId,
         executionMode: s.executionMode || DEFAULTS.executionMode,
         userExpertiseLevel: s.userExpertiseLevel || DEFAULTS.userExpertiseLevel,
@@ -266,7 +306,14 @@ export function SettingsPanel({
         dailyTokenBudget: s.dailyTokenBudget || '0',
         permissionRules: s.permissionRules || DEFAULTS.permissionRules,
         developerMode: s.developerMode || DEFAULTS.developerMode,
+        appIconTooltip: s.appIconTooltip ?? DEFAULTS.appIconTooltip,
+        closeToTray: s.closeToTray || DEFAULTS.closeToTray,
+        autoStartOnLogin: s.autoStartOnLogin || DEFAULTS.autoStartOnLogin,
+        sendShortcut: shortcut,
+        globalWakeShortcut: s.globalWakeShortcut || DEFAULTS.globalWakeShortcut,
+        customShortcuts: s.customShortcuts || DEFAULTS.customShortcuts,
       })
+      setActiveAppShortcuts(parseCustomShortcuts(s.customShortcuts))
       setModelConnections(s.modelConnections || '[]')
       setModelRoutes(s.modelRoutes || '[]')
       settingsLoadedRef.current = true
@@ -275,7 +322,10 @@ export function SettingsPanel({
         setMcpServers(servers)
       } catch { /* ignore */ }
     })
-    window.electronAPI.companion.listProtagonists().then(setProtagonists)
+    window.electronAPI.settings.getAppIconStatus?.().then(setAppIcon).catch(() => {})
+    window.electronAPI.settings.getRuntimeSummary?.().then(setRuntimeSummary).catch(() => {})
+    window.electronAPI.companion.listProtagonists().then(setProtagonists).catch(() => {})
+    window.electronAPI.companion.getActive?.().then((role) => { if (role) setActiveCompanion(role) }).catch(() => {})
     refreshMcpStatus()
     const unsubscribe = window.electronAPI.mcp.onStatusChanged?.((snapshot) => {
       // 背景：断开推送会与旧查询交错；新事件使旧读取失效而不等待旧请求，工具清单也必须属于同一代快照。
@@ -447,9 +497,101 @@ export function SettingsPanel({
 
   // ── 各区块渲染 ──
 
-  const renderGeneral = () => <AppearanceSettingsContent showHeader={false} theme={currentTheme} fontScale={fontScale} onThemeChange={onThemeChange} onFontScaleChange={setFontScale} />
+  const handlePickAppIcon = async () => {
+    if (preview || !window.electronAPI?.settings?.pickAppIcon || appIconBusy) return
+    setAppIconBusy(true)
+    try {
+      const result = await window.electronAPI.settings.pickAppIcon()
+      if (result.status) setAppIcon(result.status)
+      if (result.cancelled) return
+      if (result.ok) toast(result.summary || '已更新应用图标', 'success')
+      else toast(result.error || '更换图标失败，请重试', 'error')
+    } catch {
+      toast('更换图标失败，请重试', 'error')
+    } finally {
+      setAppIconBusy(false)
+    }
+  }
+
+  const handleResetAppIcon = async () => {
+    if (preview || !window.electronAPI?.settings?.resetAppIcon || appIconBusy) return
+    setAppIconBusy(true)
+    try {
+      const result = await window.electronAPI.settings.resetAppIcon()
+      if (result.status) setAppIcon(result.status)
+      if (result.ok) {
+        setForm((prev) => ({ ...prev, appIconTooltip: '' }))
+        toast(result.summary || '已恢复为跟随当前伙伴头像', 'success')
+      } else {
+        toast(result.error || '恢复默认图标失败，请重试', 'error')
+      }
+    } catch {
+      toast('恢复默认图标失败，请重试', 'error')
+    } finally {
+      setAppIconBusy(false)
+    }
+  }
+
+  const handleOpenDataDir = async () => {
+    if (preview) {
+      toast('样张预览模式不打开本机目录', 'info')
+      return
+    }
+    if (!window.electronAPI?.settings?.openDataDir) {
+      toast('请在桌面应用中打开本机数据目录', 'warning')
+      return
+    }
+    try {
+      const result = await window.electronAPI.settings.openDataDir()
+      if (!result.ok) toast(result.error || '无法打开本机数据目录', 'error')
+    } catch {
+      toast('无法打开本机数据目录', 'error')
+    }
+  }
+
+  const renderGeneral = () => <AppearanceSettingsContent
+    showHeader={false}
+    theme={currentTheme}
+    fontScale={fontScale}
+    onThemeChange={onThemeChange}
+    onFontScaleChange={setFontScale}
+    chatBackdropEnabled={form.companionChatBackdropEnabled !== 'false'}
+    onChatBackdropEnabledChange={(value) => update('companionChatBackdropEnabled', value ? 'true' : 'false')}
+    chatBackdropOpacity={Math.min(35, Math.max(0, Number(form.companionChatBackdropOpacity) || 12))}
+    onChatBackdropOpacityChange={(value) => update('companionChatBackdropOpacity', String(Math.min(35, Math.max(0, Math.round(value)))))}
+    appIcon={appIcon}
+    appIconBusy={appIconBusy}
+    appIconTooltip={form.appIconTooltip}
+    onAppIconTooltipChange={(value) => update('appIconTooltip', value)}
+    onPickAppIcon={() => { void handlePickAppIcon() }}
+    onResetAppIcon={() => { void handleResetAppIcon() }}
+    sendShortcut={form.sendShortcut === 'ctrl-enter' ? 'ctrl-enter' : 'enter'}
+    onSendShortcutChange={(value) => {
+      localStorage.setItem('chatSendShortcut', value)
+      update('sendShortcut', value)
+    }}
+    globalWakeShortcut={form.globalWakeShortcut}
+    onGlobalWakeShortcutChange={(value) => update('globalWakeShortcut', value)}
+    customShortcuts={parseCustomShortcuts(form.customShortcuts)}
+    onCustomShortcutsChange={(next) => {
+      setActiveAppShortcuts(next)
+      update('customShortcuts', JSON.stringify(next))
+    }}
+    closeToTray={form.closeToTray !== 'false'}
+    onCloseToTrayChange={(value) => update('closeToTray', value ? 'true' : 'false')}
+    autoStartOnLogin={form.autoStartOnLogin === 'true'}
+    onAutoStartOnLoginChange={(value) => update('autoStartOnLogin', value ? 'true' : 'false')}
+  />
+
+  const matchedRole = protagonists.find((item) => item.id === form.activeRoleId)
+  const resolvedActiveCompanion: ActiveCompanionSummary | null = activeCompanion?.id === form.activeRoleId
+    ? activeCompanion
+    : matchedRole
+      ? { name: matchedRole.name, description: matchedRole.description }
+      : activeCompanion
 
   const renderCompanion = () => <CompanionSettingsContent
+    activeCompanion={resolvedActiveCompanion}
     showHeader={false}
     expertise={form.userExpertiseLevel as CompanionExpertise}
     onExpertiseChange={(value) => update('userExpertiseLevel', value)}
@@ -529,7 +671,7 @@ export function SettingsPanel({
         // 相同端点换 Key 后脱敏快照可能不变；成功写入仍让旧测试失效，不用密钥原文作比较。
         setModelConfigurationRevision(revision => revision + 1)
       }} />
-      <ModelAdvancedSettings values={form} onChange={update} saveFailed={saveFailed} onRetrySave={() => { void persistSettings() }}
+      <ModelAdvancedSettings values={form} onChange={update} dailyTokenUsed={runtimeSummary?.dailyUsed} saveFailed={saveFailed} onRetrySave={() => { void persistSettings() }}
         testIdentity={JSON.stringify([modelConnections, modelRoutes, modelConfigurationRevision])}
         testTarget={primaryTestTarget ? `${primaryTestTarget.name} · ${primaryTestTarget.model}` : undefined}
         onTest={async () => {
@@ -545,7 +687,7 @@ export function SettingsPanel({
 
   const renderTools = () => preview
     ? <div className="text-sm" style={{ color: 'var(--text-muted)' }}>Skills 预览不读取本机文件。</div>
-    : <SkillsPanel visible showHeader={false} />
+    : <SkillsPanel visible showHeader={false} hideRefreshButton refreshRef={skillsRefreshRef} onRefreshStateChange={setSkillsRefreshState} />
 
   const renderSecurity = () => (
     <div className={LAYOUT_CLASSES.section}>
@@ -558,7 +700,7 @@ export function SettingsPanel({
     <div className={LAYOUT_CLASSES.section}>
 
       <McpServiceList count={mcpServers.length} onAdd={() => { if (!mcpBusyRef.current) setMcpAdding(true) }}
-        disabled={mcpAdding || mcpBusy || preview} showEmpty={mcpServers.length === 0 && !mcpAdding && !mcpReadError}>
+        disabled={mcpAdding || mcpBusy || preview} showEmpty={mcpServers.length === 0 && !mcpAdding && !mcpReadError} hideActionBar>
       {mcpAdding && !preview && <McpConnectionForm beforeLeaveRef={mcpFormBeforeLeaveRef} actions={window.electronAPI.mcp} onCancel={() => setMcpAdding(false)} onSaved={async (result) => {
         const settings = await window.electronAPI.settings.get()
         const servers = JSON.parse(settings.mcpServers || '[]')
@@ -610,8 +752,81 @@ export function SettingsPanel({
     </div>
   )
 
+  const refreshStorageOverview = useCallback(async () => {
+    if (preview) {
+      setStorageOverview({
+        databaseBytes: 4_820_000,
+        cleanableBytes: 1_240_000,
+        updatedAt: Date.now(),
+        categories: [
+          { id: 'llm_debug_logs', label: 'LLM 调用诊断日志', description: '调试工作台保存的模型请求元数据、工具摘要与错误记录，不影响正式对话历史。', count: 142, estimatedBytes: 860_000 },
+          { id: 'diagnostic_history', label: '历史调用链快照', description: '跨重启保存的运行 Span 与生活推进元数据，不影响当前记忆与日程。', count: 380, estimatedBytes: 290_000 },
+          { id: 'asset_usage', label: '资产调用关联索引', description: '提示词、工具与技能的历史命中关联记录，清理后不影响实际资产定义。', count: 96, estimatedBytes: 90_000 },
+        ],
+      })
+      return
+    }
+    if (!window.electronAPI?.data?.getStorageOverview) return
+    const generation = ++storageGenerationRef.current
+    setStorageLoading(true)
+    try {
+      const overview = await window.electronAPI.data.getStorageOverview()
+      if (generation === storageGenerationRef.current) setStorageOverview(overview)
+    } catch {
+      if (generation === storageGenerationRef.current) toast('存储占用统计读取失败', 'warning')
+    } finally {
+      if (generation === storageGenerationRef.current) setStorageLoading(false)
+    }
+  }, [preview, toast])
+
+  useEffect(() => {
+    if (activeSection === 'data') {
+      void refreshStorageOverview()
+    }
+  }, [activeSection, refreshStorageOverview])
+
+  const handleClearStorage = async (categories: StorageCleanupCategory[]): Promise<StorageCleanupResult | null> => {
+    if (preview) {
+      const removed = new Set(categories)
+      let deletedRows = 0
+      let freedBytes = 0
+      setStorageOverview((prev) => {
+        if (!prev) return prev
+        const nextCategories = prev.categories.map((item) => {
+          if (!removed.has(item.id)) return item
+          deletedRows += item.count
+          freedBytes += item.estimatedBytes
+          return { ...item, count: 0, estimatedBytes: 0 }
+        })
+        const cleanableBytes = nextCategories.reduce((sum, item) => sum + item.estimatedBytes, 0)
+        return {
+          ...prev,
+          cleanableBytes,
+          databaseBytes: Math.max(0, prev.databaseBytes - freedBytes),
+          categories: nextCategories,
+          updatedAt: Date.now(),
+        }
+      })
+      return { ok: true, clearedCategories: categories, deletedRows, freedBytes, databaseBytesAfter: 0 }
+    }
+    if (!window.electronAPI?.data?.clearStorageCache) {
+      return { ok: false, clearedCategories: [], deletedRows: 0, freedBytes: 0, databaseBytesAfter: 0, error: '请在桌面应用中清理存储缓存。' }
+    }
+    const result = await window.electronAPI.data.clearStorageCache(categories)
+    if (result.ok) await refreshStorageOverview()
+    return result
+  }
+
   const renderData = () => (
-    <DataSettingsContent showHeader={false} activeAction={dataBusy} onAction={async (action) => {
+    <DataSettingsContent
+      showHeader={false}
+      activeAction={dataBusy}
+      onOpenDataDir={() => { void handleOpenDataDir() }}
+      storageOverview={storageOverview}
+      storageLoading={storageLoading}
+      onRefreshStorage={() => { void refreshStorageOverview() }}
+      onClearStorage={handleClearStorage}
+      onAction={async (action) => {
       if (preview) return { message: `已模拟${action === 'export' ? '导出' : '导入'}（仅样张反馈）` }
       if (!window.electronAPI) return { error: true, message: '请在桌面应用中管理备份。' }
       if (dataBusyRef.current) return null
@@ -632,11 +847,76 @@ export function SettingsPanel({
     }} />
   )
 
+  useEffect(() => {
+    if (preview || !window.electronAPI?.updater) return
+    const offAvail = window.electronAPI.updater.onAvailable?.((info) => {
+      setAboutUpdateState({ phase: 'available', version: info.version })
+    })
+    const offProgress = window.electronAPI.updater.onProgress?.((info) => {
+      setAboutUpdateState((prev) => ({
+        phase: 'downloading',
+        version: prev.phase === 'available' || prev.phase === 'downloading' ? prev.version : '',
+        percent: Math.round(info.percent),
+      }))
+    })
+    const offDone = window.electronAPI.updater.onDownloaded?.((info) => {
+      setAboutUpdateState({ phase: 'downloaded', version: info.version })
+    })
+    return () => { offAvail?.(); offProgress?.(); offDone?.() }
+  }, [preview])
+
+  const handleCheckUpdate = async () => {
+    if (preview) {
+      setAboutUpdateState({ phase: 'up-to-date' })
+      return
+    }
+    if (!window.electronAPI?.updater) {
+      setAboutUpdateState({ phase: 'error', message: '请在桌面应用中使用检查更新。' })
+      return
+    }
+    if (!runtimeSummary?.isPackaged) {
+      setAboutUpdateState({ phase: 'error', message: '当前为开发运行版本，打包发布版支持自动更新。' })
+      return
+    }
+    setAboutUpdateState({ phase: 'checking' })
+    try {
+      const res = await window.electronAPI.updater.check()
+      if (res && typeof res === 'object' && 'error' in res && res.error) {
+        setAboutUpdateState({ phase: 'error', message: '检查更新失败，请检查网络后重试。' })
+      } else if (res && typeof res === 'object' && 'version' in res && res.version && res.version !== runtimeSummary.appVersion) {
+        setAboutUpdateState({ phase: 'available', version: String(res.version) })
+      } else {
+        setAboutUpdateState({ phase: 'up-to-date' })
+      }
+    } catch {
+      setAboutUpdateState({ phase: 'error', message: '检查更新失败，请稍后重试。' })
+    }
+  }
+
+  const handleDownloadUpdate = async () => {
+    if (preview || !window.electronAPI?.updater) return
+    const version = aboutUpdateState.phase === 'available' ? aboutUpdateState.version : ''
+    setAboutUpdateState({ phase: 'downloading', version, percent: 0 })
+    try {
+      await window.electronAPI.updater.download()
+    } catch {
+      setAboutUpdateState({ phase: 'error', message: '下载更新失败，请稍后重试。' })
+    }
+  }
+
   const renderAbout = () => (
     <AboutSettingsContent
       showHeader={false}
+      appIconDataUrl={appIcon?.dataUrl}
       developerMode={form.developerMode === 'true'}
       onDeveloperModeChange={(enabled) => update('developerMode', enabled ? 'true' : 'false')}
+      onOpenDataDir={() => { void handleOpenDataDir() }}
+      appVersion={runtimeSummary?.appVersion}
+      isPackaged={runtimeSummary?.isPackaged}
+      updateState={aboutUpdateState}
+      onCheckUpdate={() => { void handleCheckUpdate() }}
+      onDownloadUpdate={() => { void handleDownloadUpdate() }}
+      onInstallUpdate={() => { if (!preview) void window.electronAPI?.updater?.install() }}
     />
   )
 
@@ -654,6 +934,16 @@ export function SettingsPanel({
 
   const page = SECTION_PAGES[activeSection]
   const embedded = activeSection === 'companion' && roleShelfOpen
+  const headerAction = activeSection === 'skills' && !preview && skillsRefreshState.visible ? (
+    <IconButton label="刷新 Skills" disabled={skillsRefreshState.busy} onClick={() => skillsRefreshRef.current?.()} className="border" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
+      <RefreshCw size={14} className={skillsRefreshState.busy ? 'animate-spin' : ''} />
+    </IconButton>
+  ) : activeSection === 'mcp' ? (
+    <ActionButton onClick={() => { if (!mcpBusyRef.current) setMcpAdding(true) }} disabled={mcpAdding || mcpBusy || preview} size="md" className="h-8 gap-1 text-[12px]"
+      style={{ borderColor: 'var(--accent)', color: 'var(--accent-fg)' }} data-testid="settings-mcp-add">
+      <Plus size={14} aria-hidden="true" />添加连接
+    </ActionButton>
+  ) : undefined
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-1" style={layoutProfileStyle('settings')} data-layout-profile="settings" data-testid="settings-panel">
@@ -663,11 +953,14 @@ export function SettingsPanel({
           void prepareToLeave().then((allowed) => { if (allowed) { setRoleShelfOpen(false); setActiveSection(PAGE_SECTIONS[id]) } })
         }}>
         {activeSection === 'companion' && roleShelfOpen && !preview
-          ? <CharacterShelfPanel onClose={() => setRoleShelfOpen(false)} onSwitched={(role) => {
+          ? <CharacterShelfPanel onClose={() => setRoleShelfOpen(false)}             onSwitched={(role) => {
               setForm((current) => ({ ...current, activeRoleId: role.id }))
+              setActiveCompanion(role)
+              window.electronAPI?.companion?.getActive?.().then((active) => { if (active) setActiveCompanion(active) }).catch(() => {})
+              window.electronAPI?.settings?.getAppIconStatus?.().then(setAppIcon).catch(() => {})
             }} />
           : <>
-              <SettingsPageHeader {...SETTINGS_PAGE_HEADERS[page]} spacing="layout" />
+              <SettingsPageHeader {...SETTINGS_PAGE_HEADERS[page]} action={headerAction} spacing="layout" />
               {SECTION_RENDERERS[activeSection]()}
             </>}
       </SettingsLayout>

@@ -28,8 +28,16 @@ import type { GeneratedImageReference } from '../shared/types'
 import { wardrobeSlotsSchema, worldRecordImageReference } from '../shared/world-records'
 import { WorldRecordImage } from './world/WorldRecordImage'
 import { wardrobeCategoryIcons } from './world/WardrobeCategoryIcons'
+import { invalidateWorldPanelCache, readWorldPanelCache, writeWorldPanelCache } from '../shared/world-panel-cache'
 
 type AssetTab = 'wardrobe' | 'bookshelf'
+
+interface AssetsCachePayload {
+  roleId: string
+  items: WorldAssetRecord[]
+  wearingId: string | null
+  wearingHint: string
+}
 
 export interface PreviewWardrobeOutfit {
   id: string
@@ -40,6 +48,7 @@ export interface PreviewWardrobeOutfit {
 }
 
 interface AssetsPanelProps {
+  roleId?: string
   /** 人物世界统一工具栏触发真实衣柜重新读取；独立资产页不传入。 */
   refreshToken?: number
   onLoadingChange?: (loading: boolean) => void
@@ -93,22 +102,24 @@ function AssetImage({ asset }: { asset: WorldAssetRecord }) {
   return <GeneratedImageResult image={image} readImage={(imageId) => window.electronAPI.companion.readAssetImage(asset.id, imageId)} scope={`asset:${asset.id}`} />
 }
 
-export function AssetsPanel({ refreshToken, onLoadingChange, previewAssets, previewEditable = false, allowAssetEditing = true, previewWearingId, showAssetTabs = true, showAddControls = true, presentation = 'default', previewOutfitImage, previewOutfits = [], previewTabIcons, toolbarAction, onGenerateAssetImage }: AssetsPanelProps) {
+export function AssetsPanel({ roleId: expectedRoleId, refreshToken, onLoadingChange, previewAssets, previewEditable = false, allowAssetEditing = true, previewWearingId, showAssetTabs = true, showAddControls = true, presentation = 'default', previewOutfitImage, previewOutfits = [], previewTabIcons, toolbarAction, onGenerateAssetImage }: AssetsPanelProps) {
   const isPreview = previewAssets !== undefined
   const readLabel = presentation === 'wardrobe-gallery' ? '衣柜' : '物什'
   const canEdit = allowAssetEditing && (!isPreview || previewEditable) && !(isPreview && presentation === 'wardrobe-gallery')
-  const [roleId, setRoleId] = useState('')
-  const [items, setItems] = useState<WorldAssetRecord[]>(previewAssets ?? [])
+  const initialCached = !isPreview ? readWorldPanelCache<AssetsCachePayload>('assets', expectedRoleId) : null
+  const [roleId, setRoleId] = useState(() => initialCached?.roleId ?? '')
+  const [items, setItems] = useState<WorldAssetRecord[]>(() => previewAssets ?? initialCached?.items ?? [])
   const [tab, setTab] = useState<AssetTab>('wardrobe')
-  const [wearingId, setWearingId] = useState<string | null>(null)
-  const [wearingHint, setWearingHint] = useState('')
+  const [wearingId, setWearingId] = useState<string | null>(() => initialCached?.wearingId ?? null)
+  const [wearingHint, setWearingHint] = useState(() => initialCached?.wearingHint ?? '')
+  const hasCachedRef = useRef(initialCached !== null)
   const [category, setCategory] = useState('all')
   const [previewWardrobeView, setPreviewWardrobeView] = useState('wearing')
   const [previewSlots, setPreviewSlots] = useState<Record<string, string>>({})
   const [changeError, setChangeError] = useState('')
   const [changingId, setChangingId] = useState<string | null>(null)
   const changeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [loading, setLoading] = useState(!isPreview)
+  const [loading, setLoading] = useState(!isPreview && !initialCached)
   const lastRefreshToken = useRef(refreshToken)
   useEffect(() => { onLoadingChange?.(loading) }, [loading, onLoadingChange])
   const [readError, setReadError] = useState('')
@@ -131,7 +142,7 @@ export function AssetsPanel({ refreshToken, onLoadingChange, previewAssets, prev
   const adding = addDrafts[tab]?.open ?? false
   const addDraft = addDrafts[tab]?.draft ?? emptyWorldAssetDraft(tab)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
     // 切角和刷新可能交错返回；只发布最新读取，避免旧角色覆盖当前衣柜。
     // 请求序号也约束失败与收尾，卸载后不得重新发布状态。
     const currentRequest = ++requestId.current
@@ -148,7 +159,8 @@ export function AssetsPanel({ refreshToken, onLoadingChange, previewAssets, prev
       setLoading(false)
       return
     }
-    setLoading(true)
+    const silent = Boolean(opts?.silent && hasCachedRef.current)
+    if (!silent) setLoading(true)
     setReadError('')
     try {
       const [active, assets, moments] = await Promise.all([
@@ -158,6 +170,8 @@ export function AssetsPanel({ refreshToken, onLoadingChange, previewAssets, prev
       ])
       if (!mounted.current || currentRequest !== requestId.current) return
       if (assets.roleId !== active.id || moments.roleId !== active.id) {
+        invalidateWorldPanelCache('assets')
+        hasCachedRef.current = false
         setItems([])
         setRoleId('')
         setWearingId(null)
@@ -167,11 +181,15 @@ export function AssetsPanel({ refreshToken, onLoadingChange, previewAssets, prev
         setAddDrafts({})
         throw new Error('ROLE_CHANGED')
       }
+      const roleItems = assets.items.filter(asset => asset.roleId === active.id)
       setRoleId(assets.roleId)
-      setItems(assets.items.filter(asset => asset.roleId === active.id))
+      setItems(roleItems)
       if (presentation === 'wardrobe-gallery') {
-        setWearingId(assets.items.find(asset => asset.roleId === active.id && asset.kind === 'wardrobe' && asset.payload.recordType === 'wear-state')?.id ?? null)
+        const nextWearingId = roleItems.find(asset => asset.kind === 'wardrobe' && asset.payload.recordType === 'wear-state')?.id ?? null
+        setWearingId(nextWearingId)
         setWearingHint('')
+        writeWorldPanelCache<AssetsCachePayload>('assets', assets.roleId, { roleId: assets.roleId, items: roleItems, wearingId: nextWearingId, wearingHint: '' })
+        hasCachedRef.current = true
         return
       }
       const wardrobe = assets.items.filter((asset) => asset.kind === 'wardrobe')
@@ -198,14 +216,16 @@ export function AssetsPanel({ refreshToken, onLoadingChange, previewAssets, prev
       }
       setWearingId(foundId)
       setWearingHint(hint)
+      writeWorldPanelCache<AssetsCachePayload>('assets', assets.roleId, { roleId: assets.roleId, items: roleItems, wearingId: foundId, wearingHint: hint })
+      hasCachedRef.current = true
     } catch {
-      if (mounted.current && currentRequest === requestId.current) setReadError(`${readLabel}暂时无法加载，请重试。`)
+      if (mounted.current && currentRequest === requestId.current && !silent) setReadError(`${readLabel}暂时无法加载，请重试。`)
     } finally {
-      if (mounted.current && currentRequest === requestId.current) setLoading(false)
+      if (mounted.current && currentRequest === requestId.current && !silent) setLoading(false)
     }
   }, [isPreview, previewAssets, previewWearingId, presentation, readLabel])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load({ silent: hasCachedRef.current }) }, [load])
 
   useEffect(() => {
     if (refreshToken === undefined || refreshToken === lastRefreshToken.current) return
@@ -220,6 +240,8 @@ export function AssetsPanel({ refreshToken, onLoadingChange, previewAssets, prev
       // 旧请求不得清草稿、发布错误或释放新角色的写入锁。
       writeEpoch.current++
       writing.current = false
+      invalidateWorldPanelCache('assets')
+      hasCachedRef.current = false
       setBusy(false)
       setItems([])
       setRoleId('')
@@ -419,7 +441,7 @@ export function AssetsPanel({ refreshToken, onLoadingChange, previewAssets, prev
   }
 
   return (
-    <fieldset disabled={busy || changingId !== null} aria-busy={busy || loading || changingId !== null} className="m-0 flex h-full min-h-0 w-full min-w-0 flex-col border-0 p-0" data-testid="world-assets-panel">
+    <fieldset disabled={busy || changingId !== null} aria-busy={busy || loading || changingId !== null} className="flex h-full min-h-0 w-full min-w-0 flex-col border-0 p-0" data-testid="world-assets-panel">
       {showAssetTabs && <div className="border-b px-4 py-2" style={{ borderColor: 'var(--border-subtle)' }}>
         <TabStrip
           label="物什分区"

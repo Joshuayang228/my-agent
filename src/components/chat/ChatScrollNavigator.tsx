@@ -163,7 +163,7 @@ export function ChatScrollToBottomButton({
 }) {
   if (!visible) return null
   return (
-    <div className="pointer-events-none absolute -top-11 left-1/2 z-20 -translate-x-1/2">
+    <div className="pointer-events-none absolute -top-11 left-1/2 z-10 -translate-x-1/2">
       <button
         type="button"
         onClick={onClick}

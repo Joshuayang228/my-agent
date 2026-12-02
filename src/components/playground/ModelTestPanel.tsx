@@ -4,6 +4,9 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { ActionButton } from '../foundation/ActionButton'
+import { EmptyState } from '../foundation/EmptyState'
+import { InlineNotice } from '../foundation/InlineNotice'
+import { SurfaceCard } from '../foundation/SurfaceCard'
 
 type Status = {
   model: string
@@ -94,25 +97,22 @@ export function ModelTestPanel() {
 
   const capLabel =
     status?.capability.thinkingDisable === 'supported'
-      ? 'supported（辅助调用会关 thinking）'
+      ? '支持关闭'
       : status?.capability.thinkingDisable === 'unsupported'
-        ? 'unsupported'
+        ? '不支持关闭'
         : status?.heuristic
-          ? '未探测（启发式：辅助调用会先关 thinking）'
+          ? '未探测（辅助调用默认先关闭）'
           : '未探测'
 
   return (
-    <div className="mx-auto flex max-w-3xl gap-4" data-testid="model-test-panel">
-      <div className="min-w-0 flex-1 space-y-4">
-        {loadError && (
-          <p className="text-[12px]" style={{ color: 'var(--danger)' }}>{loadError}</p>
-        )}
+    <div className="space-y-4" data-testid="model-test-panel">
+      {loadError && (
+        <InlineNotice tone="danger">{loadError}</InlineNotice>
+      )}
 
-        <div
-          className="rounded-xl border p-4"
-          style={{ borderColor: 'var(--border-color)', background: 'var(--bg-secondary)' }}
-        >
-          <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+      <div className="grid min-w-0 gap-4 md:grid-cols-2">
+        <SurfaceCard padding="md" className="flex flex-col">
+          <h3 className="mb-3 text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>
             当前模型
           </h3>
           <p className="text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
@@ -121,16 +121,17 @@ export function ModelTestPanel() {
           <p className="mt-0.5 break-all text-[11px]" style={{ color: 'var(--text-muted)' }}>
             {status?.baseUrl || ''}
           </p>
-          <p className="mt-2 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-            Thinking disable：{capLabel}
+          <p className="mt-2.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+            思考开关探测：{capLabel}
           </p>
           {status?.capability.note && (
             <p className="mt-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
               {status.capability.note}
             </p>
           )}
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-4 flex flex-wrap gap-2">
             <ActionButton
+              variant="solid"
               disabled={busy}
               onClick={() => void runSmoke()}
               tone="accent"
@@ -143,7 +144,7 @@ export function ModelTestPanel() {
               onClick={() => void runProbe()}
               size="md"
             >
-              探测 Thinking 开关
+              探测思考开关
             </ActionButton>
             <ActionButton
               disabled={busy}
@@ -154,43 +155,38 @@ export function ModelTestPanel() {
               刷新状态
             </ActionButton>
           </div>
-        </div>
-      </div>
+        </SurfaceCard>
 
-      <div className="w-80 shrink-0">
-        <h2 className="mb-4 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-          测试结果
-        </h2>
-        <div
-          className="min-h-[120px] rounded-xl border p-4"
-          style={{ borderColor: 'var(--border-color)', background: 'var(--bg-secondary)' }}
-        >
-          {busy && (
-            <p className="animate-pulse text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              正在请求…
-            </p>
-          )}
-          {!busy && result && (
-            <p
-              className="whitespace-pre-wrap break-words text-[12px] leading-relaxed"
-              style={{
-                color:
-                  result.kind === 'err'
-                    ? 'var(--danger)'
-                    : result.kind === 'ok'
-                      ? 'var(--text-primary)'
-                      : 'var(--text-secondary)',
-              }}
-            >
-              {result.text}
-            </p>
-          )}
-          {!busy && !result && (
-            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              点击左侧按钮开始测试
-            </p>
-          )}
-        </div>
+        <SurfaceCard padding="md" className="flex flex-col">
+          <h3 className="mb-3 text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+            测试结果
+          </h3>
+          <div className="flex-1">
+            {busy && (
+              <p className="animate-pulse text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                正在请求…
+              </p>
+            )}
+            {!busy && result && (
+              <p
+                className="whitespace-pre-wrap break-words text-[12px] leading-relaxed"
+                style={{
+                  color:
+                    result.kind === 'err'
+                      ? 'var(--danger)'
+                      : result.kind === 'ok'
+                        ? 'var(--text-primary)'
+                        : 'var(--text-secondary)',
+                }}
+              >
+                {result.text}
+              </p>
+            )}
+            {!busy && !result && (
+              <EmptyState variant="minimal" title="暂无测试结果" description="点击左侧按钮开始测试。" />
+            )}
+          </div>
+        </SurfaceCard>
       </div>
     </div>
   )

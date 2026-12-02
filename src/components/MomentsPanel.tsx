@@ -20,6 +20,15 @@ import {
   parseCastInteractions,
   type MomentSocialView,
 } from '../shared/moment-user-interactions'
+import { invalidateWorldPanelCache, readWorldPanelCache, writeWorldPanelCache } from '../shared/world-panel-cache'
+
+interface MomentsCachePayload {
+  roleId: string
+  roleName: string
+  items: MomentItem[]
+  summary: string
+  socialByMomentId: Record<string, MomentSocialView>
+}
 
 export interface MomentItem {
   id: string
@@ -46,6 +55,7 @@ export interface MomentsPreviewData {
 }
 
 interface MomentsPanelProps {
+  roleId?: string
   onClose: () => void
   /** 组合页工具栏触发正式朋友圈重新读取；Playground 仍由本地状态切换驱动。 */
   refreshToken?: number
@@ -105,16 +115,18 @@ function typeColor(type: unknown): string {
 }
 
 
-export function MomentsPanel({ onClose, refreshToken, onLoadingChange, previewData, appearance = 'default', hideHeader = false, showSocialActions = false, compactClosedComposer = false, onMomentSelect, enableImagePreview = false, previewChrome, avatarSrc, onTakeToChat }: MomentsPanelProps) {
+export function MomentsPanel({ roleId: expectedRoleId, onClose, refreshToken, onLoadingChange, previewData, appearance = 'default', hideHeader = false, showSocialActions = false, compactClosedComposer = false, onMomentSelect, enableImagePreview = false, previewChrome, avatarSrc, onTakeToChat }: MomentsPanelProps) {
   const minimalPreviewChrome = previewChrome === 'minimal'
   const isSocialFeed = appearance === 'social-feed' || appearance === 'alice-feed'
   const isAliceFeed = appearance === 'alice-feed'
-  const [roleId, setRoleId] = useState(previewData?.roleId ?? '')
-  const [roleName, setRoleName] = useState(previewData?.roleName ?? '')
-  const [items, setItems] = useState<MomentItem[]>(previewData?.items ?? [])
-  const [summary, setSummary] = useState(previewData?.summary ?? '')
+  const initialCached = !previewData ? readWorldPanelCache<MomentsCachePayload>('moments', expectedRoleId) : null
+  const [roleId, setRoleId] = useState(() => previewData?.roleId ?? initialCached?.roleId ?? '')
+  const [roleName, setRoleName] = useState(() => previewData?.roleName ?? initialCached?.roleName ?? '')
+  const [items, setItems] = useState<MomentItem[]>(() => previewData?.items ?? initialCached?.items ?? [])
+  const [summary, setSummary] = useState(() => previewData?.summary ?? initialCached?.summary ?? '')
 
-  const [socialByMomentId, setSocialByMomentId] = useState<Record<string, MomentSocialView>>({})
+  const [socialByMomentId, setSocialByMomentId] = useState<Record<string, MomentSocialView>>(() => initialCached?.socialByMomentId ?? {})
+  const hasCachedRef = useRef(initialCached !== null)
   const [commentFocusId, setCommentFocusId] = useState<string | null>(null)
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({})
   const [commentErrors, setCommentErrors] = useState<Record<string, string>>({})
@@ -167,7 +179,7 @@ export function MomentsPanel({ onClose, refreshToken, onLoadingChange, previewDa
     setPreviewImage({ items, index })
   }, [enableImagePreview])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
     const epoch = ++readEpoch.current
     if (previewData) {
       setRoleId(previewData.roleId)
@@ -183,7 +195,8 @@ export function MomentsPanel({ onClose, refreshToken, onLoadingChange, previewDa
       setLoading(false)
       return
     }
-    setLoading(true)
+    const silent = Boolean(opts?.silent && hasCachedRef.current)
+    if (!silent) setLoading(true)
     setLoadError('')
     try {
       const [active, moments, status] = await Promise.all([
@@ -195,27 +208,38 @@ export function MomentsPanel({ onClose, refreshToken, onLoadingChange, previewDa
       if (epoch !== readEpoch.current) return
       if (active.id !== moments.roleId || current.id !== moments.roleId
         || moments.items.some((item) => item.roleId !== moments.roleId)) {
+        invalidateWorldPanelCache('moments')
+        hasCachedRef.current = false
         setItems([])
         setSocialByMomentId({})
         setPreviewImage(null)
         setLoadError('人物已切换，请重新读取朋友圈。')
         return
       }
+      const nextSocial = moments.socialByMomentId ?? {}
+      const nextSummary = status.catchupSummary || ''
       setRoleId(moments.roleId)
       setRoleName(active.name)
       setItems(moments.items)
-      setSummary(status.catchupSummary || '')
-
-      setSocialByMomentId(moments.socialByMomentId ?? {})
+      setSummary(nextSummary)
+      setSocialByMomentId(nextSocial)
+      writeWorldPanelCache<MomentsCachePayload>('moments', moments.roleId, {
+        roleId: moments.roleId,
+        roleName: active.name,
+        items: moments.items,
+        summary: nextSummary,
+        socialByMomentId: nextSocial,
+      })
+      hasCachedRef.current = true
     } catch {
-      if (epoch === readEpoch.current) setLoadError('朋友圈读取失败，请重试。')
+      if (epoch === readEpoch.current && !silent) setLoadError('朋友圈读取失败，请重试。')
     } finally {
-      if (epoch === readEpoch.current) setLoading(false)
+      if (epoch === readEpoch.current && !silent) setLoading(false)
     }
   }, [previewData])
 
   useEffect(() => {
-    void load()
+    void load({ silent: hasCachedRef.current })
     return () => { readEpoch.current++; roleEpoch.current++ }
   }, [load])
 
@@ -229,6 +253,8 @@ export function MomentsPanel({ onClose, refreshToken, onLoadingChange, previewDa
     if (previewData || !window.electronAPI?.companion.onRoleChanged) return
     return window.electronAPI.companion.onRoleChanged(() => {
       roleEpoch.current++
+      invalidateWorldPanelCache('moments')
+      hasCachedRef.current = false
       setItems([])
       setRoleId('')
       setRoleName('')

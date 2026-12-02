@@ -37,7 +37,7 @@ export function FootprintsEvidenceContent({ result, loading, error, query, roleI
             {item.record.truncated && <p className="debug-travel-state" role="status">正文或结构已截断。</p>}
             <details className="debug-prompt-provenance"><summary>完整字段</summary><dl className="debug-candidate-facts">{[...footprintFields(item), ['收录时间', snapshotTime(item.record.data.acquired_at, result.timezone)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></details>
             <div className="debug-travel-related">{item.record.links.map(link => <ActionButton key={`${link.view}:${link.id}`} variant="plain" onClick={() => onEvidence(link.view, link.id)}>{link.label}<ArrowUpRight size={14} /></ActionButton>)}<ActionButton variant="plain" onClick={() => onEvidence('location', '')}>查看当前位置<ArrowUpRight size={14} /></ActionButton></div>
-            <details className="debug-prompt-provenance"><summary>来源与原始记录</summary><p>旅行日期只取明确保存字段；收录时间不代表出发或到访日期。</p><p>{item.record.source} · {item.id} · {item.record.roleId}</p><pre>{JSON.stringify(item.record.data, null, 2)}</pre></details>
+            <details className="debug-prompt-provenance"><summary>来源与原始记录</summary><p>{item.record.source} · {item.id} · {item.record.roleId}</p><pre>{JSON.stringify(item.record.data, null, 2)}</pre></details>
           </>
         }} />
     </> : result && <p className="debug-travel-state" role="status">{result.state === 'unavailable' ? '诊断源暂不可用' : '此类证据尚无独立读取源'} · {result.boundary}</p>}

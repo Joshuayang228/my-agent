@@ -297,7 +297,7 @@ export function MemoryPanel({
   }, {} as Record<string, number>)
 
   return (
-    <fieldset disabled={busy} aria-busy={busy || loading} className={`m-0 flex ${embedded ? '' : 'h-full'} min-h-0 min-w-0 flex-col border-0 p-0`}>
+    <fieldset disabled={busy} aria-busy={busy || loading} className={`flex ${embedded ? '' : 'h-full'} min-h-0 min-w-0 flex-col border-0 p-0`}>
         {pendingSensitiveAdd && <div className="px-4 pt-3"><ConfirmPanel icon={<ShieldAlert size={15} />} title="这条记忆包含敏感信息" description={`${formatSensitiveCollectionHint(pendingSensitiveAdd.kinds)}\n\n只有在你确认后，才会写入本机记忆。`} confirmLabel="确认保存" busy={busy} onCancel={() => { if (!busy) setPendingSensitiveAdd(null) }} onConfirm={() => { const draft = pendingSensitiveAdd; if (draft) void addMemory(draft) }} /></div>}
         {isProductMemory && !embedded && <header className="px-5 pb-2 pt-5" data-testid="memory-page-heading">
           <h2 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>记忆</h2>
@@ -408,10 +408,10 @@ export function MemoryPanel({
                       useCompactLayout
                         ? isSensitive
                           ? {
-                              borderColor: 'color-mix(in srgb, var(--companion-accent-warm, #d4a574) 55%, var(--card-border))',
+                              borderColor: 'color-mix(in srgb, var(--companion-accent-warm, #d4a574) 55%, var(--border-subtle))',
                               background: 'color-mix(in srgb, var(--companion-accent-warm, #d4a574) 8%, var(--card-bg))',
                             }
-                          : { borderColor: 'var(--card-border)', background: 'var(--card-bg)' }
+                          : { borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }
                         : isPreview
                           ? isSensitive
                             ? {
@@ -520,7 +520,7 @@ export function MemoryPanel({
                     )}
 
                     {useCompactLayout && <div className="relative h-8 w-full" data-testid={`memory-item-controls-${mem.id}`}>
-                      <span className={`pointer-events-none absolute inset-0 flex items-center justify-end whitespace-nowrap text-[11px] transition ${canEdit ? isEditing || pendingDelete === mem.id ? 'opacity-0' : 'group-hover/memory-item:opacity-0 group-focus-within/memory-item:opacity-0' : ''}`} style={{ color: 'var(--text-muted)' }} data-testid={`memory-item-date-${mem.id}`}>
+                      <span className={`pointer-events-none absolute inset-0 flex items-center justify-end whitespace-nowrap text-[11.5px] ${canEdit ? isEditing || pendingDelete === mem.id ? 'invisible' : 'group-hover/memory-item:invisible group-focus-within/memory-item:invisible' : ''}`} style={{ color: 'var(--text-muted)' }} data-testid={`memory-item-date-${mem.id}`}>
                         {new Date(mem.createdAt).toLocaleDateString('zh-CN')}
                       </span>
                       {canEdit && (isEditing ? (
@@ -534,7 +534,7 @@ export function MemoryPanel({
                           <IconButton size={32} label={`取消删除 ${mem.content}`} title="取消删除" onClick={() => { setPendingDelete(null); setWriteError('') }} className="transition hover:bg-[var(--hover-overlay)]" style={{ color: 'var(--text-muted)' }}><X size={14} /></IconButton>
                         </div>
                       ) : (
-                        <div className="absolute inset-0 flex items-center justify-end gap-1 opacity-0 transition group-hover/memory-item:opacity-100 group-focus-within/memory-item:opacity-100" data-testid={`memory-item-actions-${mem.id}`}>
+                        <div className="absolute inset-0 flex items-center justify-end gap-1 invisible group-hover/memory-item:visible group-focus-within/memory-item:visible" data-testid={`memory-item-actions-${mem.id}`}>
                           <IconButton size={32} label={`编辑记忆 ${mem.content}`} title="编辑" onClick={() => startEdit(mem)} className="transition hover:bg-[var(--hover-overlay)]" style={{ color: 'var(--text-muted)' }}><Pencil size={14} /></IconButton>
                           <IconButton size={32} label={`删除记忆 ${mem.content}`} title="删除" onClick={() => { setEditing(null); setWriteError(''); setPendingDelete(mem.id) }} className="transition hover:bg-[var(--hover-overlay)]" style={{ color: 'var(--danger)' }}><Trash2 size={14} /></IconButton>
                         </div>

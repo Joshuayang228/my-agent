@@ -1,23 +1,28 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Loader2, Presentation, StickyNote } from 'lucide-react'
 import { ActionButton } from '../../../foundation/ActionButton'
 import { Badge } from '../../../foundation/Badge'
 import { EmptyState } from '../../../foundation/EmptyState'
 import { IconButton } from '../../../foundation/IconButton'
 import { SegmentedControl } from '../../../foundation/SegmentedControl'
+import { WorkspaceSubtoolbar } from '../../../foundation/WorkspaceSubtoolbar'
 import { AnnotationBar } from './AnnotationBar'
-import { PdfPreview } from './PdfPreview'
+import { PdfPreview, type PdfPreviewPage } from './PdfPreview'
 import {
   formatPptxSlideAnnotation,
   type AnnotationQueueItem,
   type PptxSlideData,
 } from './annotation-format'
+import { toggleFileAnnotateMode, useFileAnnotateMode } from './annotation-store'
+
+const EMPTY_PDF_PAGES: PdfPreviewPage[] = []
 
 interface PptxPreviewProps {
   filePath: string
   slides: PptxSlideData[]
   /** 本机是否检测到 WPS / Office / LibreOffice 可用于静默转 PDF 高保真渲染 */
   nativePdfAvailable?: boolean
+  onOpenExternal?: () => void
   onSendToChat?: (text: string) => void
   onQueueAnnotation?: (item: Omit<AnnotationQueueItem, 'id' | 'createdAt'>) => void
 }
@@ -32,13 +37,17 @@ export function PptxPreview({
   filePath,
   slides,
   nativePdfAvailable = false,
+  onOpenExternal,
   onSendToChat,
   onQueueAnnotation,
 }: PptxPreviewProps) {
   const canConvertNativePdf = Boolean(
     nativePdfAvailable && typeof window !== 'undefined' && window.electronAPI?.project.convertOfficeToPdf,
   )
+  const annotateMode = useFileAnnotateMode(filePath)
   const [slideIndex, setSlideIndex] = useState(0)
+  const [selectedText, setSelectedText] = useState('')
+  const outlineContainerRef = useRef<HTMLDivElement>(null)
   const [showNotes, setShowNotes] = useState(false)
   const [viewMode, setViewMode] = useState<'nativePdf' | 'outline'>(canConvertNativePdf ? 'nativePdf' : 'outline')
   const [nativePdfBase64, setNativePdfBase64] = useState<string | null>(null)
@@ -106,8 +115,8 @@ export function PptxPreview({
       value={viewMode}
       onChange={(id) => setViewMode(id as 'nativePdf' | 'outline')}
       items={[
-        { id: 'nativePdf', label: '原版幻灯片' },
-        { id: 'outline', label: '大纲与备注' },
+        { id: 'nativePdf', label: '预览' },
+        { id: 'outline', label: '大纲' },
       ]}
     />
   ) : null
@@ -116,15 +125,18 @@ export function PptxPreview({
     if (nativePdfLoading && !nativePdfBase64) {
       return (
         <div className="flex h-full min-h-0 flex-col" data-testid="pptx-preview">
-          <div className="workspace-subtoolbar flex shrink-0 select-none items-center justify-between gap-2 border-b px-3 text-[11px]">
-            {viewToggle}
-            <ActionButton size="sm" onClick={() => setViewMode('outline')}>
-              先看大纲
-            </ActionButton>
-          </div>
+          <WorkspaceSubtoolbar
+            leading={viewToggle}
+            trailing={
+              <ActionButton size="sm" onClick={() => setViewMode('outline')}>
+                先看大纲
+              </ActionButton>
+            }
+            onOpenExternal={onOpenExternal}
+          />
           <div className="workspace-surface-stage flex min-h-0 flex-1 items-center justify-center gap-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
             <Loader2 size={14} className="animate-spin" />
-            <span>正在渲染原版幻灯片（首次约 1~3 秒，二次秒开）…</span>
+            <span>正在加载幻灯片…</span>
           </div>
         </div>
       )
@@ -136,9 +148,10 @@ export function PptxPreview({
           <div className="flex min-h-0 flex-1 flex-col">
             <PdfPreview
               filePath={filePath}
-              pages={[]}
+              pages={EMPTY_PDF_PAGES}
               pdfBase64={nativePdfBase64}
               leadingControl={viewToggle}
+              onOpenExternal={onOpenExternal}
               onPageChange={handleNativePageChange}
               onSendToChat={onSendToChat}
               onQueueAnnotation={onQueueAnnotation}
@@ -174,53 +187,71 @@ export function PptxPreview({
     })
 
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid="pptx-preview">
-      <div className="workspace-subtoolbar flex shrink-0 select-none items-center justify-between gap-2 border-b px-3 text-[11px]">
-        <div className="flex items-center gap-2">
-          {viewToggle}
-          <div className="flex items-center gap-1">
-            <IconButton
-              label="上一页幻灯片"
-              size={24}
-              disabled={safeIndex <= 0}
-              onClick={() => setSlideIndex((i) => Math.max(0, i - 1))}
-            >
-              <ChevronLeft size={14} />
-            </IconButton>
-            <span className="min-w-[52px] text-center font-mono text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-              {current.slideNumber} / {slides.length}
-            </span>
-            <IconButton
-              label="下一页幻灯片"
-              size={24}
-              disabled={safeIndex >= slides.length - 1}
-              onClick={() => setSlideIndex((i) => Math.min(slides.length - 1, i + 1))}
-            >
-              <ChevronRight size={14} />
-            </IconButton>
-          </div>
-        </div>
+    <div className="relative flex h-full min-h-0 flex-col" data-testid="pptx-preview">
+      <WorkspaceSubtoolbar
+        leading={
+          <>
+            {viewToggle}
+            <div className="flex items-center gap-1">
+              <IconButton
+                label="上一页幻灯片"
+                size={24}
+                disabled={safeIndex <= 0}
+                onClick={() => setSlideIndex((i) => Math.max(0, i - 1))}
+              >
+                <ChevronLeft size={14} />
+              </IconButton>
+              <span className="min-w-[52px] text-center text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                {current.slideNumber} / {slides.length}
+              </span>
+              <IconButton
+                label="下一页幻灯片"
+                size={24}
+                disabled={safeIndex >= slides.length - 1}
+                onClick={() => setSlideIndex((i) => Math.min(slides.length - 1, i + 1))}
+              >
+                <ChevronRight size={14} />
+              </IconButton>
+            </div>
+          </>
+        }
+        annotateAction={(onSendToChat || onQueueAnnotation)
+          ? { active: annotateMode, onToggle: () => toggleFileAnnotateMode(filePath) }
+          : undefined}
+        trailing={
+          <ActionButton
+            size="sm"
+            tone={showNotes ? 'accent' : 'neutral'}
+            aria-pressed={showNotes}
+            className="gap-1.5"
+            onClick={() => setShowNotes((v) => !v)}
+          >
+            <StickyNote size={12} />
+            <span>备注</span>
+            {current.notes && !showNotes && (
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ background: 'var(--accent)' }}
+                aria-hidden="true"
+              />
+            )}
+          </ActionButton>
+        }
+        onOpenExternal={onOpenExternal}
+      />
 
-        <ActionButton
-          size="sm"
-          tone={showNotes ? 'accent' : 'neutral'}
-          aria-pressed={showNotes}
-          className="gap-1.5"
-          onClick={() => setShowNotes((v) => !v)}
-        >
-          <StickyNote size={12} />
-          <span>演讲者备注</span>
-          {current.notes && !showNotes && (
-            <span
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ background: 'var(--accent)' }}
-              aria-hidden="true"
-            />
-          )}
-        </ActionButton>
-      </div>
-
-      <div className="workspace-surface-stage min-h-0 flex-1 overflow-auto p-5 sm:p-6">
+      <div
+        ref={outlineContainerRef}
+        className="workspace-surface-stage min-h-0 flex-1 overflow-auto px-5 pb-28 pt-1.5 select-text sm:px-6"
+        onMouseUp={() => {
+          const sel = window.getSelection()
+          if (!sel || sel.isCollapsed || !outlineContainerRef.current) return
+          if (!sel.anchorNode || !sel.focusNode) return
+          if (!outlineContainerRef.current.contains(sel.anchorNode) || !outlineContainerRef.current.contains(sel.focusNode)) return
+          const txt = sel.toString().replace(/\s+/g, ' ').trim()
+          if (txt) setSelectedText(txt.slice(0, 600))
+        }}
+      >
         <div className="mx-auto flex max-w-[680px] flex-col gap-3.5">
           <section
             className="workspace-surface-paper flex aspect-[16/9] min-h-[250px] flex-col justify-between rounded-[var(--radius-card)] border p-7"
@@ -298,23 +329,24 @@ export function PptxPreview({
       {(onSendToChat || onQueueAnnotation) && (
         <AnnotationBar
           testId="pptx-annotation-bar"
-          anchorLabel={`第 ${current.slideNumber} 页`}
-          selectionActive={false}
-          quickTriggerLabel="批注本页"
-          excerpt={current.title || `共 ${slides.length} 页`}
-          emptyHint="翻到目标页后，点击右侧即可针对该页写批注"
+          filePath={filePath}
+          anchorLabel={selectedText ? `第 ${current.slideNumber} 页 · 已划选 ${selectedText.length} 字` : `第 ${current.slideNumber} 页`}
+          selectionActive={Boolean(selectedText)}
+          excerpt={selectedText || current.title || `共 ${slides.length} 页`}
+          emptyHint="翻到目标页后，划选正文要点即可针对该页写批注"
           placeholder="例如：精简这一页的 3 条要点并补充数据对比…"
+          onClearAnchor={selectedText ? () => setSelectedText('') : undefined}
           onAddToQueue={onQueueAnnotation ? (comment) => {
             onQueueAnnotation({
               filePath,
-              anchorLabel: `第 ${current.slideNumber} 页`,
-              excerpt: current.title,
+              anchorLabel: selectedText ? `第 ${current.slideNumber} 页 · 已划选 ${selectedText.length} 字` : `第 ${current.slideNumber} 页`,
+              excerpt: selectedText || current.title,
               comment,
-              formattedText: buildFormatted(comment),
+              formattedText: buildFormatted(selectedText ? `引用片段：「${selectedText}」\n${comment}` : comment),
             })
           } : undefined}
           onSubmit={(comment) => {
-            onSendToChat?.(buildFormatted(comment))
+            onSendToChat?.(buildFormatted(selectedText ? `引用片段：「${selectedText}」\n${comment}` : comment))
           }}
         />
       )}

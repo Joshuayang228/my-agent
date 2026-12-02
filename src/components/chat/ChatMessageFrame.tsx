@@ -34,7 +34,7 @@ export function ChatMessageFrame({ role, name, avatarSrc, timestamp, previewTime
   )
   return <div data-testid="chat-message-frame" data-role={role} className={'flex min-w-0 items-start gap-2.5 ' + (isUser ? 'justify-end' : '')}>
     {!isUser && avatar}
-    <div className={'relative min-w-0 ' + (isUser ? 'max-w-[75%]' : 'max-w-[82%] flex-1')}>
+    <div className={'relative min-w-0 ' + (isUser && editing ? 'w-full max-w-[min(440px,82%)]' : isUser ? 'max-w-[75%]' : 'max-w-[82%] flex-1')}>
       {!isUser && <div data-testid="chat-message-identity" className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
         <span className="min-w-0 break-words font-medium [overflow-wrap:anywhere]" style={{ color: 'var(--text-secondary)' }}>{name || '伙伴'}</span>
         {validDate ? <time className="shrink-0" dateTime={validDate.toISOString()} title={validDate.toLocaleString()}>{validDate.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</time> : previewTimeLabel ? <span>{previewTimeLabel}</span> : null}

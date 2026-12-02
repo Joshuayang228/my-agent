@@ -19,10 +19,13 @@ export function MomentsReading<T extends MomentsReadingItem>({ items, allItems, 
   const rows = useRef(new Map<string, HTMLButtonElement>())
   const detail = useRef<HTMLElement>(null)
   const selected = allItems.find(item => item.id === selectedId)
-  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'start' }) }, [selectedId, Boolean(selected)])
-  return <>
-    {items.length > 0 && <div className="debug-moments-list">{items.slice().sort((a, b) => b.sortTime - a.sortTime || b.id.localeCompare(a.id)).map(item => <article key={item.id} className="debug-moments-row" data-record-id={item.id}><ActionButton ref={node => { if (node) rows.current.set(item.id, node); else rows.current.delete(item.id) }} className="debug-moments-preview" style={{ color: 'var(--text-primary)' }} variant="plain" aria-label={`查看动态：${item.preview}`} aria-expanded={selectedId === item.id} onClick={() => onSelect(item.id)}>{item.preview}</ActionButton><p className="debug-moments-meta">发布：{item.publishedAt}{item.location && ` · ${item.location}`}</p>{item.truncated && <p className="debug-moments-state">此记录已被读取边界截断，正文和互动均不保证完整。</p>}</article>)}</div>}
-    {afterList}
+  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, Boolean(selected)])
+  if (!items.length && !selected) return null
+  return <div className="debug-master-detail" data-detail-open={Boolean(selected)}>
+    <div className="debug-master-main">
+      {items.length > 0 && <div className="debug-moments-list">{items.slice().sort((a, b) => b.sortTime - a.sortTime || b.id.localeCompare(a.id)).map(item => <article key={item.id} className="debug-moments-row" data-record-id={item.id}><ActionButton ref={node => { if (node) rows.current.set(item.id, node); else rows.current.delete(item.id) }} className="debug-moments-preview flex !h-auto w-full flex-col !items-start gap-1 rounded-[var(--radius-md)] !border-0 px-3 py-2.5 text-left" style={{ color: 'var(--text-primary)' }} variant="plain" aria-label={`查看动态：${item.preview}`} aria-expanded={selectedId === item.id} onClick={() => onSelect(item.id)}><span className="w-full whitespace-pre-wrap text-[13px] leading-relaxed">{item.preview}</span><span className="debug-moments-meta text-[12px]" style={{ color: 'var(--text-muted)' }}>发布：{item.publishedAt}{item.location && ` · ${item.location}`}</span>{item.truncated && <span className="debug-moments-state text-[11.5px]">内容已截断</span>}</ActionButton></article>)}</div>}
+      {afterList}
+    </div>
     {selected && <article key={selected.id} ref={detail} className="debug-moments-detail" aria-label="领域证据详情"><ActionButton variant="plain" onClick={() => { onSelect(undefined); requestAnimationFrame(() => rows.current.get(selected.id)?.focus()) }}><ArrowLeft size={14} />返回列表</ActionButton><h3>动态正文</h3><p className="debug-moments-body">{selected.text || '此动态正文为空；未补事件文案。'}</p><p className="debug-moments-meta">发布：{selected.publishedAt}。发布不证明活动完成。</p>{selected.truncated && <p className="debug-moments-state">记录读取有截断；以下仅含本次已返回内容，互动总数未知。</p>}
       <details className="debug-prompt-provenance debug-moments-interactions"><summary>互动记录</summary>
         <section><h4>卡司投影</h4>{selected.cast.length ? selected.cast.map((entry, index) => <div key={index} className="debug-moments-interaction"><p className="debug-moments-meta">{entry.castName} · {entry.kind === 'coframe' ? '同框记录' : '评论'}</p>{entry.kind === 'comment' && <p className="debug-moments-body">{entry.text || '评论正文未提供'}</p>}</div>) : <p className="debug-moments-meta">未记录可识别的卡司互动。</p>}{selected.castIssue && <p className="debug-moments-state">{selected.castIssue}</p>}</section>
@@ -31,5 +34,5 @@ export function MomentsReading<T extends MomentsReadingItem>({ items, allItems, 
       </details>
       {renderDetail(selected)}
     </article>}
-  </>
+  </div>
 }

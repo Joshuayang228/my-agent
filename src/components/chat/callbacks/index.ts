@@ -25,3 +25,10 @@ export {
 } from './resolve-tools-for-message'
 export { ContentCallbackCue, contentPhase } from './ContentCallback'
 export { groupVisibleMessages, buildProcessSummaryText, type ChatDisplayEntry } from './resolve-tools-for-message'
+export { FileArtifactCards } from './FileArtifactCards'
+export {
+  extractWrittenFileArtifacts,
+  resolveWorkspaceFilePath,
+  type WrittenFileArtifact,
+  type FileArtifactKind,
+} from './file-artifacts'

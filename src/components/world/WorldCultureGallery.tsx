@@ -4,7 +4,7 @@ import { ActionButton } from '../foundation/ActionButton'
 import { EmptyState } from '../foundation/EmptyState'
 import { ErrorState } from '../foundation/ErrorState'
 import { ImagePreviewImage } from '../foundation/ImagePreviewImage'
-import { SurfaceCard } from '../foundation/SurfaceCard'
+import { MediaGalleryCard } from '../foundation/MediaGalleryCard'
 import { TabStrip } from '../foundation/TabStrip'
 import { Badge } from '../foundation/Badge'
 import type { LivingAsset, LivingAssetEditor, LivingAssetImageReader, LivingAssetImageRevealer } from './WorldLivingContent'
@@ -165,36 +165,33 @@ export function WorldCultureGallery({ assets, readingNotes = [], readError = '',
           </div>
         </section>
         : items.length ? <div className={`${LAYOUT_CLASSES.cardGrid} items-stretch`} data-testid="culture-grid">
-          {items.map((asset) => <SurfaceCard key={asset.id} as="article" padding="none" interactive aria-label={asset.name} className="flex flex-col">
-            <Artwork asset={asset} cardTop {...artworkSource} />
-            <div className="flex flex-1 flex-col gap-2 p-3.5">
-              <ActionButton variant="plain" ref={(node) => { if (node) triggers.current.set(asset.id, node); else triggers.current.delete(asset.id) }}
-                className="!block min-h-8 w-full !px-0 text-left" aria-label={`查看作品：${asset.name}`} title={asset.name}
-                onClick={() => { if (scroll.current) positions.current[category] = scroll.current.scrollTop; setSelectedId(asset.id) }}>
-                <span className="line-clamp-2 break-words text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>{asset.name}</span>
-              </ActionButton>
-              {category !== 'reading' && (category === 'photography' ? photoMetadata(asset) : creator(asset)) && <div className="truncate text-[11px]" title={category === 'photography' ? photoMetadata(asset) : creator(asset)} style={{ color: 'var(--text-muted)' }}>{category === 'photography' ? photoMetadata(asset) : creator(asset)}</div>}
-              {category === 'reading' ? <>
-                {(creator(asset) || status(asset)) && <div className="flex flex-wrap items-center gap-2" data-testid="reading-author-status">
-                  {creator(asset) && <span className="min-w-0 break-words text-[11px]" style={{ color: 'var(--text-muted)' }}>{creator(asset)}</span>}
-                  {status(asset) && <Badge tone={text(asset, 'readingStatus') === 'reading' ? 'accent' : 'neutral'}>{status(asset)}</Badge>}
-                </div>}
-                {notesFor(asset)[0] && <div className="mt-1 border-t pt-2.5 text-[12px] leading-5" style={{ borderColor: 'var(--border-subtle)' }} data-testid="reading-note-excerpt">
-                  <div className="mb-1 flex items-center gap-1.5 text-[10px]" style={{ color: 'var(--text-muted)' }}><BookOpen size={12} aria-hidden="true" />最新笔记</div>
-                  <p className="line-clamp-2" style={{ color: 'var(--text-secondary)' }}>{notesFor(asset)[0].text}</p>
-                </div>}
-              </> : <>
-                {category !== 'photography' && (formatLabel(asset) || status(asset)) && <div className="flex flex-wrap items-center gap-2">
-                  {formatLabel(asset) && <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{formatLabel(asset)}</span>}
-                  {status(asset) && <Badge tone={isEngaged(asset) ? 'accent' : 'neutral'}>{status(asset)}</Badge>}
-                </div>}
-                {reflectionExcerpt(asset) && <div className="mt-1 border-t pt-2.5 text-[12px] leading-5" style={{ borderColor: 'var(--border-subtle)' }} data-testid="culture-reflection-excerpt">
-                  {category !== 'photography' && <div className="mb-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>{category === 'film' ? '观后感' : '听感'}</div>}
-                  <p className="line-clamp-2" style={{ color: 'var(--text-secondary)' }}>{reflectionExcerpt(asset)}</p>
-                </div>}
-              </>}
-            </div>
-          </SurfaceCard>)}
+          {items.map((asset) => <MediaGalleryCard key={asset.id} as="article" interactive aria-label={asset.name} media={<Artwork asset={asset} cardTop {...artworkSource} />}>
+            <ActionButton variant="plain" ref={(node) => { if (node) triggers.current.set(asset.id, node); else triggers.current.delete(asset.id) }}
+              className="!block min-h-8 w-full !px-0 text-left" aria-label={`查看作品：${asset.name}`} title={asset.name}
+              onClick={() => { if (scroll.current) positions.current[category] = scroll.current.scrollTop; setSelectedId(asset.id) }}>
+              <span className="line-clamp-2 break-words text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>{asset.name}</span>
+            </ActionButton>
+            {category !== 'reading' && (category === 'photography' ? photoMetadata(asset) : creator(asset)) && <div className="truncate text-[11px]" title={category === 'photography' ? photoMetadata(asset) : creator(asset)} style={{ color: 'var(--text-muted)' }}>{category === 'photography' ? photoMetadata(asset) : creator(asset)}</div>}
+            {category === 'reading' ? <>
+              {(creator(asset) || status(asset)) && <div className="flex flex-wrap items-center gap-2" data-testid="reading-author-status">
+                {creator(asset) && <span className="min-w-0 break-words text-[11px]" style={{ color: 'var(--text-muted)' }}>{creator(asset)}</span>}
+                {status(asset) && <Badge tone={text(asset, 'readingStatus') === 'reading' ? 'accent' : 'neutral'}>{status(asset)}</Badge>}
+              </div>}
+              {notesFor(asset)[0] && <div className="mt-1 border-t pt-2.5 text-[12px] leading-5" style={{ borderColor: 'var(--border-subtle)' }} data-testid="reading-note-excerpt">
+                <div className="mb-1 flex items-center gap-1.5 text-[10px]" style={{ color: 'var(--text-muted)' }}><BookOpen size={12} aria-hidden="true" />最新笔记</div>
+                <p className="line-clamp-2" style={{ color: 'var(--text-secondary)' }}>{notesFor(asset)[0].text}</p>
+              </div>}
+            </> : <>
+              {category !== 'photography' && (formatLabel(asset) || status(asset)) && <div className="flex flex-wrap items-center gap-2">
+                {formatLabel(asset) && <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{formatLabel(asset)}</span>}
+                {status(asset) && <Badge tone={isEngaged(asset) ? 'accent' : 'neutral'}>{status(asset)}</Badge>}
+              </div>}
+              {reflectionExcerpt(asset) && <div className="mt-1 border-t pt-2.5 text-[12px] leading-5" style={{ borderColor: 'var(--border-subtle)' }} data-testid="culture-reflection-excerpt">
+                {category !== 'photography' && <div className="mb-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>{category === 'film' ? '观后感' : '听感'}</div>}
+                <p className="line-clamp-2" style={{ color: 'var(--text-secondary)' }}>{reflectionExcerpt(asset)}</p>
+              </div>}
+            </>}
+          </MediaGalleryCard>)}
         </div> : <EmptyState centerWithoutAction title={`还没有${categories.find((item) => item.id === category)?.label}记录`} description="可以在对话中聊聊你想一起读、看、听或创作的内容。" />}
     </div>
   </div>

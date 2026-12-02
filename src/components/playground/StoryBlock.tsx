@@ -34,7 +34,17 @@ export function StoryBlock({
       <div className="flex flex-wrap items-center justify-between gap-2" data-testid="story-block-header">
         <h4 className="flex min-w-0 items-center gap-1.5 text-[12px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
           <span className="truncate">{title}</span>
-          {adopted && <AdoptionMark />}
+          {adopted ? (
+            <AdoptionMark />
+          ) : (
+            <span
+              className="shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-medium leading-none"
+              style={{ background: 'var(--bg-tertiary)', color: 'var(--text-muted)' }}
+              data-testid="candidate-mark"
+            >
+              候选
+            </span>
+          )}
           {titleExtra}
           {edge && <span className="sr-only">边缘态</span>}
         </h4>

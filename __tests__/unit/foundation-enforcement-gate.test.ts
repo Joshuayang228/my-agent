@@ -22,6 +22,8 @@ const foundationComponents = [
   'src/components/foundation/DiffViewer.tsx',
   'src/components/foundation/EmptyState.tsx',
   'src/components/foundation/ErrorState.tsx',
+  'src/components/foundation/PopoverSurface.tsx',
+  'src/components/foundation/WorkspaceToolMenu.tsx',
 ].map((file) => resolve(file))
 
 const candidateFiles = [
@@ -38,6 +40,24 @@ const worldPanelFiles = [
   'src/components/world/WorldCultureGallery.tsx',
   'src/components/world/WorldHomeGallery.tsx',
   'src/components/world/WorldTravelGallery.tsx',
+].map((file) => resolve(file))
+
+const rightDockAndBrowserFiles = [
+  'src/components/chat/right-dock/ChatRightDock.tsx',
+  'src/components/chat/right-dock/WorkspaceDockHeader.tsx',
+  'src/components/chat/right-dock/WorkspaceFilesPanel.tsx',
+  'src/components/chat/right-dock/ReviewPanel.tsx',
+  'src/components/chat/right-dock/BrowserPanel.tsx',
+  'src/components/chat/right-dock/TerminalPanel.tsx',
+  'src/components/chat/right-dock/SideChatPanel.tsx',
+  'src/components/chat/right-dock/preview/AnnotationBar.tsx',
+  'src/components/chat/right-dock/preview/AnnotationQueueDrawer.tsx',
+  'src/components/FileBrowser.tsx',
+].map((file) => resolve(file))
+
+const foundationShowcaseFiles = [
+  'src/components/playground/UiControlsPanel.tsx',
+  'src/components/playground/FoundationAdvancedStories.tsx',
 ].map((file) => resolve(file))
 
 function createAstScanner(files: string[], virtualFiles: Record<string, string> = {}) {
@@ -66,7 +86,7 @@ function createAstScanner(files: string[], virtualFiles: Record<string, string> 
   return { program, checker }
 }
 
-function findRenderedFoundationComponents(sourceFile: ts.SourceFile, checker: ts.TypeChecker) {
+function findRenderedSymbolsFromSuffix(sourceFile: ts.SourceFile, checker: ts.TypeChecker, pathSuffix: string) {
   const found = new Map<string, string>()
   const visit = (node: ts.Node) => {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
@@ -76,7 +96,7 @@ function findRenderedFoundationComponents(sourceFile: ts.SourceFile, checker: ts
       }
       if (symbol?.declarations && symbol.declarations.length > 0) {
         const declPath = symbol.declarations[0].getSourceFile().fileName.replaceAll('\\', '/')
-        if (declPath.includes('/components/foundation/')) {
+        if (declPath.includes(pathSuffix)) {
           found.set(symbol.name, declPath)
         }
       }
@@ -87,12 +107,16 @@ function findRenderedFoundationComponents(sourceFile: ts.SourceFile, checker: ts
   return found
 }
 
+function findRenderedFoundationComponents(sourceFile: ts.SourceFile, checker: ts.TypeChecker) {
+  return findRenderedSymbolsFromSuffix(sourceFile, checker, '/components/foundation/')
+}
+
 function auditRawInteractiveTags(sourceFile: ts.SourceFile) {
   const violations: { line: number; tag: string; reason: string }[] = []
   const visit = (node: ts.Node) => {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = node.tagName.getText(sourceFile)
-      if (['button', 'input', 'textarea', 'select'].includes(tag)) {
+      if (['button', 'input', 'textarea', 'select', 'dialog'].includes(tag)) {
         const attrs: Record<string, string> = {}
         for (const prop of node.attributes.properties) {
           if (ts.isJsxAttribute(prop) && prop.initializer) {
@@ -101,6 +125,7 @@ function auditRawInteractiveTags(sourceFile: ts.SourceFile) {
         }
         const isRangeSlider = tag === 'input' && attrs.type === '"range"'
         const isFileInput = tag === 'input' && attrs.type === '"file"'
+        const isColorInput = tag === 'input' && attrs.type === '"color"'
 
         let parent: ts.Node | undefined = node.parent
         let isSwitcher = Boolean(attrs['data-playground-switcher'])
@@ -115,7 +140,7 @@ function auditRawInteractiveTags(sourceFile: ts.SourceFile) {
           parent = parent.parent
         }
 
-        if (!isRangeSlider && !isFileInput && !isSwitcher) {
+        if (!isRangeSlider && !isFileInput && !isColorInput && !isSwitcher) {
           const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
           violations.push({
             line: line + 1,
@@ -183,16 +208,39 @@ function auditEmptyStateWrapper(sourceFile: ts.SourceFile) {
 }
 
 describe('Foundation 布局与控件复用自动门禁', () => {
-  it('四大体验候选页面通过 AST 解析真实渲染 Foundation 控件，而非假导入或局部同名伪组件', () => {
-    const { program, checker } = createAstScanner([...foundationComponents, ...candidateFiles])
+  it('四大体验候选页面通过 AST 解析真实渲染 Foundation 控件与正式工作区组件，禁止维护第二套手写副本', () => {
+    const rightDockPanels = [
+      'src/components/chat/right-dock/WorkspaceDockHeader.tsx',
+      'src/components/chat/right-dock/WorkspaceFilesPanel.tsx',
+      'src/components/chat/right-dock/ReviewPanel.tsx',
+      'src/components/chat/right-dock/BrowserPanel.tsx',
+      'src/components/chat/right-dock/TerminalPanel.tsx',
+      'src/components/chat/right-dock/SideChatPanel.tsx',
+    ].map((file) => resolve(file))
+    const { program, checker } = createAstScanner([...foundationComponents, ...candidateFiles, ...rightDockPanels])
 
     const wsSource = program.getSourceFile(resolve('src/components/playground/WorkspaceExperienceCandidate.tsx'))!
     const wsRendered = findRenderedFoundationComponents(wsSource, checker)
-    expect(wsRendered.has('SelectField'), '工作区候选真实渲染 SelectField').toBe(true)
     expect(wsRendered.has('TextField'), '工作区候选真实渲染 TextField').toBe(true)
     expect(wsRendered.has('IconButton'), '工作区候选真实渲染 IconButton').toBe(true)
-    expect(wsRendered.has('ActionButton'), '工作区候选真实渲染 ActionButton').toBe(true)
-    expect(wsRendered.get('ActionButton')).toContain('src/components/foundation/ActionButton.tsx')
+    expect(wsRendered.get('IconButton')).toContain('src/components/foundation/IconButton.tsx')
+
+    const dockHeaderSource = program.getSourceFile(resolve('src/components/chat/right-dock/WorkspaceDockHeader.tsx'))!
+    const dockHeaderRendered = findRenderedFoundationComponents(dockHeaderSource, checker)
+    expect(dockHeaderRendered.has('TabStrip'), '共用顶栏 WorkspaceDockHeader 真实渲染 TabStrip').toBe(true)
+    expect(dockHeaderRendered.has('WorkspaceToolMenu'), '共用顶栏 WorkspaceDockHeader 真实渲染 WorkspaceToolMenu').toBe(true)
+    expect(dockHeaderRendered.has('PopoverSurface'), '共用顶栏 WorkspaceDockHeader 真实渲染 PopoverSurface').toBe(true)
+    expect(dockHeaderRendered.has('ActionButton'), '共用顶栏 WorkspaceDockHeader 真实渲染 ActionButton').toBe(true)
+    expect(dockHeaderRendered.has('IconButton'), '共用顶栏 WorkspaceDockHeader 真实渲染 IconButton').toBe(true)
+
+    const wsPanelsRendered = findRenderedSymbolsFromSuffix(wsSource, checker, '/components/chat/right-dock/')
+    for (const panelName of ['WorkspaceDockHeader', 'WorkspaceFilesPanel', 'ReviewPanel', 'BrowserPanel', 'TerminalPanel', 'SideChatPanel']) {
+      expect(wsPanelsRendered.has(panelName), `工作区候选必须直接复用正式 ${panelName} 而非手写假副本`).toBe(true)
+    }
+    expect(readFileSync(resolve('src/components/playground/WorkspaceExperienceCandidate.tsx'), 'utf8')).not.toContain('settings-option')
+
+    const reviewRendered = findRenderedFoundationComponents(program.getSourceFile(resolve('src/components/chat/right-dock/ReviewPanel.tsx'))!, checker)
+    expect(reviewRendered.has('SelectField'), 'ReviewPanel 真实渲染 Foundation SelectField').toBe(true)
 
     const baselineSource = program.getSourceFile(resolve('src/components/playground/SurfaceBaselinePanel.tsx'))!
     const baselineRendered = findRenderedFoundationComponents(baselineSource, checker)
@@ -206,6 +254,43 @@ describe('Foundation 布局与控件复用自动门禁', () => {
     expect(layoutRendered.has('IconButton'), '布局样张真实渲染 IconButton').toBe(true)
   })
 
+  it('正式右坞、文件浏览器与 Foundation 展厅不存在未经授权的原生交互标签，且不伪造基础控件', () => {
+    const allGuarded = [...rightDockAndBrowserFiles, ...foundationShowcaseFiles]
+    const { program, checker } = createAstScanner([...foundationComponents, ...allGuarded])
+    for (const file of allGuarded) {
+      const sourceFile = program.getSourceFile(file)!
+      const violations = auditRawInteractiveTags(sourceFile)
+      expect(violations, `${file} 发现了未经授权的原生交互控件：${JSON.stringify(violations)}`).toEqual([])
+    }
+
+    const fileBrowserSource = readFileSync(resolve('src/components/FileBrowser.tsx'), 'utf8')
+    expect(fileBrowserSource, 'FileBrowser 搜索框嵌入圆角容器时必须声明 appearance="embedded"').toMatch(/<TextField[\s\S]*?appearance="embedded"/)
+
+    const uiControlsFile = resolve('src/components/playground/UiControlsPanel.tsx')
+    const uiRendered = findRenderedFoundationComponents(program.getSourceFile(uiControlsFile)!, checker)
+    expect(uiRendered.has('IconButton'), 'UiControlsPanel 必须渲染真实 Foundation IconButton').toBe(true)
+    expect(uiRendered.has('TabStrip'), 'UiControlsPanel 必须渲染真实 Foundation TabStrip').toBe(true)
+    const uiRawSource = readFileSync(uiControlsFile, 'utf8')
+    expect(uiRawSource).not.toMatch(/<button[\s\S]*?foundation-icon-button/)
+    expect(uiRawSource).not.toContain('settings-option')
+
+    const advSource = program.getSourceFile(resolve('src/components/playground/FoundationAdvancedStories.tsx'))!
+    const advRendered = findRenderedFoundationComponents(advSource, checker)
+    expect(advRendered.has('Button'), 'FoundationAdvancedStories 真实渲染 Button').toBe(true)
+    expect(advRendered.has('ActionButton'), 'FoundationAdvancedStories 真实渲染 ActionButton').toBe(true)
+    expect(advRendered.has('IconButton'), 'FoundationAdvancedStories 真实渲染 IconButton').toBe(true)
+    expect(readFileSync(resolve('src/components/playground/FoundationAdvancedStories.tsx'), 'utf8')).not.toContain('settings-option')
+  })
+
+  it('Foundation 核心控件样式必须组件自包含（顶层规则，不依赖 .chat-shape-scope / .playground-shape-scope 偷渡）', () => {
+    const css = readFileSync(resolve('src/index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).toMatch(/^\.foundation-action-button,\s*^\.foundation-button,\s*^\.foundation-icon-button\s*\{/m)
+    expect(css).toMatch(/^\.foundation-text-field-outlined\s*\{/m)
+    expect(css).toMatch(/^\[data-foundation="tabs"\]\[data-tab-variant="surface"\]\s*>\s*\[role="presentation"\]\s*\{/m)
+    expect(css).not.toContain('.chat-shape-scope .foundation-icon-button')
+    expect(css).not.toContain('.playground-shape-scope .foundation-icon-button')
+  })
+
   it('候选页面中不存在未经授权的原生交互标签（原生标签仅限受控滑块、隐藏文件输入与样张切换器）', () => {
     const { program } = createAstScanner(candidateFiles)
     for (const file of candidateFiles) {
@@ -213,6 +298,58 @@ describe('Foundation 布局与控件复用自动门禁', () => {
       const violations = auditRawInteractiveTags(sourceFile)
       expect(violations, `${file} 发现了未经授权的原生交互控件：${JSON.stringify(violations)}`).toEqual([])
     }
+  })
+
+  it('正式 Debug 页面不存在未经授权的原生交互标签（PromptManagerPanel 为已下线历史遗留文件）', () => {
+    const debugDir = resolve('src/components/debug')
+    const legacyExcluded = new Set(['PromptManagerPanel.tsx'])
+    const debugFiles = [
+      resolve('src/components/DevPanel.tsx'),
+      ...readdirSync(debugDir)
+        .filter((name) => name.endsWith('.tsx') && !legacyExcluded.has(name))
+        .map((name) => join(debugDir, name)),
+    ]
+    const { program } = createAstScanner([...foundationComponents, ...debugFiles])
+    for (const file of debugFiles) {
+      const sourceFile = program.getSourceFile(file)!
+      const violations = auditRawInteractiveTags(sourceFile)
+      expect(violations, `${file} 发现了未经授权的原生交互控件：${JSON.stringify(violations)}`).toEqual([])
+    }
+  })
+
+  it('Playground 全目录不存在未经授权的原生交互标签（原生标签仅限取色器、滑块、隐藏文件输入与样张切换器）', () => {
+    const playgroundFiles: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name)
+        if (entry.isDirectory()) walk(full)
+        else if (entry.name.endsWith('.tsx')) playgroundFiles.push(full)
+      }
+    }
+    walk(resolve('src/components/playground'))
+    const { program } = createAstScanner([...foundationComponents, ...playgroundFiles])
+    for (const file of playgroundFiles) {
+      const sourceFile = program.getSourceFile(file)!
+      const violations = auditRawInteractiveTags(sourceFile)
+      expect(violations, `${file} 发现了未经授权的原生交互控件：${JSON.stringify(violations)}`).toEqual([])
+    }
+  })
+
+  it('Debug CSS 禁止全局覆写 TabStrip 圆角，且原生标签/Foundation 覆写只减不增', () => {
+    const debugDir = resolve('src/components/debug')
+    const workspaceCss = readFileSync(join(debugDir, 'debug-workspace.css'), 'utf8')
+    expect(workspaceCss).not.toMatch(/\.debug-workspace\s+button\s*\{/)
+
+    let tagOverrideLines = 0
+    for (const fileName of readdirSync(debugDir).filter((name) => name.endsWith('.css'))) {
+      const lines = readFileSync(join(debugDir, fileName), 'utf8').split(/\r?\n/)
+      for (const line of lines) {
+        if (/(^|[ ,>~+])(button|input|select|textarea)\b|\[data-foundation/.test(line)) {
+          tagOverrideLines += 1
+        }
+      }
+    }
+    expect(tagOverrideLines).toBeLessThanOrEqual(143)
   })
 
   it('布局 Token、间距阶梯与正文限宽左对齐契约保持单一事实源', () => {
@@ -465,16 +602,19 @@ describe('Foundation 布局与控件复用自动门禁', () => {
 
     it('朋友圈与人物世界画廊/衣柜统一消费 Foundation 布局与媒体框，禁止手写裸 aspect-[...]', () => {
       expect(LAYOUT_CLASSES.portraitGrid).toBeTruthy()
-      expect(MEDIA_FRAME_PRESETS.portraitHero).toMatchObject({ aspectRatio: '3 / 4', maxWidth: 280 })
-      expect(MEDIA_FRAME_PRESETS.overview.maxWidth).toBeLessThanOrEqual(560)
+      expect(MEDIA_FRAME_PRESETS.portraitHero).toMatchObject({ aspectRatio: '3 / 4', maxWidth: 200 })
+      expect(MEDIA_FRAME_PRESETS.overview.maxWidth).toBeLessThanOrEqual(460)
+      expect(MEDIA_FRAME_PRESETS.scene.maxWidth).toBeLessThanOrEqual(300)
 
       const cssSource = readFileSync(resolve('src/index.css'), 'utf8')
       expect(cssSource).toContain('.chat-composer-card:focus-within')
       expect(cssSource).toContain('var(--text-muted) 14%')
 
       const workspaceToolMenuSource = readFileSync(resolve('src/components/foundation/WorkspaceToolMenu.tsx'), 'utf8')
+      const popoverSurfaceSource = readFileSync(resolve('src/components/foundation/PopoverSurface.tsx'), 'utf8')
       expect(workspaceToolMenuSource).toContain('Plus')
-      expect(workspaceToolMenuSource).toContain('var(--dropdown-bg)')
+      expect(workspaceToolMenuSource).toContain('PopoverSurface')
+      expect(popoverSurfaceSource).toContain('var(--dropdown-bg)')
 
       const momentsSource = readFileSync(resolve('src/components/MomentsPanel.tsx'), 'utf8')
       expect(momentsSource).toContain('readingContentStyle')
@@ -496,6 +636,226 @@ describe('Foundation 布局与控件复用自动门禁', () => {
         expect(source, `${galleryFile} 必须使用 LAYOUT_CLASSES.cardGrid`).toContain('LAYOUT_CLASSES.cardGrid')
         expect(source, `${galleryFile} 禁止手写裸 aspect-[...]`).not.toMatch(/\baspect-\[/)
       }
+    })
+
+    it('全仓 <fieldset> 禁止携带 m-0（防止覆写 Tailwind v4 零权重 space-y-* 区块间距）', () => {
+      const files: string[] = []
+      const walk = (dir: string) => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const full = join(dir, entry.name)
+          if (entry.isDirectory()) walk(full)
+          else if (entry.name.endsWith('.tsx')) files.push(full)
+        }
+      }
+      walk(resolve('src'))
+      const violations: string[] = []
+      for (const file of files) {
+        const source = readFileSync(file, 'utf8')
+        if (!source.includes('<fieldset') || !source.includes('m-0')) continue
+        const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+        const visit = (node: ts.Node) => {
+          if (ts.isJsxOpeningElement(node) && node.tagName.getText(ast) === 'fieldset') {
+            const cls = node.attributes.properties
+              .filter(ts.isJsxAttribute)
+              .find((a) => a.name.getText(ast) === 'className')?.initializer?.getText(ast) ?? ''
+            if (/(?:^|['"`\s])m-0(?:$|['"`\s])/.test(cls)) {
+              violations.push(relative(process.cwd(), file))
+            }
+          }
+          ts.forEachChild(node, visit)
+        }
+        visit(ast)
+      }
+      expect(violations).toEqual([])
+    })
+
+    it('src/index.css 定义完整 --z-* 层级阶梯，且全仓禁止手写高阶魔法 z-[N] 与裸 z-30/40/50', () => {
+      const css = readFileSync(resolve('src/index.css'), 'utf8')
+      for (const token of ['--z-base:', '--z-sticky:', '--z-floating:', '--z-drawer:', '--z-popover:', '--z-modal:', '--z-overlay-select:', '--z-toast:']) {
+        expect(css).toContain(token)
+      }
+      const files: string[] = []
+      const walk = (dir: string) => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const full = join(dir, entry.name)
+          if (entry.isDirectory()) walk(full)
+          else if (entry.name.endsWith('.tsx')) files.push(full)
+        }
+      }
+      walk(resolve('src'))
+      const violations: string[] = []
+      for (const file of files) {
+        const lines = readFileSync(file, 'utf8').split(/\r?\n/)
+        lines.forEach((line, index) => {
+          const trimmed = line.trim()
+          if (trimmed.startsWith('*') || trimmed.startsWith('//') || trimmed.startsWith('/*')) return
+          for (const match of line.matchAll(/\bz-\[(\d+)\]/g)) {
+            if (Number(match[1]) >= 10) {
+              violations.push(`${relative(process.cwd(), file)}:${index + 1}:${match[0]}`)
+            }
+          }
+          for (const match of line.matchAll(/\bz-(?:30|40|50)\b/g)) {
+            violations.push(`${relative(process.cwd(), file)}:${index + 1}:${match[0]}`)
+          }
+        })
+      }
+      expect(violations).toEqual([])
+    })
+
+    it('全仓 <TextField> 禁止绑定 title={...}（防止悬停弹出超长原生 tooltip）', () => {
+      const files: string[] = []
+      const walk = (dir: string) => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const full = join(dir, entry.name)
+          if (entry.isDirectory()) walk(full)
+          else if (entry.name.endsWith('.tsx')) files.push(full)
+        }
+      }
+      walk(resolve('src'))
+      const violations: string[] = []
+      for (const file of files) {
+        const source = readFileSync(file, 'utf8')
+        if (!source.includes('<TextField') || !source.includes('title=')) continue
+        const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+        const visit = (node: ts.Node) => {
+          if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && node.tagName.getText(ast) === 'TextField') {
+            const hasTitle = node.attributes.properties.some(
+              (a) => ts.isJsxAttribute(a) && a.name.getText(ast) === 'title',
+            )
+            if (hasTitle) violations.push(relative(process.cwd(), file))
+          }
+          ts.forEachChild(node, visit)
+        }
+        visit(ast)
+      }
+      expect(violations).toEqual([])
+    })
+
+    it('活跃正式页面禁止手写裸文本 <input> / <textarea> / <select>（必须复用 Foundation TextField / SelectField）', () => {
+      const files: string[] = []
+      const walk = (dir: string) => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const full = join(dir, entry.name)
+          if (entry.isDirectory()) walk(full)
+          else if (entry.name.endsWith('.tsx')) files.push(full)
+        }
+      }
+      walk(resolve('src'))
+      const activeFiles = files.filter((file) => {
+        const norm = file.replaceAll('\\', '/')
+        return (
+          !norm.includes('/components/foundation/')
+          && !norm.includes('/components/playground/')
+          && !norm.endsWith('/PromptManagerPanel.tsx')
+        )
+      })
+      const allowedInputTypes = new Set(['file', 'range', 'color', 'checkbox'])
+      const violations: string[] = []
+      for (const file of activeFiles) {
+        const source = readFileSync(file, 'utf8')
+        if (!/<(?:input|textarea|select)\b/.test(source)) continue
+        const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+        const visit = (node: ts.Node) => {
+          if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+            const tag = node.tagName.getText(ast)
+            if (tag === 'textarea' || tag === 'select') {
+              const { line } = ast.getLineAndCharacterOfPosition(node.getStart(ast))
+              violations.push(`${relative(process.cwd(), file)}:${line + 1}:<${tag}>`)
+            } else if (tag === 'input') {
+              const typeAttr = node.attributes.properties.find(
+                (prop) => ts.isJsxAttribute(prop) && prop.name.getText(ast) === 'type',
+              )
+              const typeVal =
+                typeAttr && ts.isJsxAttribute(typeAttr) && typeAttr.initializer && ts.isStringLiteral(typeAttr.initializer)
+                  ? typeAttr.initializer.text
+                  : 'text'
+              if (!allowedInputTypes.has(typeVal)) {
+                const { line } = ast.getLineAndCharacterOfPosition(node.getStart(ast))
+                violations.push(`${relative(process.cwd(), file)}:${line + 1}:<input type="${typeVal}">`)
+              }
+            }
+          }
+          ts.forEachChild(node, visit)
+        }
+        visit(ast)
+      }
+      expect(violations).toEqual([])
+    })
+
+    it('全仓 src/components 禁止使用原生 type="date"（必须复用 Foundation DateField）', () => {
+      const files: string[] = []
+      const walk = (dir: string) => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const full = join(dir, entry.name)
+          if (entry.isDirectory()) walk(full)
+          else if (entry.name.endsWith('.tsx')) files.push(full)
+        }
+      }
+      walk(resolve('src', 'components'))
+      const violations: string[] = []
+      for (const file of files) {
+        const source = readFileSync(file, 'utf8')
+        if (!source.includes('date')) continue
+        const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+        const visit = (node: ts.Node) => {
+          if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+            const tag = node.tagName.getText(ast)
+            if (tag === 'input' || tag === 'TextField') {
+              const typeAttr = node.attributes.properties.find(
+                (prop) => ts.isJsxAttribute(prop) && prop.name.getText(ast) === 'type',
+              )
+              const typeVal =
+                typeAttr && ts.isJsxAttribute(typeAttr) && typeAttr.initializer && ts.isStringLiteral(typeAttr.initializer)
+                  ? typeAttr.initializer.text
+                  : ''
+              if (typeVal === 'date') {
+                const { line } = ast.getLineAndCharacterOfPosition(node.getStart(ast))
+                violations.push(`${relative(process.cwd(), file)}:${line + 1}:<${tag} type="date">`)
+              }
+            }
+          }
+          ts.forEachChild(node, visit)
+        }
+        visit(ast)
+      }
+      expect(violations).toEqual([])
+    })
+
+    it('全仓 src/components 禁止使用未指定颜色的裸 divide-y / divide-x（必须显式写 divide-[var(--border-subtle)] 等颜色）', () => {
+      const files: string[] = []
+      const walk = (dir: string) => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const full = join(dir, entry.name)
+          if (entry.isDirectory()) walk(full)
+          else if (entry.name.endsWith('.tsx')) files.push(full)
+        }
+      }
+      walk(resolve('src', 'components'))
+      const explicitDivideColor = /\bdivide-(?:\[[^\]]+\]|(?:transparent|current|inherit|white|black|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)\b)/
+      const violations: string[] = []
+      for (const file of files) {
+        const source = readFileSync(file, 'utf8')
+        if (!source.includes('divide-')) continue
+        const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+        const checkText = (text: string, node: ts.Node) => {
+          if (/\bdivide-[xy]\b/.test(text) && !explicitDivideColor.test(text)) {
+            const { line } = ast.getLineAndCharacterOfPosition(node.getStart(ast))
+            violations.push(`${relative(process.cwd(), file)}:${line + 1}`)
+          }
+        }
+        const visit = (node: ts.Node) => {
+          if (ts.isJsxAttribute(node) && node.name.getText(ast) === 'className' && node.initializer) {
+            if (ts.isStringLiteral(node.initializer)) {
+              checkText(node.initializer.text, node)
+            } else if (ts.isJsxExpression(node.initializer) && node.initializer.expression) {
+              checkText(node.initializer.expression.getText(ast), node)
+            }
+          }
+          ts.forEachChild(node, visit)
+        }
+        visit(ast)
+      }
+      expect(violations).toEqual([])
     })
   })
 })

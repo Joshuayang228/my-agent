@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react'
 import { ArrowUp, ImagePlus, Paperclip, Plus, Square } from 'lucide-react'
 import { ActionButton } from '../foundation/ActionButton'
 import { IconButton } from '../foundation/IconButton'
+import { FloatingMenuItem, PopoverSurface } from '../foundation/PopoverSurface'
 import { TextField } from '../foundation/TextField'
+import { Tooltip } from '../foundation/Tooltip'
 
 type ComposerInputProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'className' | 'style' | 'disabled' | 'onInput'> & { 'data-testid'?: string }
 
@@ -18,6 +20,11 @@ interface ChatComposerProps {
   modelLabel: string
   streaming?: boolean
   sendDisabled: boolean
+  /** 流式回复中允许通过点击按钮将当前输入加入待发送队列 */
+  canQueue?: boolean
+  onQueue?: () => void
+  /** 贴附在输入卡正上方的悬浮弹层（例如 `/` 斜杠命令补全面板） */
+  floatingOverlay?: ReactNode
   onAttach: () => void
   onImageGenerate: () => void
   onSend: () => void
@@ -31,7 +38,7 @@ interface ChatComposerProps {
  * 设计意图：共享 Foundation 输入、ActionButton 与固定 IconButton，工作区退居上盖环境托盘，附件与生图收敛入 `+` 菜单。
  * 关键约束：发送 / 停止共用 28px 槽，模型名只能截断，hover 不改布局；输入高度只随内容变化且不超过 120px；严禁直连 IPC。
  */
-export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, projectControl, modelControl, modelLabel, streaming = false, sendDisabled, onAttach, onImageGenerate, onSend, onStop, inputFocusRing = 'field' }: ChatComposerProps) {
+export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, projectControl, modelControl, modelLabel, streaming = false, sendDisabled, canQueue = false, onQueue, floatingOverlay, onAttach, onImageGenerate, onSend, onStop, inputFocusRing = 'field' }: ChatComposerProps) {
   const localRef = useRef<HTMLTextAreaElement>(null)
   const textareaRef = inputRef ?? localRef
   const plusMenuRef = useRef<HTMLDivElement>(null)
@@ -45,23 +52,6 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
   }
   useLayoutEffect(resizeInput, [inputProps.value])
 
-  useEffect(() => {
-    if (!plusMenuOpen) return
-    const handlePointerDown = (event: MouseEvent) => {
-      if (plusMenuRef.current?.contains(event.target as Node)) return
-      setPlusMenuOpen(false)
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPlusMenuOpen(false)
-    }
-    document.addEventListener('click', handlePointerDown)
-    window.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('click', handlePointerDown)
-      window.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [plusMenuOpen])
-
   const cardBody = (
     <>
       {prefix}
@@ -72,9 +62,8 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
         {...inputProps}
         appearance="embedded"
         ref={textareaRef}
-        disabled={streaming}
         onInput={resizeInput}
-        className={`min-h-[56px] w-full resize-none px-1 py-1.5 !text-[14px] leading-relaxed disabled:opacity-50 ${inputFocusRing === 'card' ? 'chat-composer-input-no-ring' : ''}`}
+        className={`min-h-[56px] w-full resize-none px-1 py-1.5 !text-[14px] leading-relaxed ${inputFocusRing === 'card' ? 'chat-composer-input-no-ring' : ''}`}
         style={{ maxHeight: 120 }}
       />
       <div className="flex min-w-0 select-none items-center justify-between gap-2 pt-1" data-testid="chat-composer-toolbar">
@@ -92,43 +81,35 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
             >
               <Plus size={16} aria-hidden="true" />
             </IconButton>
-            {plusMenuOpen && (
-              <div
-                role="menu"
-                aria-label="添加内容"
-                className="absolute bottom-full left-0 z-50 mb-1.5 w-44 rounded-lg border p-1 shadow-lg"
-                style={{ borderColor: 'var(--border-color)', background: 'var(--dropdown-bg)' }}
-                onClick={(e) => e.stopPropagation()}
+            <PopoverSurface
+              open={plusMenuOpen}
+              onClose={() => setPlusMenuOpen(false)}
+              containerRef={plusMenuRef}
+              placement="top-left"
+              role="menu"
+              ariaLabel="添加内容"
+              className="w-44"
+            >
+              <FloatingMenuItem
+                icon={<Paperclip size={13} aria-hidden="true" style={{ color: 'var(--text-muted)' }} />}
+                onClick={() => {
+                  setPlusMenuOpen(false)
+                  onAttach()
+                }}
               >
-                <ActionButton
-                  variant="plain"
-                  size="sm"
-                  role="menuitem"
-                  onClick={() => {
-                    setPlusMenuOpen(false)
-                    onAttach()
-                  }}
-                  className="!w-full !justify-start gap-2 rounded-md border-0 !px-2.5 !py-1.5 !text-[12px]"
-                >
-                  <Paperclip size={13} aria-hidden="true" style={{ color: 'var(--text-muted)' }} />
-                  <span>添加附件</span>
-                </ActionButton>
-                <ActionButton
-                  variant="plain"
-                  size="sm"
-                  role="menuitem"
-                  disabled={streaming}
-                  onClick={() => {
-                    setPlusMenuOpen(false)
-                    onImageGenerate()
-                  }}
-                  className="!w-full !justify-start gap-2 rounded-md border-0 !px-2.5 !py-1.5 !text-[12px]"
-                >
-                  <ImagePlus size={13} aria-hidden="true" style={{ color: 'var(--text-muted)' }} />
-                  <span>生成图片</span>
-                </ActionButton>
-              </div>
-            )}
+                添加附件
+              </FloatingMenuItem>
+              <FloatingMenuItem
+                disabled={streaming}
+                icon={<ImagePlus size={13} aria-hidden="true" style={{ color: 'var(--text-muted)' }} />}
+                onClick={() => {
+                  setPlusMenuOpen(false)
+                  onImageGenerate()
+                }}
+              >
+                生成图片
+              </FloatingMenuItem>
+            </PopoverSurface>
           </div>
           {approvalControl}
         </div>
@@ -139,6 +120,24 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
               className="min-w-0 max-w-44 truncate text-[12px]"
               style={{ color: 'var(--text-muted)' }}
               title={modelLabel}>{modelLabel}</span>
+          )}
+          {streaming && canQueue && onQueue && (
+            <Tooltip label="加入待发送队列" side="top" align="center">
+              <IconButton
+                label="加入待发送队列"
+                title=""
+                size={28}
+                onClick={onQueue}
+                className="!rounded-full border transition hover:brightness-95"
+                style={{
+                  borderColor: 'var(--border-color)',
+                  background: 'var(--card-bg)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <ArrowUp size={14} aria-hidden="true" />
+              </IconButton>
+            </Tooltip>
           )}
           <IconButton
             label={streaming ? '停止' : '发送'}
@@ -171,6 +170,7 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
           background: 'color-mix(in srgb, var(--bg-secondary) 72%, transparent)',
         }}
       >
+        {floatingOverlay}
         <div className="flex select-none items-center justify-between gap-2 px-3 py-1.5">
           {projectControl}
         </div>
@@ -186,6 +186,7 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
       data-testid="chat-composer"
       className="chat-composer-card relative rounded-[var(--radius-xl)] border px-3.5 py-2.5 backdrop-blur-md"
     >
+      {floatingOverlay}
       {cardBody}
     </div>
   )

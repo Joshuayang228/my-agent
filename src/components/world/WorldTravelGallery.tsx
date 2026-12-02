@@ -3,6 +3,7 @@ import { ArrowLeft, ImageOff, MessageSquareShare, MapPin } from 'lucide-react'
 import { ActionButton } from '../foundation/ActionButton'
 import { Badge } from '../foundation/Badge'
 import { EmptyState } from '../foundation/EmptyState'
+import { MediaGalleryCard } from '../foundation/MediaGalleryCard'
 import { LAYOUT_CLASSES, contentGutterStyle, mediaFrameStyle, readingContentStyle } from '../../shared/content-layout'
 
 export interface TravelRecordView {
@@ -79,10 +80,13 @@ export function WorldTravelGallery({ trips: input, renderImage, renderEditor, to
           {renderEditor?.(trip.id)}
         </article>
       </div> : trips.length ? <ul className={`${LAYOUT_CLASSES.cardGrid} items-stretch`} aria-label="旅行记录">{trips.map(item => <li key={item.id} className="min-w-0">
-        <ActionButton padding="none" ref={button => { if (button) buttons.current.set(item.id, button); else buttons.current.delete(item.id) }} aria-label={`查看旅行 ${item.title}`} onClick={() => { savedScroll.current = scroller.current?.scrollTop ?? 0; target.current = item.id; setSelected(item.id) }} className="h-full w-full flex-col items-stretch overflow-hidden rounded-lg text-left hover:bg-[var(--hover-overlay)]">
-          {picture(item, true)}
-          <div className="w-full space-y-2 p-3 [overflow-wrap:anywhere]"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-medium">{item.title}</h3>{item.status === 'active' && <Badge tone="accent">旅行中</Badge>}</div><p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{item.destination}</p><p className="text-xs" style={{ color: 'var(--text-muted)' }}>{tripDates(item)}</p></div>
-        </ActionButton>
+        <MediaGalleryCard as="article" interactive media={picture(item, true)}>
+          <ActionButton variant="plain" ref={button => { if (button) buttons.current.set(item.id, button); else buttons.current.delete(item.id) }} aria-label={`查看旅行 ${item.title}`} onClick={() => { savedScroll.current = scroller.current?.scrollTop ?? 0; target.current = item.id; setSelected(item.id) }} className="!block w-full !px-0 text-left">
+            <div className="flex flex-wrap items-center gap-2"><h3 className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>{item.title}</h3>{item.status === 'active' && <Badge tone="accent">旅行中</Badge>}</div>
+          </ActionButton>
+          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{item.destination}</p>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{tripDates(item)}</p>
+        </MediaGalleryCard>
       </li>)}</ul> : <EmptyState centerWithoutAction title="还没有旅行足迹" description="出发后的旅行，会在这里留下记录。" />}
     </div>
   </div>

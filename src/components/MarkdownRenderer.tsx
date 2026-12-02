@@ -1,7 +1,12 @@
-import { Children, isValidElement, memo, useCallback, useState, useEffect, useRef, type ClipboardEvent, type ReactNode } from 'react'
+import { Children, isValidElement, memo, useCallback, useMemo, useState, useEffect, useRef, type ClipboardEvent, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { IconButton } from './foundation/IconButton'
 import { ImagePreviewImage } from './foundation/ImagePreviewImage'
+import {
+  resolveInlineFileReference,
+  resolveMarkdownHrefFile,
+  type WrittenFileArtifact,
+} from './chat/callbacks/file-artifacts'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { PrismLight as SyntaxHighlighter } from 'react-syntax-highlighter'
@@ -76,6 +81,18 @@ interface MarkdownRendererProps {
   content: string
   /** 兼容现有故事调用；代码块已统一使用相同语义主题，不再维护变体皮肤。 */
   variant?: 'default' | 'playground'
+  /** 点击 Markdown 中的本地文件路径/file:// 链接时在右侧工作区打开 */
+  onOpenFile?: (filePath: string) => void
+  projectPath?: string | null
+  knownArtifacts?: readonly WrittenFileArtifact[]
+}
+
+function extractInlineText(children: ReactNode): string | null {
+  if (typeof children === 'string') return children
+  if (Array.isArray(children) && children.every((child) => typeof child === 'string')) {
+    return children.join('')
+  }
+  return null
 }
 
 function CopyButton({ text }: { text: string }) {
@@ -270,9 +287,83 @@ const MARKDOWN_COMPONENTS: React.ComponentProps<typeof ReactMarkdown>['component
   },
 }
 
-export const MarkdownRenderer = memo(function MarkdownRenderer({ content }: MarkdownRendererProps) {
+export const MarkdownRenderer = memo(function MarkdownRenderer({
+  content,
+  onOpenFile,
+  projectPath,
+  knownArtifacts,
+}: MarkdownRendererProps) {
   const segments = parseAsideSegments(content)
   const hasAside = segments.some((seg) => seg.type === 'aside')
+
+  const components = useMemo<React.ComponentProps<typeof ReactMarkdown>['components']>(() => {
+    if (!onOpenFile) return MARKDOWN_COMPONENTS
+    return {
+      ...MARKDOWN_COMPONENTS,
+      code({ children, className }) {
+        const inlineText = !className ? extractInlineText(children) : null
+        const resolved = inlineText
+          ? resolveInlineFileReference(inlineText, { artifacts: knownArtifacts, projectPath })
+          : null
+        if (resolved) {
+          return (
+            <button
+              type="button"
+              onClick={() => onOpenFile(resolved)}
+              title="在右侧预览"
+              data-testid="chat-inline-file-link"
+              className="inline cursor-pointer rounded-[4px] border-0 px-1.5 py-[1px] font-mono text-[0.84em] underline decoration-dotted transition hover:brightness-95"
+              style={{
+                background: 'color-mix(in srgb, var(--accent) 10%, transparent)',
+                color: 'var(--accent-fg)',
+              }}
+            >
+              {children}
+            </button>
+          )
+        }
+        return (
+          <code
+            className="rounded-[4px] px-1.5 py-[1px] font-mono text-[0.84em]"
+            style={{
+              background: 'color-mix(in srgb, var(--text-primary) 6%, transparent)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            {children}
+          </code>
+        )
+      },
+      a({ href, children }) {
+        const resolved = resolveMarkdownHrefFile(href, projectPath)
+        if (resolved) {
+          return (
+            <button
+              type="button"
+              onClick={() => onOpenFile(resolved)}
+              title="在右侧预览"
+              data-testid="chat-inline-file-link"
+              className="inline cursor-pointer border-0 bg-transparent p-0 underline transition hover:brightness-90"
+              style={{ color: 'var(--accent-fg)', textDecorationColor: 'var(--accent-fg)' }}
+            >
+              {children}
+            </button>
+          )
+        }
+        return (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline transition"
+            style={{ color: 'var(--accent-fg)', textDecorationColor: 'var(--accent-subtle)' }}
+          >
+            {children}
+          </a>
+        )
+      },
+    }
+  }, [onOpenFile, projectPath, knownArtifacts])
 
   const handleCopy = useCallback((event: ClipboardEvent<HTMLDivElement>) => {
     if (!hasAside) return
@@ -296,7 +387,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content }: Mark
           <ReactMarkdown
             key={`md-${index}`}
             remarkPlugins={[remarkGfm]}
-            components={MARKDOWN_COMPONENTS}
+            components={components}
           >
             {seg.text}
           </ReactMarkdown>

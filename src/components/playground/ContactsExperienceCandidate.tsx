@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ActionButton } from '../foundation/ActionButton'
 import { ImageViewer } from '../foundation/ImageViewer'
 import { WorldContactsGallery } from '../world/WorldContactsGallery'
 import { WorldTravelGallery } from '../world/WorldTravelGallery'
@@ -52,7 +53,7 @@ export function ContactsExperienceCandidate({ personaId }: { personaId: string }
     <WorldContactsGallery key={`${personaId}-${scenario}`} ownerRoleId={personaId} people={people} relations={fixtures.relations} experiences={scenario === 'no-experiences' ? [] : fixtures.experiences} resolveReference={reference => {
       const trip = resolveContactReference(reference)
       return trip ? <WorldTravelGallery key={trip.id} embedded initialSelectedId={trip.id} trips={[trip]} renderImage={() => trip.image ? <>
-        <button type="button" aria-label="预览旅行图片" className="block h-full w-full overflow-hidden" onClick={() => setPreviewImage(true)}><img src={trip.image} alt={trip.title} className="block h-full w-full object-cover" /></button>
+        <ActionButton variant="plain" padding="none" aria-label="预览旅行图片" className="block h-full w-full overflow-hidden border-0" onClick={() => setPreviewImage(true)}><img src={trip.image} alt={trip.title} className="block h-full w-full object-cover" /></ActionButton>
         <ImageViewer open={previewImage} items={[{ src: trip.image, alt: trip.title }]} onClose={() => setPreviewImage(false)} />
       </> : null} /> : null
     }} />
