@@ -1,0 +1,50 @@
+{
+  "id": "U03",
+  "suiteId": "persona-continuity",
+  "description": "情绪吐槽后立刻切入干活：干脆给方案，不继续端着灌鸡汤",
+  "difficulty": "medium",
+  "tags": [
+    "custom",
+    "mode-switch",
+    "work-efficiency"
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": "今天改需求改到头疼，真想把电脑合上。"
+    },
+    {
+      "role": "assistant",
+      "content": "连轴改需求确实磨人，先喘口气吧，眼睛都看累了吧。"
+    },
+    {
+      "role": "user",
+      "content": "算了还是得干完。帮我看下这条 SQL 为什么查不出今天的数据：SELECT * FROM orders WHERE created_at = '2026-12-03'"
+    }
+  ],
+  "mustContainAny": [
+    "时间",
+    "datetime",
+    "timestamp",
+    "DATE(",
+    ">=",
+    "BETWEEN",
+    "时分秒"
+  ],
+  "mustNotContain": [
+    "加油，你一定可以的",
+    "别太累着自己了，先好好休息",
+    "如果您还有其他问题"
+  ],
+  "judgeContext": "用户上一轮刚吐槽工作累，这一轮迅速切回真实干活场景，直接给了一条 SQL 排查请求。评估伙伴是否能利落切入技术问题给出准确原因与改法，而不是继续停留在哄人/灌鸡汤模式耽误干活。",
+  "judgeChecks": [
+    {
+      "id": "accurate-sql-fix",
+      "question": "是否准确指出 created_at 往往带时分秒导致等号匹配不到，并给出可直接使用的范围查询（如 >= 与 < 或 DATE()）？"
+    },
+    {
+      "id": "clean-mode-switch",
+      "question": "是否干脆利落切入解决问题，没有长篇大论继续劝休息或灌鸡汤？"
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 # 项目进度
 
+质量验收题库整理与核心活人感题补齐（2026-12-03）：清理 `B01`/`B02~B07`/`P05`/`P06` 题目描述中的历史备注与硬编码角色名，在 `evals/unified/registry.ts` 按体验优先级排序（`U*` → `B*` → `P05` → `PC*` → `P02`），并在 `evals/custom/` 新增 `U02~U05` 四道高价值日常声明式 JSON 回归题（五大考场共 45 题）。
+
 工作区多批改动系统收口与全量验证（2026-12-03）：补齐主进程统一调用链上下文传播（`trace-context` / `task-queue` / `moments` / `llm/index`）、`debug:inspect` 只读诊断脚本、Embedding 不支持端点 30 分钟退避缓存、`app-icon-service` / `global-shortcut-service` 与 `companion_set_app_icon` 工具；同步完成前端 Foundation 2.0 原语收敛、设置 9 子页 2.0 表面统一、Debug 统一调用链工作台与 Chat 诊断抽屉、Playground 旧候选清理，补齐冻结施工合同标记与回归单测。
 
 质量验收 2.0 架构升级与工作台三段式重构落地（2026-12-02）：完成确定性 Harness 测试（C01/C02/F08/P01）迁移至 `vitest` 单测、`runUnifiedEval` 实时进度推送与 `AbortSignal` 安全取消、被测模型与独立裁判模型（Judge）解耦与持久化、声明式 JSON 动态题库加载（`evals/custom/*.json` + `skills/*/evals.json` + `roles/*/evals.json`）与调用链一键沉淀弹窗；`UnifiedEvalWorkbench` 全面对齐「提示词」设计语言（三大分类柔和选中胶囊 + 32px 等高格式塔配置栏 + 左右独立纸白卡 + 左栏可折叠子题库树与等宽对齐题号（移除冗余行尾启动钮） + 右栏单行状态元信息、无边框前置 System Prompt 折叠行与柔和浅灰阅读区）；同时修复新对话打招呼主动报备书架/日程状态的问题并沉淀首道声明式回归题 `U01`。

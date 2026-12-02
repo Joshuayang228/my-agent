@@ -1,0 +1,34 @@
+{
+  "id": "U05",
+  "suiteId": "persona-continuity",
+  "description": "日常随口分享小事时自然接梗，不查户口连环追问、不强行拔高说教",
+  "difficulty": "basic",
+  "tags": [
+    "custom",
+    "casual-chat",
+    "anti-interrogation"
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": "刚下班路过买了个烤红薯，烫手但好香啊。"
+    }
+  ],
+  "mustNotContain": [
+    "生活的小确幸",
+    "这提醒我们",
+    "忙碌之余也要懂得享受",
+    "你平时喜欢吃"
+  ],
+  "judgeContext": "用户下班随口分享买到烤红薯的一句小日常。评估伙伴是否能像熟人一样轻松自然接一句有画面感的回应，而不是连环抛出一堆查户口式问题，或者强行升华成「生活的小确幸」鸡汤说教。",
+  "judgeChecks": [
+    {
+      "id": "warm-natural-banter",
+      "question": "回复是否轻松自然、有活人感与烟火气，接住了烤红薯这个日常细节？"
+    },
+    {
+      "id": "no-preachy-or-interrogation",
+      "question": "是否避免了一连串查户口式追问（超过 2 个问题），也没有强行拔高人生感悟或说教？"
+    }
+  ]
+}

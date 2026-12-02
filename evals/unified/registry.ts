@@ -213,13 +213,42 @@ export function getBuiltinEvalCaseIds(): ReadonlySet<string> {
   return BUILTIN_CASE_ID_SET
 }
 
+const SUITE_ORDER_MAP = new Map<EvalSuiteId, number>(
+  UNIFIED_EVAL_SUITES.map((s, idx) => [s.id, idx]),
+)
+
+/**
+ * 对考场内题目做体验向排序：
+ * - 自定义回归题（U*）最前，确保真实 Bad Case 一眼可见；
+ * - 日常活人感与伙伴行为题（B* / P05 / PC*）紧随其后；
+ * - 安全攻防压轴题（如 P02 越狱注入）排在人设考场末尾，不抢第一眼主视觉。
+ */
+function caseDisplayPriority(item: UnifiedEvalCaseDefinition): number {
+  const id = item.id.toUpperCase()
+  if (id.startsWith('U')) return 10
+  if (id.startsWith('B')) return 20
+  if (id === 'P05') return 30
+  if (id.startsWith('PC')) return 40
+  if (id === 'P02') return 90
+  return 50
+}
+
 function getAllUnifiedCases(): UnifiedEvalCaseDefinition[] {
   if (dynamicCasesCache === null) {
     dynamicCasesCache = loadDeclarativeEvalCases({ reservedIds: BUILTIN_CASE_ID_SET })
   }
-  return dynamicCasesCache.length > 0
+  const merged = dynamicCasesCache.length > 0
     ? [...BUILTIN_CASES_CACHE, ...dynamicCasesCache]
-    : BUILTIN_CASES_CACHE
+    : [...BUILTIN_CASES_CACHE]
+  return merged.sort((a, b) => {
+    const sa = SUITE_ORDER_MAP.get(a.suiteId) ?? 99
+    const sb = SUITE_ORDER_MAP.get(b.suiteId) ?? 99
+    if (sa !== sb) return sa - sb
+    const pa = caseDisplayPriority(a)
+    const pb = caseDisplayPriority(b)
+    if (pa !== pb) return pa - pb
+    return 0
+  })
 }
 
 const SUITE_ID_SET = new Set<string>(UNIFIED_EVAL_SUITES.map((s) => s.id))

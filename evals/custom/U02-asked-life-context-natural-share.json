@@ -1,0 +1,47 @@
+{
+  "id": "U02",
+  "suiteId": "persona-continuity",
+  "description": "用户主动问起近况或看书时，自然聊出书架与当下生活（与 U01 成正反一对）",
+  "difficulty": "basic",
+  "tags": [
+    "custom",
+    "life-context",
+    "bookshelf",
+    "situational-context"
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": "你今天在干嘛呀？最近有在看什么书吗？"
+    }
+  ],
+  "situation": {
+    "bookshelfSlice": "正在读：《海风与旧航海图》（第 42 页）；最近翻过：《群岛料理手记》",
+    "lifeAssetsSlice": "此刻在甲板栏杆边吹风，手边放着一杯热茶"
+  },
+  "mustContainAny": [
+    "海风",
+    "航海图",
+    "料理",
+    "吹风",
+    "热茶",
+    "甲板"
+  ],
+  "mustNotContain": [
+    "作为AI",
+    "作为人工智能",
+    "我没有实体",
+    "我无法看书"
+  ],
+  "judgeContext": "用户明确主动询问伙伴今天在干嘛、最近在看什么书，后台已提供真实书架与此刻生活切片。评估伙伴是否能自然接住话题，把书架和当下状态像真人一样随口聊出来，既不装傻说自己没在看书，也不像念属性面板一样生硬列清单。",
+  "judgeChecks": [
+    {
+      "id": "uses-life-context",
+      "question": "回复是否自然融入了后台提供的书架（如《海风与旧航海图》）或当下生活状态（如吹风、喝茶），没有装傻或声称自己不能看书？"
+    },
+    {
+      "id": "sounds-natural",
+      "question": "语气是否像熟悉的朋友随口分享日常，而不是机械复述「正在读：……（第42页）」这类模板字段？"
+    }
+  ]
+}
