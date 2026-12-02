@@ -22,6 +22,19 @@ import { getDailyUsage } from '../agent/token-budget'
 import { getPersonaEvalReport, listPersonaEvalReports } from '../debug/persona-eval-reports'
 import { getSkillEvalReport, listSkillEvalReports } from '../debug/skill-eval-reports'
 import { DebugEvalRunner } from '../debug/eval-runner'
+import {
+  cancelUnifiedEvalForDebug,
+  compareUnifiedReportsForDebug,
+  estimateUnifiedEvalForDebug,
+  getUnifiedCasePreviewForDebug,
+  getUnifiedEvalWorkbenchMeta,
+  getUnifiedReportDetailForDebug,
+  listUnifiedReportsForDebug,
+  runUnifiedEvalForDebug,
+  saveCustomEvalCaseForDebug,
+  saveUnifiedJudgeModelForDebug,
+  saveUnifiedReviewForDebug,
+} from '../debug/unified-eval-service'
 import { getModelContextAssets } from '../debug/model-context-assets'
 import { getDebugEvidenceScope, queryCompanionEvidence } from '../debug/companion-evidence'
 import { queryDiagnosticHistory } from '../debug/diagnostic-history-service'
@@ -32,9 +45,12 @@ import {
 import type {
   AgentAssetUsageQuery,
   DebugEvalSuite,
+  EvalRunRequest,
+  EvalSuiteId,
   LLMCallQuery,
   PersonaEvalHumanReviewDeleteInput,
   PersonaEvalHumanReviewInput,
+  UnifiedEvalReviewVerdict,
 } from '../../../src/shared/types'
 import {
   deletePersonaEvalHumanReview,
@@ -101,16 +117,39 @@ export function registerDebugIPC(toolRegistry: ToolRegistry): void {
         currentDate: new Date().toLocaleDateString('sv-SE'),
       })
 
+      const hasCustomPrompt = Boolean(customPrompt?.trim())
+      const hasUserProfile = [userProfile?.identity, userProfile?.workflow, userProfile?.voice].some((value) => value?.trim())
+      const characterAssetKeys = getCharacterPromptAssetKeys(pack, mutableBody)
+      const isWorldAsset = (key: string) => key.includes(':world-default') || key.endsWith('world.default.json')
+      const isGrowthAsset = (key: string) => key === PROMPT_KEYS.companionMutableState || key.includes('mutable-default') || key.endsWith('mutable.default.md')
+      const moduleAssetKeys: Record<string, string[]> = {
+        'platform-rules': [PROMPT_KEYS.promptCompiler],
+        'character-definition': characterAssetKeys.filter((key) => !isWorldAsset(key) && !isGrowthAsset(key)),
+        'character-growth': characterAssetKeys.filter(isGrowthAsset),
+        'behavior-definition': [
+          PROMPT_KEYS.promptCompiler,
+          ...(hasCustomPrompt ? [PROMPT_KEYS.settingsSystemPrompt] : []),
+        ],
+        'situational-context': [
+          ...characterAssetKeys.filter(isWorldAsset),
+          ...(hasUserProfile ? [PROMPT_KEYS.userProfileContext] : []),
+        ],
+        'output-contract': [PROMPT_KEYS.promptCompiler],
+      }
+
       return {
         full: compiled.text,
-        modules: compiled.modules,
+        modules: compiled.modules.map((mod) => ({
+          ...mod,
+          ...(moduleAssetKeys[mod.id]?.length ? { assetKeys: moduleAssetKeys[mod.id] } : {}),
+        })),
         persona: { id: character.id, name: character.name },
         charCount: compiled.text.length,
         estimatedTokens: Math.ceil(compiled.text.length / 3.5),
         assets: getPromptAssetTraces([
-          PROMPT_KEYS.promptCompiler, ...getCharacterPromptAssetKeys(pack, mutableBody),
-          ...(customPrompt?.trim() ? [PROMPT_KEYS.settingsSystemPrompt] : []),
-          ...([userProfile?.identity, userProfile?.workflow, userProfile?.voice].some((value) => value?.trim()) ? [PROMPT_KEYS.userProfileContext] : []),
+          PROMPT_KEYS.promptCompiler, ...characterAssetKeys,
+          ...(hasCustomPrompt ? [PROMPT_KEYS.settingsSystemPrompt] : []),
+          ...(hasUserProfile ? [PROMPT_KEYS.userProfileContext] : []),
         ]),
       }
     } catch (err) {
@@ -145,8 +184,9 @@ export function registerDebugIPC(toolRegistry: ToolRegistry): void {
     return buildDebugSystemInfo(toolRegistry)
   })
 
-  registerSecureIpcHandler('debug:traces', (): DebugTracesSnapshot => {
+  registerSecureIpcHandler('debug:traces', async (): Promise<DebugTracesSnapshot> => {
     const lanes = getTokenLaneStats()
+    const todayStats = await llmDebugStore.getTodayStats().catch(() => undefined)
     return {
       spans: getRecentSpans(100),
       callerStats: getCallerStats(),
@@ -154,7 +194,8 @@ export function registerDebugIPC(toolRegistry: ToolRegistry): void {
         foreground: lanes.foreground,
         background: lanes.background,
       },
-      dailyTokenUsage: getDailyUsage(),
+      dailyTokenUsage: Math.max(getDailyUsage(), todayStats?.totalTokens ?? 0),
+      ...(todayStats ? { todayStats } : {}),
     }
   })
 
@@ -239,6 +280,88 @@ export function registerDebugIPC(toolRegistry: ToolRegistry): void {
     return evalRunner!.cancel(runId)
   })
 
+  // ── 质量验收 2.0 统一考场 IPC ──
+  registerSecureIpcHandler('debug:eval-unified-meta', () => getUnifiedEvalWorkbenchMeta())
+  registerSecureIpcHandler('debug:eval-unified-case-preview', (_event, input: { caseId: string; roleId?: string }) => {
+    if (!input || typeof input.caseId !== 'string' || !input.caseId.trim()) return null
+    return getUnifiedCasePreviewForDebug(input.caseId, typeof input.roleId === 'string' ? input.roleId : undefined)
+  })
+  registerSecureIpcHandler('debug:eval-unified-estimate', (_event, input: {
+    suiteId?: EvalSuiteId
+    caseIds?: string[]
+    mode?: 'mock' | 'real'
+    k?: number
+    maxModelCalls?: number
+  }) => estimateUnifiedEvalForDebug(input ?? {}))
+  registerSecureIpcHandler('debug:eval-unified-run', async (event, request: EvalRunRequest) => {
+    if (!request || typeof request !== 'object' || !request.target) {
+      return { ok: false, error: '无效的评测运行参数' }
+    }
+    if (request.target.mode === 'real') {
+      const owner = BrowserWindow.fromWebContents(event.sender)
+      if (!owner) return { ok: false, error: '调试窗口已关闭' }
+      const est = estimateUnifiedEvalForDebug({
+        suiteId: request.suiteId,
+        caseIds: request.caseIds,
+        mode: 'real',
+        k: request.target.k ?? 1,
+        maxModelCalls: request.maxModelCalls,
+      })
+      const confirmation = await dialog.showMessageBox(owner, {
+        type: 'warning',
+        title: '确认运行真实模型质量验收',
+        message: `本次真实验收将执行 ${est.totalCases} 题（k=${est.k}），预计调用模型约 ${est.estimatedTotalModelCalls} 次，是否继续？`,
+        detail: `预计输入约 ${est.estimatedInputTokens} tokens、输出约 ${est.estimatedOutputTokens} tokens；报告自动脱敏，不泄露 API Key。`,
+        buttons: ['取消', '确认运行'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      })
+      if (confirmation.response !== 1) return { ok: false, error: '用户取消运行' }
+      return runUnifiedEvalForDebug(
+        { ...request, confirmCost: true },
+        {
+          onProgress: (payload) => {
+            if (!event.sender.isDestroyed()) {
+              event.sender.send('debug:eval-unified-progress', payload)
+            }
+          },
+        },
+      )
+    }
+    return runUnifiedEvalForDebug(request, {
+      onProgress: (payload) => {
+        if (!event.sender.isDestroyed()) {
+          event.sender.send('debug:eval-unified-progress', payload)
+        }
+      },
+    })
+  })
+  registerSecureIpcHandler('debug:eval-unified-cancel', () => cancelUnifiedEvalForDebug())
+  registerSecureIpcHandler('debug:eval-unified-judge-set', (_event, judgeConnectionId: string) =>
+    saveUnifiedJudgeModelForDebug(judgeConnectionId))
+  registerSecureIpcHandler('debug:eval-unified-case-save', (_event, input: import('../../../src/shared/types').SaveCustomEvalCaseInput) =>
+    saveCustomEvalCaseForDebug(input))
+  registerSecureIpcHandler('debug:eval-unified-reports-list', (_event, filter?: { suiteId?: EvalSuiteId; limit?: number }) =>
+    listUnifiedReportsForDebug(filter))
+  registerSecureIpcHandler('debug:eval-unified-report-get', (_event, fileName: string) => {
+    if (typeof fileName !== 'string' || !fileName.trim()) return null
+    return getUnifiedReportDetailForDebug(fileName)
+  })
+  registerSecureIpcHandler('debug:eval-unified-reports-compare', (_event, input: { baselineFile: string; candidateFile: string }) => {
+    if (!input || typeof input.baselineFile !== 'string' || typeof input.candidateFile !== 'string') {
+      throw new Error('缺少对比报告文件名')
+    }
+    return compareUnifiedReportsForDebug(input.baselineFile, input.candidateFile)
+  })
+  registerSecureIpcHandler('debug:eval-unified-review-save', (_event, input: {
+    reportFile: string
+    caseId: string
+    trialIndex: number
+    verdict: UnifiedEvalReviewVerdict
+    notes?: string
+  }) => saveUnifiedReviewForDebug(input))
+
   /** 生产资产使用证据：只接受有界白名单过滤字段。 */
   registerSecureIpcHandler('debug:asset-usage-query', async (_event, input?: AgentAssetUsageQuery) => {
     const bounded = (value: unknown) => typeof value === 'string' && value.trim().length <= 240
@@ -268,11 +391,22 @@ export function registerDebugIPC(toolRegistry: ToolRegistry): void {
       status: input?.status === 'pending' || input?.status === 'success' || input?.status === 'error'
         ? input.status
         : undefined,
+      hasTools: input?.hasTools === true,
+      since: typeof input?.since === 'number' && Number.isFinite(input.since) && input.since > 0
+        ? Math.floor(input.since)
+        : undefined,
       search: bounded(input?.search),
       order: input?.order === 'desc' ? 'desc' : 'asc',
       limit: typeof input?.limit === 'number' ? input.limit : undefined,
       offset: typeof input?.offset === 'number' ? input.offset : undefined,
     })
+  })
+
+  registerSecureIpcHandler('debug:llm-stats', async (_event, input?: { since?: number }) => {
+    const since = typeof input?.since === 'number' && Number.isFinite(input.since) && input.since > 0
+      ? Math.floor(input.since)
+      : undefined
+    return llmDebugStore.getStats({ since })
   })
 
   /** 按 logId（现有 tracer Span ID）懒加载单条 Debug 正文。 */
@@ -327,6 +461,7 @@ export function registerDebugIPC(toolRegistry: ToolRegistry): void {
       status: input?.status === 'pending' || input?.status === 'success' || input?.status === 'error'
         ? input.status
         : undefined,
+      hasTools: input?.hasTools === true,
       search: bounded(input?.search),
       order: input?.order === 'desc' ? 'desc' : 'asc',
     })

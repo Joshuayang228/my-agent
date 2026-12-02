@@ -43,6 +43,20 @@ import type {
   DebugEvalRunPlan,
   DebugEvalRunStatus,
   DebugEvalSuite,
+  EvalCostEstimate,
+  EvalRunRequest,
+  EvalSuiteId,
+  SaveCustomEvalCaseInput,
+  SaveCustomEvalCaseResponse,
+  UnifiedEvalCasePreview,
+  UnifiedEvalCompareReport,
+  UnifiedEvalHumanReviewEntry,
+  UnifiedEvalProgressEvent,
+  UnifiedEvalReportDetail,
+  UnifiedEvalReportSummary,
+  UnifiedEvalReviewVerdict,
+  UnifiedEvalRunResponse,
+  UnifiedEvalWorkbenchMeta,
   DebugPromptSnapshot,
   PromptAsset,
   ModelContextAsset,
@@ -147,6 +161,11 @@ declare global {
         /** 连接测试包含显式 provider；协议与生产配置使用同一共享类型。 */
         testConnection: (input: LLMConnectionTestInput) => Promise<LLMConnectionTestResult>
         fetchModels: (input: LLMModelFetchInput) => Promise<LLMModelFetchResult>
+        getAppIconStatus: () => Promise<import('./shared/types').AppIconStatus>
+        pickAppIcon: () => Promise<import('./shared/types').AppIconActionResult>
+        resetAppIcon: () => Promise<import('./shared/types').AppIconActionResult>
+        openDataDir: () => Promise<import('./shared/types').OpenDataDirResult>
+        getRuntimeSummary: () => Promise<import('./shared/types').SettingsRuntimeSummary>
       }
       memory: {
         list: (category?: string) => Promise<Array<{ id: string; category: string; content: string; createdAt: number; updatedAt: number }>>
@@ -500,6 +519,10 @@ declare global {
       data: {
         export: () => Promise<{ success: boolean; path?: string; error?: string; stats?: DataExportStats }>
         import: () => Promise<{ success: boolean; error?: string; stats?: DataImportStats }>
+        getStorageOverview: () => Promise<import('./shared/types').StorageOverview>
+        clearStorageCache: (
+          categories: import('./shared/types').StorageCleanupCategory[],
+        ) => Promise<import('./shared/types').StorageCleanupResult>
       }
       terminal: {
         run: (input: { command: string; cwd?: string }) => Promise<
@@ -609,10 +632,35 @@ declare global {
         >
         evalRunCancel: (runId: string) => Promise<{ ok: boolean; error?: string }>
         onEvalRunEvent: (callback: (event: DebugEvalRunEvent) => void) => () => void
+        evalUnifiedMeta: () => Promise<UnifiedEvalWorkbenchMeta>
+        evalUnifiedCasePreview: (input: { caseId: string; roleId?: string }) => Promise<UnifiedEvalCasePreview | null>
+        evalUnifiedEstimate: (input: {
+          suiteId?: EvalSuiteId
+          caseIds?: string[]
+          mode?: 'mock' | 'real'
+          k?: number
+          maxModelCalls?: number
+        }) => Promise<EvalCostEstimate>
+        evalUnifiedRun: (request: EvalRunRequest) => Promise<UnifiedEvalRunResponse>
+        evalUnifiedCancel: () => Promise<{ ok: boolean; error?: string }>
+        evalUnifiedJudgeSet: (judgeConnectionId: string) => Promise<{ ok: true; judgeConnectionId: string }>
+        evalUnifiedCaseSave: (input: SaveCustomEvalCaseInput) => Promise<SaveCustomEvalCaseResponse>
+        onEvalUnifiedProgress: (callback: (event: UnifiedEvalProgressEvent) => void) => () => void
+        evalUnifiedReportsList: (filter?: { suiteId?: EvalSuiteId; limit?: number }) => Promise<UnifiedEvalReportSummary[]>
+        evalUnifiedReportGet: (fileName: string) => Promise<UnifiedEvalReportDetail | null>
+        evalUnifiedReportsCompare: (input: { baselineFile: string; candidateFile: string }) => Promise<UnifiedEvalCompareReport>
+        evalUnifiedReviewSave: (input: {
+          reportFile: string
+          caseId: string
+          trialIndex: number
+          verdict: UnifiedEvalReviewVerdict
+          notes?: string
+        }) => Promise<{ ok: true; review: UnifiedEvalHumanReviewEntry } | { ok: false; error: string }>
         traces: () => Promise<DebugTracesSnapshot>
         historyQuery: (input?: DiagnosticHistoryQuery) => Promise<DiagnosticHistoryResult>
         assetUsageQuery: (input?: AgentAssetUsageQuery) => Promise<AgentAssetUsageQueryResult>
         llmLogsQuery: (input?: LLMCallQuery) => Promise<LLMCallQueryResult>
+        llmStats?: (input?: { since?: number }) => Promise<import('./shared/debug-traces').DebugTodayLLMStats>
         llmLogGet: (id: string) => Promise<LLMCallDetail | null>
         llmLogExport: (id: string) => Promise<{
           ok: boolean
@@ -873,6 +921,7 @@ declare global {
         send: (sessionId: string, userMessage: ChatMessage, context?: import('./shared/types').WorkspaceChatContext) => Promise<void>
         parseAttachment: (payload: { fileName: string; dataBase64: string }) => Promise<import('./shared/types').ChatAttachmentParseResult>
         abort: (sessionId?: string) => Promise<void>
+        compact: (sessionId: string) => Promise<import('./shared/types').CompactSessionResult>
         onEvent: (callback: (event: AgentStreamEvent) => void) => () => void
         onConfirmRequest: (callback: (data: { requestId: string; name: string; args: Record<string, unknown>; sessionId: string }) => void) => () => void
         confirmResponse: (requestId: string, approved: boolean) => void

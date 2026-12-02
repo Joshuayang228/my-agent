@@ -26,6 +26,7 @@ interface ParsedOption {
   value: string
   label: string
   disabled: boolean
+  group?: string
 }
 
 interface MenuRect {
@@ -53,19 +54,27 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HT
     const syncFromDom = useCallback(() => {
       const el = innerRef.current
       if (!el) return
-      const list: ParsedOption[] = Array.from(el.options).map((opt) => ({
-        value: opt.value,
-        label: opt.text,
-        disabled: opt.disabled,
-      }))
+      const list: ParsedOption[] = Array.from(el.options).map((opt) => {
+        const parent = opt.parentElement
+        const group = parent && parent.tagName === 'OPTGROUP'
+          ? (parent as HTMLOptGroupElement).label || undefined
+          : undefined
+        return {
+          value: opt.value,
+          label: opt.text,
+          disabled: opt.disabled,
+          group,
+        }
+      })
       setOptions(list)
       setCurrentValue(el.value)
       const rect = el.getBoundingClientRect()
-      const estimatedHeight = Math.min(280, Math.max(44, list.length * 32 + 12))
+      const groupCount = new Set(list.map((o) => o.group).filter(Boolean)).size
+      const estimatedHeight = Math.min(340, Math.max(44, list.length * 32 + groupCount * 24 + 12))
       const spaceBelow = window.innerHeight - rect.bottom - 12
       const spaceAbove = rect.top - 12
       const openUpward = spaceBelow < estimatedHeight && spaceAbove > spaceBelow
-      const maxHeight = Math.max(120, Math.min(280, openUpward ? spaceAbove : spaceBelow))
+      const maxHeight = Math.max(120, Math.min(340, openUpward ? spaceAbove : spaceBelow))
       setMenuRect({
         top: openUpward ? rect.top - 4 : rect.bottom + 4,
         left: Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 160) - 8)),
@@ -155,7 +164,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HT
                 role="listbox"
                 aria-label={props['aria-label'] || '下拉选项'}
                 data-testid="select-field-popover"
-                className="scrollbar-thin fixed z-[9999] overflow-y-auto rounded-[var(--radius-md)] border p-1 shadow-lg backdrop-blur-md"
+                className="scrollbar-thin fixed z-[var(--z-overlay-select)] overflow-y-auto rounded-[var(--radius-md)] border p-1 shadow-lg backdrop-blur-md"
                 style={{
                   top: menuRect.openUpward ? undefined : menuRect.top,
                   bottom: menuRect.openUpward ? window.innerHeight - menuRect.top : undefined,
@@ -168,37 +177,51 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HT
               >
                 {options.map((opt, idx) => {
                   const selected = opt.value === currentValue
+                  const prevGroup = idx > 0 ? options[idx - 1].group : undefined
+                  const showGroupHeader = Boolean(opt.group && opt.group !== prevGroup)
                   return (
-                    <button
-                      key={`${opt.value}-${idx}`}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      disabled={opt.disabled}
-                      onMouseDown={(e) => {
-                        // 防止按钮抢走 select 焦点导致外层表单 blur
-                        e.preventDefault()
-                      }}
-                      onClick={() => {
-                        if (!opt.disabled) selectValue(opt.value)
-                      }}
-                      className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-xs transition hover:bg-[var(--hover-overlay)] disabled:cursor-not-allowed disabled:opacity-45"
-                      style={{
-                        background: selected ? 'var(--accent-subtle)' : undefined,
-                        color: selected ? 'var(--accent-fg)' : 'var(--text-primary)',
-                        fontWeight: selected ? 600 : 400,
-                      }}
-                    >
-                      <span className="truncate">{opt.label}</span>
-                      {selected && (
-                        <Check
-                          size={13}
-                          strokeWidth={2.3}
-                          className="shrink-0"
-                          style={{ color: 'var(--accent-fg)' }}
-                        />
+                    <div key={`${opt.value}-${idx}`}>
+                      {showGroupHeader && (
+                        <div
+                          className={`px-2.5 pb-1 text-[10.5px] font-medium ${idx > 0 ? 'mt-1.5 border-t pt-1.5' : 'pt-1'}`}
+                          style={{
+                            color: 'var(--text-muted)',
+                            borderColor: 'var(--border-subtle)',
+                          }}
+                        >
+                          {opt.group}
+                        </div>
                       )}
-                    </button>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        disabled={opt.disabled}
+                        onMouseDown={(e) => {
+                          // 防止按钮抢走 select 焦点导致外层表单 blur
+                          e.preventDefault()
+                        }}
+                        onClick={() => {
+                          if (!opt.disabled) selectValue(opt.value)
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-xs transition hover:bg-[var(--hover-overlay)] disabled:cursor-not-allowed disabled:opacity-45"
+                        style={{
+                          background: selected ? 'var(--accent-subtle)' : undefined,
+                          color: selected ? 'var(--accent-fg)' : 'var(--text-primary)',
+                          fontWeight: selected ? 600 : 400,
+                        }}
+                      >
+                        <span className="truncate">{opt.label}</span>
+                        {selected && (
+                          <Check
+                            size={13}
+                            strokeWidth={2.3}
+                            className="shrink-0"
+                            style={{ color: 'var(--accent-fg)' }}
+                          />
+                        )}
+                      </button>
+                    </div>
                   )
                 })}
               </div>,

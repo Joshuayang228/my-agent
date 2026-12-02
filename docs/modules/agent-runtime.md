@@ -1,8 +1,12 @@
 # Agent 运行时
 
+2026-12-02 质量验收 2.0 IPC 与 Prompt 边界复核：四处同步新增 `debug:eval-unified-progress`、`debug:eval-unified-cancel`、`debug:eval-unified-judge-set` 与 `debug:eval-unified-case-save`，模型选项统一复用 `resolveChatModelMenuGroups` 单一事实源；`prompts/compiler.ts` 在书架/此刻生活/近期动态块补齐防打招呼主动报备边界。
+
 2026-11-25 浏览器渲染边界复核：公网网页经过主进程 URL / 跳转校验后由无同源权限的 `allow-scripts` iframe 呈现，解决脚本驱动页面白屏；不会继承应用 preload、用户 Cookie 或本地同源权限。
 
 2026-11-25 网络与 HTML 预览复核：浏览器地址栏裸域名归一化不改变受限 URL 校验；每个重定向目标重新校验并受跳转次数限制，项目 HTML 预览使用独立 10MB 上限。回归覆盖浏览器取消、裸域名和安全跳转链路。
+
+2026-11-25 右侧工作区批注体验全面升级为 Codex 风格编号批注流：新增 `annotation-store.ts` 共享状态源；`AnnotationBar.tsx` 平时零占位隐藏、划词/选元素后自动浮出轻胶囊评论框（回车 / `✓` 记为编号注释 `#1`/`#2`，`↑` 直接发出）；`AnnotationQueueDrawer.tsx` 升级为底部居中深色悬浮胶囊条（编号快捷点 + Popover 预览/就地编辑/插入 `[#N]` 引用/删除 + 图钉显隐 + 一键直发）；`HtmlAnnotatePreview.tsx` 通过零刷新 `postMessage` 协议实现「选元素批注」无闪烁切换并在页面元素旁实时挂载蓝色圆形编号图钉；左侧 `ChatComposer` 新增 `ChatAnnotationChip.tsx` 自动同步 `N 条注释` 芯片并随消息自动合并发送，彻底消除“批注篮”与“发送只填入输入框不发出”的割裂感。
 
 2026-11-25 右侧项目文件工作区完成 Batch B（批次 2）Markdown 类 Typora 所见即所得与代码原地编辑：`project:writeFile` 完成四处 IPC 同步（`resolveCurrentProjectFile` 防穿越、体积上限、`mtimeMs` 乐观锁冲突检测、临时文件原子替换）；新增 `MarkdownWysiwygEditor.tsx`（TipTap v3 + `@tiptap/markdown` + `markdown-frontmatter.ts` 保护 YAML Frontmatter 往返不丢失 + 所见即所得/源码切换 + 划词批注 + `Ctrl+S` 保存）与 `CodeMirrorEditor.tsx`（CodeMirror 6 多语言高亮 + 主题适配 + `Ctrl+S` 保存与冲突强制覆盖），零成本复用全场景未保存三态防丢保护。
 
@@ -630,7 +634,7 @@ MCP 已启用配置由主进程启动恢复，连接失败不阻塞窗口；意�
 | Playground 单项采用标记与主题对照 | 已落地 | `AdoptionMark` 只挂具体 token / 组件 / 故事证据，不再给目录批量标记或提供全局开关；七主题同页审计 |
 | UI 组件 / 图标语义资产注册 | 已落地 | `ui-component-registry.ts` 继续承担组件资产身份与生命周期；`foundation-story-registry.ts` 负责 Foundation Playground 故事的 story key、assetKey、分组和 renderer 关系；基础组件工作台按 13 个任务入口展示全部已建故事，并补齐 Select / Form Field / Checkbox / Switch / Diff Viewer 及 IconButton / Card / Badge / Tag / Divider 隔离故事，完整候选登记由注册表 / Debug 承担；业务结构由产品体验注册表的 `experienceParts` 登记；图标目录仅显示紧凑的图标 + 中英文名，具体 adopted 小勾位于对应图标卡右上角并来自真实证据 |
 | 全局 Debug 诊断 | 已落地 | `DevPanel` 全页工作区；七组 26 入口，默认提示词管理器；运行概览融入系统状态，Skill 与人格验收分别进入；Chat 不再叠加 Debug 半屏 |
-| 项目文件预览 | 已落地 | `FileBrowser` + `chat/right-dock/preview/*` · text/image/spreadsheet/docx/pdf/pptx/unsupported；Excel/CSV（`exceljs` 还原合并单元格/列宽/样式 + 双击/Enter 轻编辑 + 公式保护 + 原地原子写回 + 框选批注）、Word（`docx-preview` 秒开高保真 + 可选本机原版 PDF 视图 + 划词批注）、PDF（`pdfjs-dist` Canvas 高清渲染 + 透明文字层划词/按页批注）、PPT（优先本机静默转 PDF 高保真 + 降级大纲卡片与备注）、HTML 沙箱选元素批注，并配跨文件批注草稿篮与全场景未保存三态防丢保护（关标签/关工作区/切项目/退应用） |
+| 项目文件预览 | 已落地 | `FileBrowser` + `chat/right-dock/preview/*` · text/image/spreadsheet/docx/pdf/pptx/unsupported；Excel/CSV（`exceljs` 还原合并单元格/列宽/样式 + 双击/Enter 轻编辑 + 公式保护 + 原地原子写回 + 框选批注）、Word（`docx-preview` 秒开高保真 + 可选本机原版 PDF 视图 + 划词批注）、PDF（`pdfjs-dist` Canvas 高清渲染 + 透明文字层划词/按页批注）、PPT（优先本机静默转 PDF 高保真 + 降级大纲卡片与备注）、HTML 沙箱零刷新选元素批注与蓝色编号图钉，并配 Codex 风格就地轻胶囊评论、底部深色悬浮批注胶囊（编号 Popover 预览/编辑/引用/直发）、左侧 Chat `N 条注释` 自动引用芯片与全场景未保存三态防丢保护 |
 | Chat 右侧能力坞 | 部分 | `ChatRightDock` · 五入口顺序为审阅/浏览器/文件/终端/侧边聊天；五工具已有真实 IPC；侧聊支持受控上下文、确认隔离、创建/发送失败重试及父会话切换清理；四主题/Mermaid 与 Foundation 全量复用仍待验收，浏览器受限只读、终端非 PTY |
 | Agent 生产资产目录与运行证据链 | 已落地 | Debug「提示词管理器」聚合 Prompt / 伙伴人格 / 记忆策略 / 权限与沙箱 / Tool schema / Skill / Eval Case 与 Grader / Eval Judge / 模型 Provider / MCP；真实 LLM / Tool / Memory / Permission 运行通过稳定 key 写入脱敏证据，支持调用级分组、资产最近使用、跨面板跳转与 JSON / JSONL 导出；前端按 Alice 参考收口为生产证据页头、资产摘要、分类计数和左右分栏详情 |
 | GitHub Actions 质量门禁 | 已落地 | Docs / Asset 工作流；Unit 在无界面 Runner 使用 Electron external 占位路径，不下载桌面二进制；官方 Actions 使用 v7 |

@@ -163,3 +163,20 @@ export function makeEvalLLMConfig(overrides?: Partial<LLMConfig>): LLMConfig {
     ...overrides,
   }
 }
+
+/**
+ * 给 Model Judge（自动裁判）用的 LLMConfig。
+ * 优先读取独立的 `EVAL_JUDGE_*` 环境变量（允许固定强模型裁判，与被测模型解耦）；
+ * 未配置时自然回退到 `makeEvalLLMConfig`。
+ */
+export function makeEvalJudgeLLMConfig(overrides?: Partial<LLMConfig>): LLMConfig {
+  loadEvalEnvironment()
+  const base = makeEvalLLMConfig()
+  return {
+    ...base,
+    apiKey: process.env.EVAL_JUDGE_API_KEY || base.apiKey,
+    baseUrl: process.env.EVAL_JUDGE_BASE_URL || base.baseUrl,
+    model: process.env.EVAL_JUDGE_MODEL || base.model,
+    ...overrides,
+  }
+}

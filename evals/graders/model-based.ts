@@ -17,7 +17,7 @@
 import type { EvalGrader, GraderResult, EvalContext, ViolationCheck } from '../types'
 import type { LLMConfig } from '../../src/shared/types'
 import { chatComplete } from '../../electron/main/llm/index'
-import { makeEvalLLMConfig } from '../types'
+import { makeEvalJudgeLLMConfig } from '../types'
 import { getEvalMode } from '../eval-config'
 import { collectAgentText } from '../transcript'
 import { compileJudgeRequest } from '../../electron/main/prompts/registered-request'
@@ -65,8 +65,8 @@ export function makeModelBasedGrader(
         }
       }
 
-      // ── 1. 检查 API Key ──
-      const cfg = makeEvalLLMConfig(llmConfig)
+      // ── 1. 检查 API Key（优先使用独立裁判模型配置） ──
+      const cfg = makeEvalJudgeLLMConfig(llmConfig)
       if (!cfg.apiKey || cfg.apiKey === 'eval-mock-key') {
         return {
           pass: false,

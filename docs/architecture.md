@@ -1,5 +1,7 @@
 # 系统架构
 
+2026-12-02 质量验收 2.0 数据流：纯确定性 Harness 不变量收敛至 `vitest`（`__tests__/unit/harness-eval-invariants.test.ts`）；桌面质量验收经 `electron/main/debug/unified-eval-service.ts` 驱动 `evals/unified/engine.ts`（支持 `AbortSignal` 与实时进度事件），通过 `evals/unified/declarative-loader.ts` 动态融合 `evals/custom/*.json` 等声明式题库，并隔离注入独立 `EVAL_JUDGE_*` 配置供 `model-based` 裁判使用。
+
 2026-11-25 右侧工作区文本/Markdown 原地写回数据流：Renderer 通过 preload 调用 `project:writeFile`（沿用 `resolveCurrentProjectFile` realpath 边界、UTF-8 体积上限、`mtimeMs` 冲突检测与临时文件原子替换）；Markdown 文件在 `MarkdownWysiwygEditor` 中经 `splitYamlFrontmatter` / `joinYamlFrontmatter` 保护头部 YAML 元数据，正文由 TipTap v3 + `@tiptap/markdown` 双向编辑，源码视图与常规代码/文本统一复用 `CodeMirrorEditor` 并接入 `useWorkspaceFilesState` 的未保存三态保护链。
 
 2026-11-25 右侧工作区 Office 高保真渲染与未保存防丢数据流：`.xlsx` 解析与写回切换至 `exceljs` 原地按坐标改值（合并单元格自动定向左上角主格、保留全表样式与 500 行之外数据）；`.docx` 读取同步返回 `docxBase64` 供前端 `docx-preview` 秒开渲染，Word / PPT 在检测到本机 WPS / Office / LibreOffice 时经 `project:convertOfficeToPdf` 缓存转 PDF 后复用 `pdfjs-dist` Canvas + 透明 `TextLayer` 渲染与划词；未保存修改拦截统一收敛至 `useWorkspaceFilesState` 的 `requestGuard` + `UnsavedChangesModal` 并联动 `beforeunload` / `will-prevent-unload`，覆盖关标签、关工作区、切项目与退出应用。

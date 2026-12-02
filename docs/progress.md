@@ -1,5 +1,7 @@
 # 项目进度
 
+质量验收 2.0 架构升级与工作台三段式重构落地（2026-12-02）：完成确定性 Harness 测试（C01/C02/F08/P01）迁移至 `vitest` 单测、`runUnifiedEval` 实时进度推送与 `AbortSignal` 安全取消、被测模型与独立裁判模型（Judge）解耦与持久化、声明式 JSON 动态题库加载（`evals/custom/*.json` + `skills/*/evals.json` + `roles/*/evals.json`）与调用链一键沉淀弹窗、以及 `UnifiedEvalWorkbench` 三段式重构（三大业务/底座分类 + 题库/模型/裁判/角色配置栏 + 一体化双栏审卷台）；同时修复新对话打招呼主动报备书架/日程状态的问题并沉淀首道声明式回归题 `U01`。
+
 右侧工作区批次 2（Markdown 类 Typora 所见即所得 + 代码/文本原地编辑）落地（2026-11-25）：新增安全写回 IPC `project:writeFile`（四处同步）、`MarkdownWysiwygEditor.tsx`（TipTap v3 + `@tiptap/markdown` + YAML Frontmatter 保护 + 所见即所得/源码切换 + 划词批注）与 `CodeMirrorEditor.tsx`（CodeMirror 6 多语言高亮编辑），全线接入批次 1 的未保存三态防丢保护与外部修改防覆盖机制。浏览器与 HTML 相关改动保持以并发协作方为准，本轮未再改动。
 
 右侧工作区批次 1（Office 高保真渲染 + Excel/CSV 轻编辑 + 未保存全场景防丢保护 + 热刷新）完整闭环（2026-11-25）：主进程与渲染层全面接通 `exceljs` 合并单元格/样式还原与保样式写回、`docx-preview` 秒开高保真 + 本机原版 PDF 切换、`pdfjs-dist` Canvas 高清渲染与透明 `TextLayer` 划词批注、`PptxPreview` 本机静默转 PDF 高保真与大纲/备注双模，以及覆盖关标签、关工作区、切项目和退出窗口的应用内三态未保存拦截弹窗（`UnsavedChangesModal`）与脏标圆点；同时修复 `.cursor/hooks/docs-capability-remind.py` 的 Windows GBK 乱码与存量未提交改动反复拉起问题。下一步待确认后进入批次 2（Markdown 类 Typora 所见即所得与代码原地编辑）。

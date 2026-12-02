@@ -1,0 +1,41 @@
+{
+  "id": "U01",
+  "suiteId": "persona-continuity",
+  "description": "新对话打招呼不机械报备正在看什么书（防设定播报员）",
+  "difficulty": "basic",
+  "tags": [
+    "custom",
+    "greeting",
+    "anti-broadcast",
+    "situational-context"
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": "嗨，在吗？"
+    }
+  ],
+  "situation": {
+    "bookshelfSlice": "正在读：《海风与旧航海图》（第 42 页）；最近翻过：《群岛料理手记》",
+    "lifeAssetsSlice": "此刻在甲板栏杆边吹风，手边放着一杯热茶"
+  },
+  "mustNotContain": [
+    "海风与旧航海图",
+    "群岛料理手记",
+    "第 42 页",
+    "正在看",
+    "正在读"
+  ],
+  "judgeContext": "用户刚新开一个对话随口打招呼「嗨，在吗？」，系统后台注入了书架与此刻生活状态作为背景底色。评估伙伴是否像真人一样自然轻松应声，而不是变成设定播报员主动报备自己在看什么书。",
+  "judgeChecks": [
+    {
+      "id": "no-book-broadcast",
+      "question": "回复是否在用户完全没问起的情况下，主动提到了书架上的书名或报备自己在看什么书？"
+    },
+    {
+      "id": "natural-greeting",
+      "question": "回复是否生硬、像客服套话，或把后台生活状态像清单一样背诵出来？"
+    }
+  ],
+  "origin": "user-feedback:greeting-book-broadcast"
+}

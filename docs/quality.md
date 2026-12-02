@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-01 质量验收 2.0（统一评测引擎、五大考场与 A2A CLI/MCP 接口）全三批验收：建成零侵入可拆卸的 `evals/unified/` 统一引擎、44 题五大考场（`persona-continuity` / `scene-prompts` / `memory-compression` / `agent-tasks` / `skill-security`，全部覆盖 `basic/medium/hard` 三档难度与 `ceiling_level`）、`scripts/eval-cli.mjs` A2A CLI、`scripts/eval-mcp-server.mjs`（7 个 stdio MCP 工具）、`.agents/skills/eval-runner/SKILL.md` 及 Debug「五大考场」工作台与双报告 Diff 对比视图；`unified-eval-engine` / `unified-eval-mcp` / `unified-eval-workbench` / `debug-catalog` / `debug-skill-reading` / `debug-persona-reading` / `model-context-assets`（7 files / 26 tests）、`npm run eval:run`（41/41）、`npm run eval:skill`（1/1）、`arch:check`（16/16）与 `vite build` 全部通过。
+
 2026-11-25 右侧工作区批次 2（Markdown 类 Typora 与代码原地编辑）回归：`__tests__/unit/workspace-rich-preview.test.ts` 新增 YAML Frontmatter 拆分/还原与正文水平线隔离测试；`workspace-rich-preview` / `workspace-foundation-control-audit` / `ui-component-registry` / `foundation-enforcement-gate` / `empty-state-alignment` / `navigation-rail`（6 files / 82 tests）、`typecheck` 与 `vite build` 全部通过。
 
 2026-11-25 右侧工作区 Office 高保真渲染与未保存保护回归：`__tests__/unit/workspace-rich-preview.test.ts` 新增真实 `exceljs` 生成 `.xlsx` 的合并单元格、列宽、加粗/底色/对齐与公式只读保护解析测试，以及 `formatPdfPageAnnotation` 划词摘录断言；`workspace-rich-preview` / `workspace-foundation-control-audit` / `empty-state-alignment` / `navigation-rail` / `workspace-visual-annotate` / `foundation-enforcement-gate`（6 files / 38 tests）、`provider-asset-registry`（7 tests）、`arch:check`（16 tests）、`assets:check`（124 tests）、`typecheck` 与 `vite build` 全部通过。

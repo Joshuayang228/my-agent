@@ -43,6 +43,20 @@ import type {
   DebugEvalRunPlan,
   DebugEvalRunStatus,
   DebugEvalSuite,
+  EvalCostEstimate,
+  EvalRunRequest,
+  EvalSuiteId,
+  SaveCustomEvalCaseInput,
+  SaveCustomEvalCaseResponse,
+  UnifiedEvalCasePreview,
+  UnifiedEvalCompareReport,
+  UnifiedEvalHumanReviewEntry,
+  UnifiedEvalProgressEvent,
+  UnifiedEvalReportDetail,
+  UnifiedEvalReportSummary,
+  UnifiedEvalReviewVerdict,
+  UnifiedEvalRunResponse,
+  UnifiedEvalWorkbenchMeta,
   DebugPromptSnapshot,
   PromptAsset,
   ModelContextAsset,
@@ -134,6 +148,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('settings:test-connection', input),
     fetchModels: (input: LLMModelFetchInput): Promise<LLMModelFetchResult> =>
       ipcRenderer.invoke('settings:fetch-models', input),
+    getAppIconStatus: (): Promise<import('../../src/shared/types').AppIconStatus> =>
+      ipcRenderer.invoke('settings:get-app-icon-status'),
+    pickAppIcon: (): Promise<import('../../src/shared/types').AppIconActionResult> =>
+      ipcRenderer.invoke('settings:pick-app-icon'),
+    resetAppIcon: (): Promise<import('../../src/shared/types').AppIconActionResult> =>
+      ipcRenderer.invoke('settings:reset-app-icon'),
+    openDataDir: (): Promise<import('../../src/shared/types').OpenDataDirResult> =>
+      ipcRenderer.invoke('settings:open-data-dir'),
+    getRuntimeSummary: (): Promise<import('../../src/shared/types').SettingsRuntimeSummary> =>
+      ipcRenderer.invoke('settings:get-runtime-summary'),
   },
 
   memory: {
@@ -683,6 +707,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   data: {
     export: () => ipcRenderer.invoke('data:export'),
     import: () => ipcRenderer.invoke('data:import'),
+    getStorageOverview: (): Promise<import('../../src/shared/types').StorageOverview> =>
+      ipcRenderer.invoke('data:storage-overview'),
+    clearStorageCache: (
+      categories: import('../../src/shared/types').StorageCleanupCategory[],
+    ): Promise<import('../../src/shared/types').StorageCleanupResult> =>
+      ipcRenderer.invoke('data:clear-cache', categories),
   },
 
   terminal: {
@@ -787,10 +817,51 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('debug:eval-run-event', listener)
       return () => ipcRenderer.removeListener('debug:eval-run-event', listener)
     },
+    evalUnifiedMeta: (): Promise<UnifiedEvalWorkbenchMeta> =>
+      ipcRenderer.invoke('debug:eval-unified-meta'),
+    evalUnifiedCasePreview: (input: { caseId: string; roleId?: string }): Promise<UnifiedEvalCasePreview | null> =>
+      ipcRenderer.invoke('debug:eval-unified-case-preview', input),
+    evalUnifiedEstimate: (input: {
+      suiteId?: EvalSuiteId
+      caseIds?: string[]
+      mode?: 'mock' | 'real'
+      k?: number
+      maxModelCalls?: number
+    }): Promise<EvalCostEstimate> =>
+      ipcRenderer.invoke('debug:eval-unified-estimate', input),
+    evalUnifiedRun: (request: EvalRunRequest): Promise<UnifiedEvalRunResponse> =>
+      ipcRenderer.invoke('debug:eval-unified-run', request),
+    evalUnifiedCancel: (): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('debug:eval-unified-cancel'),
+    evalUnifiedJudgeSet: (judgeConnectionId: string): Promise<{ ok: true; judgeConnectionId: string }> =>
+      ipcRenderer.invoke('debug:eval-unified-judge-set', judgeConnectionId),
+    evalUnifiedCaseSave: (input: SaveCustomEvalCaseInput): Promise<SaveCustomEvalCaseResponse> =>
+      ipcRenderer.invoke('debug:eval-unified-case-save', input),
+    onEvalUnifiedProgress: (callback: (event: UnifiedEvalProgressEvent) => void): (() => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, payload: UnifiedEvalProgressEvent) => callback(payload)
+      ipcRenderer.on('debug:eval-unified-progress', listener)
+      return () => ipcRenderer.removeListener('debug:eval-unified-progress', listener)
+    },
+    evalUnifiedReportsList: (filter?: { suiteId?: EvalSuiteId; limit?: number }): Promise<UnifiedEvalReportSummary[]> =>
+      ipcRenderer.invoke('debug:eval-unified-reports-list', filter),
+    evalUnifiedReportGet: (fileName: string): Promise<UnifiedEvalReportDetail | null> =>
+      ipcRenderer.invoke('debug:eval-unified-report-get', fileName),
+    evalUnifiedReportsCompare: (input: { baselineFile: string; candidateFile: string }): Promise<UnifiedEvalCompareReport> =>
+      ipcRenderer.invoke('debug:eval-unified-reports-compare', input),
+    evalUnifiedReviewSave: (input: {
+      reportFile: string
+      caseId: string
+      trialIndex: number
+      verdict: UnifiedEvalReviewVerdict
+      notes?: string
+    }): Promise<{ ok: true; review: UnifiedEvalHumanReviewEntry } | { ok: false; error: string }> =>
+      ipcRenderer.invoke('debug:eval-unified-review-save', input),
     assetUsageQuery: (input?: AgentAssetUsageQuery): Promise<AgentAssetUsageQueryResult> =>
       ipcRenderer.invoke('debug:asset-usage-query', input),
     llmLogsQuery: (input?: LLMCallQuery): Promise<LLMCallQueryResult> =>
       ipcRenderer.invoke('debug:llm-logs-query', input),
+    llmStats: (input?: { since?: number }): Promise<import('../../src/shared/debug-traces').DebugTodayLLMStats> =>
+      ipcRenderer.invoke('debug:llm-stats', input),
     llmLogGet: (id: string): Promise<LLMCallDetail | null> =>
       ipcRenderer.invoke('debug:llm-log-get', id),
     llmLogExport: (id: string): Promise<{ ok: boolean; canceled?: boolean; filePath?: string; error?: string }> =>
@@ -939,6 +1010,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     parseAttachment: (payload: { fileName: string; dataBase64: string }) =>
       ipcRenderer.invoke('chat:parseAttachment', payload),
     abort: (sessionId?: string) => ipcRenderer.invoke('chat:abort', sessionId),
+    compact: (sessionId: string) => ipcRenderer.invoke('chat:compact', sessionId),
     onEvent: (callback: (event: AgentStreamEvent) => void) => {
       const handler = (_e: Electron.IpcRendererEvent, ev: AgentStreamEvent) => callback(ev)
       ipcRenderer.on('chat:event', handler)
