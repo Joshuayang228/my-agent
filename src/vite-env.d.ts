@@ -936,6 +936,11 @@ declare global {
         acknowledge: (taskId: string) => Promise<boolean>
         onEvent: (callback: (event: import('./shared/types').TaskLifecycleEvent) => void) => () => void
       }
+      confirm: {
+        markReady: () => Promise<{ ok: boolean }>
+        onRequest: (callback: (request: import('./shared/types').InAppConfirmRequest) => void) => () => void
+        respond: (requestId: string, confirmed: boolean) => Promise<{ ok: boolean }>
+      }
     }
   }
 }

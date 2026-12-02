@@ -1,6 +1,6 @@
 # 变更日志
 
-2026-12-03 质量验收费用确认改为应用内弹窗：移除运行真实验收时割裂的 Windows 原生系统警告框，改用 Foundation `ModalShell` 纸白确认卡展示模型/裁判/预计调用与 Token，确认后再进入运行计时与进度条；主进程 `debug:eval-unified-run` 对未显式携带 `confirmCost: true` 的调用仍保留兜底拦截。
+2026-12-03 全应用主进程高风险确认统一升级为应用内弹窗：新增主进程 `requestInAppConfirm` 桥接（`app:confirm-ready` / `app:confirm-request` / `app:confirm-response`）与根部 `<InAppConfirmHost />`（基于 Foundation `ModalShell`），全面替换「启用完全访问」、保存/连接 MCP、高风险调试工具与质量验收中的 Windows 原生 `dialog.showMessageBox` 警告框；主进程继续保有不可绕过的安全拦截权，且自动兼容自动化测试 stub。
 
 2026-12-03 修复 DeepSeek / OpenAI 兼容模型跨轮 Prompt 缓存率偏低问题：主对话 System Prompt 实施动静分离，`asideStyle` 永久保留在 `[PROTECTED]` 稳定前缀内不再因冷却删改，逐轮易变的世界体征（`worldSlice`）、表达冲动、向量召回记忆、回复立场、语气控制与旁白冷却统一经 `buildTurnContextPrompt` 附着至当轮最新用户消息请求副本（不写入历史）；同步移除 `mainChat` 中对 `situation` 的重复 JSON 序列化，并冻结同轮多步工具调用的 `turnTimeStr`，保障 `System Prompt + Tools + 历史对话` 跨轮前缀稳定命中缓存。
 

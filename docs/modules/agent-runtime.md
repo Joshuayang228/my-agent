@@ -2,7 +2,7 @@
 
 2026-12-03 主进程链路与服务复核：主对话 Prompt 与 Loop 实施跨轮 KV-Cache 动静分离（`prompts/compiler.ts#buildTurnContextPrompt`、`prompts/registered-request.ts#compileMainSystem` / `compileAgentRequest`、`agent/loop.ts` 冻结同轮 `turnTimeStr`），将逐轮易变情境与旁白冷却下沉到当轮最新 `user` 消息请求副本，保障跨轮与同轮前缀缓存稳定命中；`trace-context.ts` 新增可选 `parentSpanId`，`task-queue.ts` 与 `llm/index.ts` 收口后台任务与调用链上下文传播并修正 `toTraceCaller` 映射；新增 `global-shortcut-service.ts`、`app-icon-service.ts` 与 `scripts/debug-inspect.mjs` 只读诊断入口；`llm-debug-store.ts` / `diagnostic-history-store.ts` 保持不落盘敏感正文边界。
 
-2026-12-02 质量验收 2.0 IPC 与 Prompt 边界复核：四处同步新增 `debug:eval-unified-progress`、`debug:eval-unified-cancel`、`debug:eval-unified-judge-set` 与 `debug:eval-unified-case-save`，模型选项统一复用 `resolveChatModelMenuGroups` 单一事实源；`prompts/compiler.ts` 在书架/此刻生活/近期动态块补齐防打招呼主动报备边界；`debug:eval-unified-run` 在前端经应用内 `ModalShell` 确认并传入 `confirmCost: true` 后直接放行，未确认调用仍由主进程兜底拦截。
+2026-12-02 质量验收 2.0 IPC 与 Prompt 边界复核：四处同步新增 `debug:eval-unified-progress`、`debug:eval-unified-cancel`、`debug:eval-unified-judge-set`、`debug:eval-unified-case-save` 及统一应用内高风险确认 IPC（`app:confirm-ready` / `app:confirm-request` / `app:confirm-response`），模型选项统一复用 `resolveChatModelMenuGroups` 单一事实源；`prompts/compiler.ts` 在书架/此刻生活/近期动态块补齐防打招呼主动报备边界；`settings` / `mcp` / `debug` 主进程高风险确认统一经 `requestInAppConfirm` 路由至根部 `<InAppConfirmHost />`，保持主进程不可绕过边界。
 
 2026-11-25 浏览器渲染边界复核：公网网页经过主进程 URL / 跳转校验后由无同源权限的 `allow-scripts` iframe 呈现，解决脚本驱动页面白屏；不会继承应用 preload、用户 Cookie 或本地同源权限。
 

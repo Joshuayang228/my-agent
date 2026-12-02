@@ -1825,4 +1825,18 @@ export interface StorageCleanupResult {
   error?: string
 }
 
+// ── 主进程统一应用内高风险确认 ──
+
+export type InAppConfirmTone = 'warning' | 'danger' | 'accent'
+
+export interface InAppConfirmRequest {
+  requestId: string
+  title: string
+  message: string
+  detail?: string
+  confirmLabel?: string
+  cancelLabel?: string
+  tone?: InAppConfirmTone
+}
+
 export * from './eval-types'

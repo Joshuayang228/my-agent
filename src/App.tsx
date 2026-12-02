@@ -38,6 +38,7 @@ import { PlaygroundPage } from './components/PlaygroundPage'
 import { MemoryPanel } from './components/MemoryPanel'
 import { CompanionSceneBackdrop } from './components/CompanionSceneBackdrop'
 import { ToastProvider, useToast } from './components/Toast'
+import { InAppConfirmHost } from './components/InAppConfirmHost'
 import { SkillsPanel } from './components/SkillsPanel'
 import { SchedulerPanel } from './components/SchedulerPanel'
 import { ChatRightDock } from './components/chat/right-dock/ChatRightDock'
@@ -303,41 +304,56 @@ function App() {
       return
     }
     let cancelled = false
-    setChatDebugLoading(true)
-    const debugApi = window.electronAPI?.debug
-    void Promise.allSettled([
-      debugApi?.llmLogsQuery({
-        sessionId: activeSessionId,
-        includeSubagents: true,
-        limit: 100,
-      }),
-      debugApi?.historyQuery({
-        kind: 'span',
-        sessionId: activeSessionId,
-        limit: 200,
-      }),
-      debugApi?.traces(),
-    ]).then(([callsRes, historyRes, tracesRes]) => {
+    const fetchDebugSession = (showLoader: boolean) => {
+      if (showLoader) setChatDebugLoading(true)
+      const debugApi = window.electronAPI?.debug
+      void Promise.allSettled([
+        debugApi?.llmLogsQuery({
+          sessionId: activeSessionId,
+          includeSubagents: true,
+          limit: 100,
+        }),
+        debugApi?.historyQuery({
+          kind: 'span',
+          sessionId: activeSessionId,
+          limit: 200,
+        }),
+        debugApi?.traces(),
+      ]).then(([callsRes, historyRes, tracesRes]) => {
+        if (cancelled) return
+        const calls = callsRes.status === 'fulfilled' ? (callsRes.value?.records ?? []) : []
+        const history = historyRes.status === 'fulfilled' ? (historyRes.value?.records ?? []) : []
+        const allLiveSpans = tracesRes.status === 'fulfilled' ? (tracesRes.value?.spans ?? []) : []
+        const sessionSpanIds = new Set<string>(calls.map((c) => c.id))
+        for (const span of allLiveSpans) {
+          if (span.attributes?.sessionId === activeSessionId) sessionSpanIds.add(span.id)
+        }
+        const liveForSession = allLiveSpans.filter((span) => (
+          span.attributes?.sessionId === activeSessionId
+          || (span.parentId && sessionSpanIds.has(span.parentId))
+          || (span.links?.some((link) => sessionSpanIds.has(link)))
+        ))
+        setChatDebugCalls(calls)
+        setChatDebugHistory(history)
+        setChatDebugLiveSpans(liveForSession)
+      }).finally(() => {
+        if (!cancelled && showLoader) setChatDebugLoading(false)
+      })
+    }
+    fetchDebugSession(true)
+    // 主回复结束后异步后台任务（对话共鸣/画像）通常晚 1~3 秒收尾，存在 pending 调用时轻轮询刷新直至全部结束。
+    const timer = window.setInterval(() => {
       if (cancelled) return
-      const calls = callsRes.status === 'fulfilled' ? (callsRes.value?.records ?? []) : []
-      const history = historyRes.status === 'fulfilled' ? (historyRes.value?.records ?? []) : []
-      const allLiveSpans = tracesRes.status === 'fulfilled' ? (tracesRes.value?.spans ?? []) : []
-      const sessionSpanIds = new Set<string>(calls.map((c) => c.id))
-      for (const span of allLiveSpans) {
-        if (span.attributes?.sessionId === activeSessionId) sessionSpanIds.add(span.id)
-      }
-      const liveForSession = allLiveSpans.filter((span) => (
-        span.attributes?.sessionId === activeSessionId
-        || (span.parentId && sessionSpanIds.has(span.parentId))
-        || (span.links?.some((link) => sessionSpanIds.has(link)))
-      ))
-      setChatDebugCalls(calls)
-      setChatDebugHistory(history)
-      setChatDebugLiveSpans(liveForSession)
-    }).finally(() => {
-      if (!cancelled) setChatDebugLoading(false)
-    })
-    return () => { cancelled = true }
+      fetchDebugSession(false)
+    }, 1800)
+    const stopTimer = window.setTimeout(() => {
+      window.clearInterval(timer)
+    }, 15_000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      window.clearTimeout(stopTimer)
+    }
   }, [chatDebugOpen, activeView, activeSessionId, isStreaming, messages.length])
 
   useEffect(() => {
@@ -508,6 +524,11 @@ function App() {
     LAYOUT_KEYS.rightDockWidth,
     LAYOUT_BOUNDS.rightDockWidth.fallback,
     LAYOUT_BOUNDS.rightDockWidth,
+  )
+  const [chatDebugWidth, setChatDebugWidth] = usePersistedNumber(
+    LAYOUT_KEYS.chatDebugWidth,
+    LAYOUT_BOUNDS.chatDebugWidth.fallback,
+    LAYOUT_BOUNDS.chatDebugWidth,
   )
 
   useEffect(() => {
@@ -2960,24 +2981,31 @@ function App() {
 
       {/* 开发者模式对话侧边 Debug 抽屉：不离开聊天现场即可实时检查当前会话调用链 */}
       {activeView === 'chat' && developerMode && chatDebugOpen && !isRightDockFullscreen && (
-        <div
-          className="relative z-[var(--z-base)] flex h-full w-[420px] max-w-[46vw] shrink-0 flex-col overflow-hidden border-l"
-          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}
-        >
-          <ConversationDebugAside
-            sessionId={activeSessionId}
-            persistedCalls={chatDebugCalls}
-            historyRecords={chatDebugHistory}
-            liveSpans={chatDebugLiveSpans}
-            persistedLoading={chatDebugLoading}
-            onOpenFullDebug={(callId) => {
-              setDebugInitialPage('runs')
-              setDebugInitialCallId(callId)
-              setActiveView('debug')
-            }}
-            onClose={() => setChatDebugOpen(false)}
+        <>
+          <ResizeHandle
+            orientation="vertical"
+            title="拖动调整调试抽屉宽度"
+            onDelta={(dx) => setChatDebugWidth((w) => w - dx)}
           />
-        </div>
+          <div
+            className="relative z-[var(--z-base)] flex h-full max-w-[58vw] shrink-0 flex-col overflow-hidden border-l"
+            style={{ width: chatDebugWidth, borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}
+          >
+            <ConversationDebugAside
+              sessionId={activeSessionId}
+              persistedCalls={chatDebugCalls}
+              historyRecords={chatDebugHistory}
+              liveSpans={chatDebugLiveSpans}
+              persistedLoading={chatDebugLoading}
+              onOpenFullDebug={(callId) => {
+                setDebugInitialPage('runs')
+                setDebugInitialCallId(callId)
+                setActiveView('debug')
+              }}
+              onClose={() => setChatDebugOpen(false)}
+            />
+          </div>
+        </>
       )}
 
       {/* Memory / Skills / Debug / Playground 均为主区域全页视图 */}
@@ -3046,6 +3074,7 @@ function AppWithToast() {
   return (
     <ToastProvider>
       <App />
+      <InAppConfirmHost />
     </ToastProvider>
   )
 }

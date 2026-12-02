@@ -5,6 +5,7 @@
  */
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import { registerSecureIpcHandler } from './ipc-security'
+import { requestInAppConfirm } from './in-app-confirm'
 import type { DebugTracesSnapshot } from '../../../src/shared/types'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -261,17 +262,15 @@ export function registerDebugIPC(toolRegistry: ToolRegistry): void {
     if (suite === 'persona-real') {
       const owner = BrowserWindow.fromWebContents(event.sender)
       if (!owner) return { ok: false, error: '调试窗口已关闭' }
-      const confirmation = await dialog.showMessageBox(owner, {
-        type: 'warning',
+      const confirmed = await requestInAppConfirm(owner, {
         title: '确认运行真人格 Eval',
         message: '真人格 Eval 会调用真实模型并产生费用，是否继续？',
         detail: '将运行 B02–B07 的 pass^k 场景；API Key 不会显示在 Debug 输出中。',
-        buttons: ['取消', '运行'],
-        defaultId: 0,
-        cancelId: 0,
-        noLink: true,
+        confirmLabel: '运行',
+        cancelLabel: '取消',
+        tone: 'accent',
       })
-      if (confirmation.response !== 1) return { ok: false, error: '用户取消运行' }
+      if (!confirmed) return { ok: false, error: '用户取消运行' }
     }
     return evalRunner!.start(suite)
   })
@@ -308,17 +307,15 @@ export function registerDebugIPC(toolRegistry: ToolRegistry): void {
           k: request.target.k ?? 1,
           maxModelCalls: request.maxModelCalls,
         })
-        const confirmation = await dialog.showMessageBox(owner, {
-          type: 'warning',
+        const confirmed = await requestInAppConfirm(owner, {
           title: '确认运行真实模型质量验收',
           message: `本次真实验收将执行 ${est.totalCases} 题（k=${est.k}），预计调用模型约 ${est.estimatedTotalModelCalls} 次，是否继续？`,
           detail: `预计输入约 ${est.estimatedInputTokens} tokens、输出约 ${est.estimatedOutputTokens} tokens；报告自动脱敏，不泄露 API Key。`,
-          buttons: ['取消', '确认运行'],
-          defaultId: 0,
-          cancelId: 0,
-          noLink: true,
+          confirmLabel: '确认运行',
+          cancelLabel: '取消',
+          tone: 'accent',
         })
-        if (confirmation.response !== 1) return { ok: false, error: '用户取消运行' }
+        if (!confirmed) return { ok: false, error: '用户取消运行' }
       }
       return runUnifiedEvalForDebug(
         { ...request, confirmCost: true },
@@ -524,19 +521,17 @@ export function registerDebugIPC(toolRegistry: ToolRegistry): void {
       const owner = BrowserWindow.fromWebContents(_e.sender)
       if (!owner) return { ...preview, error: '调试窗口已关闭' }
       const argsText = JSON.stringify(request.args, null, 2).slice(0, 4_000)
-      const confirmation = await dialog.showMessageBox(owner, {
-        type: 'warning',
+      const confirmed = await requestInAppConfirm(owner, {
         title: '确认执行高风险调试工具',
         message: `是否执行工具“${request.name}”？`,
         detail: `${argsText}
 
 该操作会走真实 Registry，并可能修改文件、Git、记忆或启动子进程。`,
-        buttons: ['取消', '执行'],
-        defaultId: 0,
-        cancelId: 0,
-        noLink: true,
+        confirmLabel: '执行',
+        cancelLabel: '取消',
+        tone: 'danger',
       })
-      if (confirmation.response !== 1) return { ...preview, error: '用户取消执行' }
+      if (!confirmed) return { ...preview, error: '用户取消执行' }
       return runDebugTool(toolRegistry, { ...request, confirmRisk: true })
     },
   )

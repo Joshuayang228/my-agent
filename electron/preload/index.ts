@@ -1036,4 +1036,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
       return () => ipcRenderer.off('task:event', handler)
     },
   },
+
+  confirm: {
+    markReady: () => ipcRenderer.invoke('app:confirm-ready'),
+    onRequest: (callback: (request: import('../../src/shared/types').InAppConfirmRequest) => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, req: import('../../src/shared/types').InAppConfirmRequest) => callback(req)
+      ipcRenderer.on('app:confirm-request', handler)
+      return () => ipcRenderer.off('app:confirm-request', handler)
+    },
+    respond: (requestId: string, confirmed: boolean) =>
+      ipcRenderer.invoke('app:confirm-response', { requestId, confirmed }),
+  },
 })

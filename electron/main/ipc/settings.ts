@@ -1,4 +1,5 @@
 import { registerSecureIpcHandler } from './ipc-security'
+import { requestInAppConfirm } from './in-app-confirm'
 import { compileConnectionRequest } from '../prompts/registered-request'
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import * as settings from '../storage/settings-store'
@@ -116,17 +117,14 @@ export async function getRendererSettings(): Promise<RendererSettings> {
 async function confirmHighRiskSettingChange(title: string, detail: string): Promise<boolean> {
   const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
   if (!win) return false
-  const result = await dialog.showMessageBox(win, {
-    type: 'warning',
+  return requestInAppConfirm(win, {
     title,
     message: '这项设置会改变应用的高风险执行边界。',
     detail,
-    buttons: ['取消', '确认'],
-    defaultId: 0,
-    cancelId: 0,
-    noLink: true,
+    confirmLabel: '确认',
+    cancelLabel: '取消',
+    tone: 'danger',
   })
-  return result.response === 1
 }
 
 export function registerSettingsIPC(): void {

@@ -15,8 +15,10 @@ import { registerTasksIPC } from './tasks'
 import { registerSessionChangesIPC } from './session-changes'
 import { registerTerminalIPC } from './terminal'
 import { registerBrowserIPC } from './browser'
+import { registerInAppConfirmIPC } from './in-app-confirm'
 
 export function registerAllIPC(toolRegistry: ToolRegistry): void {
+  registerInAppConfirmIPC()
   registerSessionIPC()
   registerSettingsIPC()
   registerMemoryIPC()
