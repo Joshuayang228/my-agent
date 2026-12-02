@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react'
-import { Check, Copy, GitCompareArrows, History, Play, RotateCcw, Scale, Square, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Copy, GitCompareArrows, History, Play, RotateCcw, Scale, Square, X } from 'lucide-react'
 import type {
   EvalCeilingLevel,
   EvalSuiteId,
@@ -152,6 +152,9 @@ export function UnifiedEvalWorkbench({
   const [meta, setMeta] = useState<UnifiedEvalWorkbenchMeta | null>(initialMeta ?? null)
   const [suiteId, setSuiteId] = useState<EvalSuiteId>(
     initialDetail?.report.suiteId ?? initialMeta?.suites[0]?.id ?? 'persona-continuity',
+  )
+  const [expandedSuites, setExpandedSuites] = useState<Set<EvalSuiteId>>(
+    () => new Set([initialDetail?.report.suiteId ?? initialMeta?.suites[0]?.id ?? 'persona-continuity']),
   )
   const [connectionId, setConnectionId] = useState<string>(initialMeta?.models[0]?.id ?? '')
   const [judgeConnectionId, setJudgeConnectionId] = useState<string>(initialMeta?.judgeConnectionId ?? '__same__')
@@ -633,84 +636,70 @@ export function UnifiedEvalWorkbench({
       data-testid="unified-eval-workbench"
       className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden"
     >
-      {/* 顶部两级清晰结构：第 1 行为 3 大评估分类，第 2 行为当前分类下的具体题库与运行配置 */}
+      {/* 顶部两行（对齐「提示词」设计语言）：第 1 行为 3 大分类柔和胶囊，第 2 行为等高配置与运行动作 */}
       {!compareMode && (() => {
         const activeGroup = SUITE_LAYER_GROUPS.find((g) => g.suiteIds.includes(suiteId)) ?? SUITE_LAYER_GROUPS[0]
         const groupSuites = activeGroup.suiteIds
           .map((id) => (meta?.suites ?? []).find((s) => s.id === id))
           .filter((s): s is NonNullable<typeof s> => Boolean(s))
+        const groupTotalCount = groupSuites.reduce((sum, s) => sum + s.caseCount, 0)
         return (
-          <div className="flex shrink-0 flex-col gap-2.5">
-            {/* 第 1 行：3 大分类（一级导航，底边细线） */}
-            <div
-              role="tablist"
-              aria-label="质量验收评估分类"
-              className="flex items-center gap-5 border-b"
-              style={{ borderColor: 'var(--border-subtle)' }}
-            >
-              {SUITE_LAYER_GROUPS.map((group) => {
-                const items = group.suiteIds
-                  .map((id) => (meta?.suites ?? []).find((s) => s.id === id))
-                  .filter((s): s is NonNullable<typeof s> => Boolean(s))
-                const totalCount = items.reduce((sum, s) => sum + s.caseCount, 0)
-                const active = group.id === activeGroup.id
-                return (
-                  <ActionButton
-                    key={group.id}
-                    variant="plain"
-                    role="tab"
-                    aria-selected={active}
-                    title={group.description}
-                    onClick={() => {
-                      if (!active && items[0]) handleSuiteChange(items[0].id)
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-none border-0 bg-transparent px-0.5 pb-2 pt-0.5 text-[13px] hover:bg-transparent"
-                    style={{
-                      fontWeight: active ? 600 : 400,
-                      color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                      borderBottom: active ? '2px solid var(--accent)' : '2px solid transparent',
-                      marginBottom: '-1px',
-                    }}
-                  >
-                    <span>{group.label}</span>
-                    {totalCount > 0 && (
-                      <span
-                        className="tabular-nums text-[11px]"
-                        style={{ color: active ? 'var(--accent-fg)' : 'var(--text-muted)' }}
-                      >
-                        {totalCount}
-                      </span>
-                    )}
-                  </ActionButton>
-                )
-              })}
+          <div className="flex shrink-0 flex-col gap-2">
+            {/* 第 1 行：3 大分类柔和选中胶囊 + 右侧计数摘要 */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="质量验收评估分类">
+                {SUITE_LAYER_GROUPS.map((group) => {
+                  const items = group.suiteIds
+                    .map((id) => (meta?.suites ?? []).find((s) => s.id === id))
+                    .filter((s): s is NonNullable<typeof s> => Boolean(s))
+                  const totalCount = items.reduce((sum, s) => sum + s.caseCount, 0)
+                  const active = group.id === activeGroup.id
+                  return (
+                    <ActionButton
+                      key={group.id}
+                      size="sm"
+                      variant="plain"
+                      role="tab"
+                      aria-selected={active}
+                      title={group.description}
+                      onClick={() => {
+                        if (!active && items[0]) {
+                          handleSuiteChange(items[0].id)
+                          setExpandedSuites(new Set([items[0].id]))
+                        }
+                      }}
+                      className="gap-1.5 rounded-[var(--radius-control)]"
+                      style={active
+                        ? { background: 'var(--accent-subtle)', color: 'var(--accent-fg)', fontWeight: 500 }
+                        : { color: 'var(--text-secondary)' }}
+                    >
+                      <span>{group.label}</span>
+                      {totalCount > 0 && (
+                        <span className="tabular-nums text-[11px] opacity-70">
+                          {totalCount}
+                        </span>
+                      )}
+                    </ActionButton>
+                  )
+                })}
+              </div>
+              {groupTotalCount > 0 && (
+                <span className="tabular-nums text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                  共 {groupTotalCount} 题
+                </span>
+              )}
             </div>
 
-            {/* 第 2 行：当前分类的具体题库切换 + 模型/角色配置 + 右侧运行动作 */}
+            {/* 第 2 行：统一 32px 等高配置栏（模型 / 裁判 / 角色 / 历史报告 + 右侧操作） */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                {groupSuites.length > 0 && (
-                  <div className="w-[192px] max-w-full shrink-0">
-                    <SelectField
-                      aria-label="选择题库"
-                      value={suiteId}
-                      onChange={(e) => handleSuiteChange(e.target.value as EvalSuiteId)}
-                    >
-                      {groupSuites.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} ({s.caseCount} 题)
-                        </option>
-                      ))}
-                    </SelectField>
-                  </div>
-                )}
-
                 <div className="flex shrink-0 items-center gap-1.5">
                   <span className="text-[11.5px] select-none" style={{ color: 'var(--text-muted)' }}>模型</span>
-                  <div className="w-[152px] max-w-full shrink-0">
+                  <div className="w-[156px] max-w-full shrink-0">
                     <SelectField
                       aria-label="选择模型"
                       title="被测模型：执行对话与任务的目标模型"
+                      className="!h-8"
                       value={connectionId}
                       onChange={(e) => setConnectionId(e.target.value)}
                     >
@@ -723,10 +712,11 @@ export function UnifiedEvalWorkbench({
 
                 <div className="flex shrink-0 items-center gap-1.5">
                   <span className="text-[11.5px] select-none" style={{ color: 'var(--text-muted)' }}>裁判</span>
-                  <div className="w-[136px] max-w-full shrink-0">
+                  <div className="w-[140px] max-w-full shrink-0">
                     <SelectField
                       aria-label="选择裁判模型"
                       title="裁判模型（Judge）：用于给回复打分，建议选独立高能力模型与被测模型解耦"
+                      className="!h-8"
                       value={judgeConnectionId}
                       onChange={(e) => {
                         const next = e.target.value
@@ -742,22 +732,27 @@ export function UnifiedEvalWorkbench({
                   </div>
                 </div>
 
-                <div className="w-[76px] max-w-full shrink-0">
-                  <SelectField
-                    aria-label="选择角色"
-                    value={roleId}
-                    onChange={(e) => setRoleId(e.target.value)}
-                  >
-                    {(meta?.roles ?? [{ id: 'luffy', name: '路飞' }]).map((r) => (
-                      <option key={r.id} value={r.id}>{r.name}</option>
-                    ))}
-                  </SelectField>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className="text-[11.5px] select-none" style={{ color: 'var(--text-muted)' }}>角色</span>
+                  <div className="w-[78px] max-w-full shrink-0">
+                    <SelectField
+                      aria-label="选择角色"
+                      className="!h-8"
+                      value={roleId}
+                      onChange={(e) => setRoleId(e.target.value)}
+                    >
+                      {(meta?.roles ?? [{ id: 'luffy', name: '路飞' }]).map((r) => (
+                        <option key={r.id} value={r.id}>{r.name}</option>
+                      ))}
+                    </SelectField>
+                  </div>
                 </div>
 
                 {suiteRealReports.length > 0 && (
-                  <div className="w-[172px] max-w-full shrink-0">
+                  <div className="w-[176px] max-w-full shrink-0">
                     <SelectField
                       aria-label="选择历史报告"
+                      className="!h-8"
                       value={selectedReportFile}
                       onChange={(e) => {
                         const nextFile = e.target.value
@@ -781,7 +776,7 @@ export function UnifiedEvalWorkbench({
                 <ActionButton
                   size="sm"
                   variant="plain"
-                  className="gap-1.5"
+                  className="h-8 gap-1.5"
                   title="查看全局裁判模板与评分规则"
                   onClick={() => void openJudgeModal()}
                 >
@@ -792,7 +787,7 @@ export function UnifiedEvalWorkbench({
                 <ActionButton
                   size="sm"
                   variant="plain"
-                  className="gap-1.5"
+                  className="h-8 gap-1.5"
                   disabled={reports.length < 2}
                   title={reports.length < 2 ? '至少运行两次验收后可对比历史变化' : '横向对比两份验收记录'}
                   onClick={() => openCompareMode()}
@@ -806,7 +801,7 @@ export function UnifiedEvalWorkbench({
                     size="sm"
                     variant="default"
                     tone="danger"
-                    className="gap-1.5"
+                    className="h-8 gap-1.5"
                     disabled={liveProgress?.cancelling === true}
                     onClick={() => void handleCancelRun()}
                   >
@@ -818,7 +813,7 @@ export function UnifiedEvalWorkbench({
                     size="sm"
                     variant="solid"
                     tone="accent"
-                    className="gap-1.5"
+                    className="h-8 gap-1.5"
                     onClick={() => void runEval()}
                   >
                     <Play size={12} />
@@ -883,407 +878,475 @@ export function UnifiedEvalWorkbench({
           loading={compareLoading}
           error={compareError}
         />
-      ) : (
-        /* 一体化双栏大白卡：告别白框套白框，用 1px 细竖线自然分隔题单与审卷台 */
-        <SurfaceCard padding="none" className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
-          {/* 左栏：考场现状 + 极简筛选 + 完整题单 */}
-          <div
-            className="flex min-h-0 shrink-0 flex-col overflow-hidden border-b lg:h-full lg:w-[304px] lg:border-r lg:border-b-0"
-            style={{ borderColor: 'var(--border-subtle)' }}
-          >
-            {/* 考场现状与筛选融合区 */}
-            <div
-              data-testid="unified-suite-summary"
-              className="flex shrink-0 items-center justify-between gap-2 border-b px-3.5 py-2.5 text-[12px]"
-              style={{ borderColor: 'var(--border-subtle)' }}
+      ) : (() => {
+        const activeGroup = SUITE_LAYER_GROUPS.find((g) => g.suiteIds.includes(suiteId)) ?? SUITE_LAYER_GROUPS[0]
+        const groupSuites = activeGroup.suiteIds
+          .map((id) => (meta?.suites ?? []).find((s) => s.id === id))
+          .filter((s): s is NonNullable<typeof s> => Boolean(s))
+
+        return (
+          /* 双栏独立纸白卡（对齐「提示词」工作台：左栏可折叠子题库目录 + 右栏舒展审卷阅读台） */
+          <div className="grid min-h-0 flex-1 gap-4 overflow-hidden lg:grid-cols-[minmax(280px,0.68fr)_minmax(0,1.32fr)] lg:grid-rows-[minmax(0,1fr)]">
+            {/* 左栏独立白卡：现状摘要（有结果时出现筛选）+ 可折叠子题库树 */}
+            <SurfaceCard
+              padding="none"
+              className="flex min-h-0 flex-col overflow-hidden lg:h-full"
+              aria-label="验收题库目录"
             >
-              {testedCount > 0 ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className="font-semibold"
-                    style={{ color: failedCount === 0 ? 'var(--success, #16a34a)' : 'var(--danger, #dc2626)' }}
-                  >
-                    {passedCount}/{testedCount} 通过
-                  </span>
-                  {detail && detail.report.scope === 'suite' && (
-                    <span className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                      天花板 {CEILING_LABEL[detail.report.ceilingLevel]}
+              {testedCount > 0 && (
+                <div
+                  data-testid="unified-suite-summary"
+                  className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3.5 py-2.5 text-[12px]"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className="font-semibold"
+                      style={{ color: failedCount === 0 ? 'var(--success, #16a34a)' : 'var(--danger, #dc2626)' }}
+                    >
+                      {passedCount}/{testedCount} 通过
                     </span>
-                  )}
+                    {detail && detail.report.scope === 'suite' && (
+                      <span className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                        天花板 {CEILING_LABEL[detail.report.ceilingLevel]}
+                      </span>
+                    )}
+                  </div>
+
+                  {detail && prevSuiteReport && (() => {
+                    const delta = detail.report.passedCases - prevSuiteReport.passedCases
+                    const deltaColor = delta > 0
+                      ? 'var(--success, #16a34a)'
+                      : delta < 0
+                        ? 'var(--danger, #dc2626)'
+                        : 'var(--text-muted)'
+                    return (
+                      <ActionButton
+                        variant="plain"
+                        onClick={() => openCompareMode(prevSuiteReport.fileName, detail.fileName)}
+                        className="inline-flex min-h-0 items-center gap-1 border-0 bg-transparent p-0 text-[11.5px] font-medium hover:bg-transparent hover:underline"
+                        style={{ color: deltaColor }}
+                        title="点击与上一次整套验收并排对比"
+                      >
+                        <History size={11} />
+                        <span>{delta === 0 ? '较上次持平' : `较上次 ${delta > 0 ? `+${delta}` : delta}`}</span>
+                      </ActionButton>
+                    )
+                  })()}
                 </div>
-              ) : (
-                <span className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                  未运行 · {allCases.length} 题
-                </span>
               )}
 
-              {detail && prevSuiteReport && (() => {
-                const delta = detail.report.passedCases - prevSuiteReport.passedCases
-                const deltaColor = delta > 0
-                  ? 'var(--success, #16a34a)'
-                  : delta < 0
-                    ? 'var(--danger, #dc2626)'
-                    : 'var(--text-muted)'
-                return (
+              {testedCount > 0 && (
+                <div
+                  className="flex shrink-0 items-center gap-1 border-b px-2.5 py-1.5"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
                   <ActionButton
                     variant="plain"
-                    onClick={() => openCompareMode(prevSuiteReport.fileName, detail.fileName)}
-                    className="inline-flex min-h-0 items-center gap-1 border-0 bg-transparent p-0 text-[11.5px] font-medium hover:bg-transparent hover:underline"
-                    style={{ color: deltaColor }}
-                    title="点击与上一次整套验收并排对比"
+                    onClick={() => setFilterMode('all')}
+                    className={filterPillClass(filterMode === 'all')}
+                    style={filterMode === 'all'
+                      ? { background: 'var(--accent-subtle)', color: 'var(--accent-fg)' }
+                      : { background: 'transparent', color: 'var(--text-muted)' }}
                   >
-                    <History size={11} />
-                    <span>{delta === 0 ? '较上次持平' : `较上次 ${delta > 0 ? `+${delta}` : delta}`}</span>
+                    全部 {allCases.length}
                   </ActionButton>
-                )
-              })()}
-            </div>
-
-            <div
-              className="flex shrink-0 items-center gap-1 border-b px-2.5 py-1.5"
-              style={{ borderColor: 'var(--border-subtle)' }}
-            >
-              <ActionButton
-                variant="plain"
-                onClick={() => setFilterMode('all')}
-                className={filterPillClass(filterMode === 'all')}
-                style={filterMode === 'all'
-                  ? { background: 'var(--accent-subtle)', color: 'var(--accent-fg)' }
-                  : { background: 'transparent', color: 'var(--text-muted)' }}
-              >
-                全部 {allCases.length}
-              </ActionButton>
-              <ActionButton
-                variant="plain"
-                onClick={() => setFilterMode('failed')}
-                className={filterPillClass(filterMode === 'failed')}
-                style={filterMode === 'failed'
-                  ? { background: 'var(--accent-subtle)', color: 'var(--accent-fg)' }
-                  : { background: 'transparent', color: 'var(--text-muted)' }}
-              >
-                仅失败 {failedCount}
-              </ActionButton>
-              {testedCount > 0 && (
-                <ActionButton
-                  variant="plain"
-                  onClick={() => setFilterMode('unreviewed')}
-                  className={filterPillClass(filterMode === 'unreviewed')}
-                  style={filterMode === 'unreviewed'
-                    ? { background: 'var(--accent-subtle)', color: 'var(--accent-fg)' }
-                    : { background: 'transparent', color: 'var(--text-muted)' }}
-                >
-                  待审阅 {unreviewedCount}
-                </ActionButton>
+                  <ActionButton
+                    variant="plain"
+                    onClick={() => setFilterMode('failed')}
+                    className={filterPillClass(filterMode === 'failed')}
+                    style={filterMode === 'failed'
+                      ? { background: 'var(--accent-subtle)', color: 'var(--accent-fg)' }
+                      : { background: 'transparent', color: 'var(--text-muted)' }}
+                  >
+                    仅失败 {failedCount}
+                  </ActionButton>
+                  <ActionButton
+                    variant="plain"
+                    onClick={() => setFilterMode('unreviewed')}
+                    className={filterPillClass(filterMode === 'unreviewed')}
+                    style={filterMode === 'unreviewed'
+                      ? { background: 'var(--accent-subtle)', color: 'var(--accent-fg)' }
+                      : { background: 'transparent', color: 'var(--text-muted)' }}
+                  >
+                    待审阅 {unreviewedCount}
+                  </ActionButton>
+                </div>
               )}
-            </div>
 
-            <div className="scrollbar-stable min-h-0 flex-1 overflow-y-auto p-2 space-y-1">
-              {displayedCases.length === 0 ? (
-                <div className="px-3 py-8 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                  当前筛选条件下没有题目。
+              <div className="scrollbar-hover min-h-0 flex-1 overflow-y-auto py-2">
+                {(groupSuites.length > 0 ? groupSuites : [{ id: suiteId, name: detail?.report.suiteName ?? '当前考场', caseCount: allCases.length }]).map((suiteMeta, groupIndex) => {
+                  const isActiveSuite = suiteMeta.id === suiteId
+                  const open = expandedSuites.has(suiteMeta.id) || groupSuites.length <= 1
+                  const GroupIcon = open ? ChevronDown : ChevronRight
+                  const itemsForSuite = isActiveSuite
+                    ? displayedCases
+                    : (meta?.cases ?? [])
+                        .filter((c) => c.suiteId === suiteMeta.id)
+                        .map((c) => ({
+                          id: c.id,
+                          description: c.description,
+                          difficulty: c.difficulty,
+                          result: singleCaseOverrides[c.id]?.result,
+                          reviewEntry: singleCaseOverrides[c.id]?.reviews.find((r) => r.caseId === c.id && r.trialIndex === 0),
+                        }))
+
+                  return (
+                    <section key={suiteMeta.id} className={groupIndex > 0 ? 'mt-2' : ''}>
+                      <div className="px-2">
+                        <ActionButton
+                          variant="plain"
+                          aria-expanded={open}
+                          onClick={() => {
+                            if (!isActiveSuite) {
+                              handleSuiteChange(suiteMeta.id)
+                              setExpandedSuites((prev) => {
+                                const next = new Set(prev)
+                                next.add(suiteMeta.id)
+                                return next
+                              })
+                            } else if (groupSuites.length > 1) {
+                              setExpandedSuites((prev) => {
+                                const next = new Set(prev)
+                                if (next.has(suiteMeta.id)) next.delete(suiteMeta.id)
+                                else next.add(suiteMeta.id)
+                                return next
+                              })
+                            }
+                          }}
+                          className="flex !h-auto !min-h-[32px] w-full items-center !justify-between gap-2 rounded-[var(--radius-md)] !border-0 px-2 py-1.5 text-left"
+                        >
+                          <span
+                            className="flex min-w-0 items-center gap-1.5 text-[12px] font-semibold"
+                            style={{ color: isActiveSuite ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+                          >
+                            <GroupIcon size={13} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
+                            <span className="truncate">{suiteMeta.name}</span>
+                          </span>
+                          <span className="shrink-0 whitespace-nowrap tabular-nums text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            {suiteMeta.caseCount}
+                          </span>
+                        </ActionButton>
+                      </div>
+
+                      {open && (
+                        <div className="mt-0.5 space-y-0.5 px-2">
+                          {itemsForSuite.length === 0 ? (
+                            <div className="px-3 py-4 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                              当前筛选条件下没有题目。
+                            </div>
+                          ) : (
+                            itemsForSuite.map((item) => {
+                              const active = isActiveSuite && activeCase?.id === item.id
+                              const isRunningThis = liveProgress?.currentCaseId === item.id
+                              const dotColor = item.result === undefined
+                                ? 'var(--border-color)'
+                                : item.result.pass
+                                  ? 'var(--success, #16a34a)'
+                                  : 'var(--danger, #dc2626)'
+                              return (
+                                <div
+                                  key={item.id}
+                                  className="group flex items-center gap-1.5 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors hover:bg-[var(--hover-overlay)]"
+                                  style={active ? { background: 'var(--accent-subtle)' } : undefined}
+                                >
+                                  <ActionButton
+                                    variant="plain"
+                                    onClick={() => {
+                                      if (!isActiveSuite) {
+                                        handleSuiteChange(suiteMeta.id)
+                                      }
+                                      setSelectedCaseId(item.id)
+                                    }}
+                                    className="block !h-auto !min-h-0 min-w-0 flex-1 justify-start !border-0 !bg-transparent p-0 text-left hover:!bg-transparent"
+                                    style={{ color: active ? 'var(--accent-fg)' : 'var(--text-primary)' }}
+                                  >
+                                    <div className="flex w-full min-w-0 items-center gap-2">
+                                      <span
+                                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                        style={{ background: isRunningThis ? 'var(--accent)' : dotColor }}
+                                      />
+                                      <span
+                                        className="shrink-0 tabular-nums text-[12px]"
+                                        style={{
+                                          fontWeight: active ? 600 : 500,
+                                          color: active ? 'var(--accent-fg)' : 'var(--text-secondary)',
+                                        }}
+                                      >
+                                        {item.id}
+                                      </span>
+                                      <span
+                                        className="min-w-0 flex-1 truncate text-[12.5px]"
+                                        style={{
+                                          fontWeight: active ? 500 : 400,
+                                          color: active ? 'var(--accent-fg)' : 'var(--text-primary)',
+                                        }}
+                                      >
+                                        {item.description}
+                                      </span>
+                                      {item.reviewEntry && (
+                                        <span
+                                          className="shrink-0 whitespace-nowrap text-[10.5px] font-medium"
+                                          style={{
+                                            color: item.reviewEntry.verdict === 'pass'
+                                              ? 'var(--success, #16a34a)'
+                                              : item.reviewEntry.verdict === 'revise'
+                                                ? 'var(--danger, #dc2626)'
+                                                : 'var(--text-muted)',
+                                          }}
+                                        >
+                                          {VERDICT_META[item.reviewEntry.verdict].label}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </ActionButton>
+
+                                  <ActionButton
+                                    variant="plain"
+                                    title={item.result ? `重新运行 ${item.id}` : `运行 ${item.id}`}
+                                    aria-label={item.result ? `单独重跑 ${item.id}` : `单独运行 ${item.id}`}
+                                    disabled={runningTarget !== null}
+                                    onClick={() => void runEval([item.id])}
+                                    className={`min-h-0 shrink-0 rounded-[var(--radius-control)] !border-0 bg-transparent p-1 transition-opacity ${
+                                      active || isRunningThis ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+                                    }`}
+                                    style={{ color: isRunningThis ? 'var(--accent)' : 'var(--text-muted)' }}
+                                  >
+                                    {item.result || isRunningThis ? (
+                                      <RotateCcw size={12} className={isRunningThis ? 'animate-spin' : undefined} />
+                                    ) : (
+                                      <Play size={11} />
+                                    )}
+                                  </ActionButton>
+                                </div>
+                              )
+                            })
+                          )}
+                        </div>
+                      )}
+                    </section>
+                  )
+                })}
+              </div>
+            </SurfaceCard>
+
+            {/* 右栏独立白卡：对齐「提示词」的通透阅读与审卷体验 */}
+            <SurfaceCard padding="none" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:h-full">
+              {!activeCase ? (
+                <div className="p-6">
+                  <EmptyState
+                    variant="minimal"
+                    title="未选中评测题目"
+                    description="在左侧选择任意题目查看题面与判据，或点击顶部「运行整套」开始验收。"
+                  />
                 </div>
               ) : (
-                displayedCases.map((item) => {
-                  const active = activeCase?.id === item.id
-                  const dotColor = item.result === undefined
-                    ? 'var(--text-muted)'
-                    : item.result.pass
-                      ? 'var(--success, #16a34a)'
-                      : 'var(--danger, #dc2626)'
-                  const trial = item.result?.trials[0]
-                  return (
-                    <div
-                      key={item.id}
-                      className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 transition-colors"
-                      style={{ background: active ? 'var(--accent-subtle)' : 'transparent' }}
-                    >
-                      <ActionButton
-                        variant="plain"
-                        onClick={() => setSelectedCaseId(item.id)}
-                        className="block min-w-0 flex-1 justify-start border-0 bg-transparent p-0 text-left hover:bg-transparent"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        <div className="w-full min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ background: dotColor }}
-                            />
-                            <span className="text-[12.5px] font-semibold">{item.id}</span>
-                            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                              {DIFFICULTY_LABEL[item.difficulty]}
-                            </span>
-                            {item.reviewEntry && (
-                              <span
-                                className="ml-auto shrink-0 whitespace-nowrap text-[10.5px] font-medium"
-                                style={{
-                                  color: item.reviewEntry.verdict === 'pass'
-                                    ? 'var(--success, #16a34a)'
-                                    : item.reviewEntry.verdict === 'revise'
-                                      ? 'var(--danger, #dc2626)'
-                                      : 'var(--text-muted)',
-                                }}
-                              >
-                                {VERDICT_META[item.reviewEntry.verdict].label}
-                              </span>
-                            )}
-                          </div>
-                          <div
-                            className="mt-0.5 truncate text-[12px]"
-                            style={{ color: active ? 'var(--text-primary)' : 'var(--text-secondary)' }}
-                          >
-                            {item.description}
-                          </div>
-                          {item.result && (
-                            <div className="mt-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                              {trial?.graderResults.length ?? 0} 项判定 · {item.result.avgDurationMs} ms
-                            </div>
-                          )}
-                        </div>
-                      </ActionButton>
-
-                      <ActionButton
-                        variant="plain"
-                        title={`单独运行 ${item.id}`}
-                        aria-label={`单独重跑 ${item.id}`}
-                        disabled={runningTarget !== null}
-                        onClick={() => void runEval([item.id])}
-                        className="min-h-0 shrink-0 rounded-md border-0 bg-transparent p-1.5"
-                        style={{ color: liveProgress?.currentCaseId === item.id ? 'var(--accent)' : 'var(--text-muted)' }}
-                      >
-                        <RotateCcw size={12} className={liveProgress?.currentCaseId === item.id ? 'animate-spin' : undefined} />
-                      </ActionButton>
-                    </div>
-                  )
-                })
-              )}
-            </div>
-          </div>
-
-          {/* 右栏：三标签审卷台 + 完整审阅闭环 + 复制诊断包 */}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:h-full">
-            {!activeCase ? (
-              <div className="p-6">
-                <EmptyState
-                  variant="minimal"
-                  title="未选中评测题目"
-                  description="在左侧选择任意题目查看题面与判据，或点击右上角「运行整套」开始验收。"
-                />
-              </div>
-            ) : (
-              <div className="scrollbar-stable min-h-0 flex-1 overflow-y-auto px-5 py-4 space-y-3.5">
-                {/* 题头与操作按钮 */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {activeCase.result ? (
-                        <Badge tone={activeCase.result.pass ? 'success' : 'danger'}>
-                          {activeCase.result.pass ? '通过' : '失败'}
-                        </Badge>
-                      ) : (
-                        <Badge tone="neutral">未测</Badge>
-                      )}
-                      <h3 className="m-0 text-[14.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                <div className="scrollbar-hover min-h-0 flex-1 overflow-y-auto px-6 py-5 space-y-4">
+                  {/* 题头：大标题 + 柔和胶囊标签 + 右侧动作（对齐「提示词」右栏顶栏） */}
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <h3 className="m-0 text-[15px] font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
                         {activeCase.id} · {activeCase.description}
                       </h3>
-                    </div>
-                    <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                      难度：{DIFFICULTY_LABEL[activeCase.difficulty]}
-                      {activeCase.result
-                        ? ` · ${activeCase.model ?? ''} · 耗时 ${activeCase.result.avgDurationMs} ms`
-                        : ' · 尚未运行'}
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <ActionButton
-                      size="sm"
-                      variant="plain"
-                      title="复制题目、System Prompt、实际回复与判定依据，便于直接贴给 AI 排查"
-                      onClick={() => void handleCopyDiagnostic()}
-                    >
-                      {copiedDiag ? <Check size={12} /> : <Copy size={12} />}
-                      <span>{copiedDiag ? '已复制' : '复制诊断包'}</span>
-                    </ActionButton>
-                    <ActionButton
-                      size="sm"
-                      variant="default"
-                      disabled={runningTarget !== null}
-                      onClick={() => void runEval([activeCase.id])}
-                    >
-                      <span>{runningTarget === activeCase.id ? '运行中…' : activeCase.result ? '重跑此题' : '运行此题'}</span>
-                    </ActionButton>
-                  </div>
-                </div>
-
-                {/* 三标签切换 */}
-                <div className="flex gap-4 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                  {([
-                    ['dialogue', '对话与结论'],
-                    ['criteria', `判定依据 (${graderCount})`],
-                    ['raw', '原始数据'],
-                  ] as const).map(([key, label]) => (
-                    <ActionButton
-                      key={key}
-                      variant="plain"
-                      onClick={() => setDetailTab(key)}
-                      className="rounded-none border-0 bg-transparent px-0.5 py-2 text-[12.5px] hover:bg-transparent"
-                      style={{
-                        fontWeight: detailTab === key ? 600 : 400,
-                        borderBottom: detailTab === key ? '2px solid var(--accent)' : '2px solid transparent',
-                        color: detailTab === key ? 'var(--text-primary)' : 'var(--text-muted)',
-                      }}
-                    >
-                      {label}
-                    </ActionButton>
-                  ))}
-                </div>
-
-                {/* 标签 1：对话与结论 */}
-                <div hidden={detailTab !== 'dialogue'} className={detailTab === 'dialogue' ? 'flex flex-col gap-3' : 'hidden'}>
-                  {displayMessages.length > 0 && (
-                    <div data-testid="unified-case-prompt-preview" className="space-y-2">
-                      <div className="text-[11.5px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                        测试输入对话
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {activeCase.result ? (
+                          <Badge tone={activeCase.result.pass ? 'success' : 'danger'}>
+                            {activeCase.result.pass ? '通过' : '失败'}
+                          </Badge>
+                        ) : (
+                          <Badge tone="neutral">未测</Badge>
+                        )}
+                        <Badge tone="neutral">{DIFFICULTY_LABEL[activeCase.difficulty]}</Badge>
+                        {activeCase.result && (
+                          <span className="ml-1 tabular-nums text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                            {activeCase.model ?? ''}{activeCase.model ? ' · ' : ''}{activeCase.result.avgDurationMs} ms
+                          </span>
+                        )}
                       </div>
-                      {displayMessages.map((msg, idx) => (
-                        <div
-                          key={idx}
-                          className="rounded-lg border px-3.5 py-2.5"
-                          style={{
-                            background: 'var(--card-bg)',
-                            borderColor: 'var(--border-subtle)',
-                            borderLeftWidth: '2.5px',
-                            borderLeftColor: msg.role === 'user' ? 'var(--accent)' : 'var(--border-color)',
-                          }}
-                        >
-                          <div className="mb-1 text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                            {msg.role === 'user' ? '用户提问' : msg.role === 'assistant' ? '历史助手回复' : msg.role}
-                          </div>
-                          <pre
-                            className="m-0 whitespace-pre-wrap break-words font-sans text-[12.5px] leading-relaxed"
-                            style={{ color: 'var(--text-primary)' }}
-                          >
-                            {msg.content}
-                          </pre>
-                        </div>
-                      ))}
                     </div>
-                  )}
 
-                  {displaySystemPrompt && (
-                    <details
-                      className="rounded-xl border px-3.5 py-2.5 text-[12px]"
-                      style={{ borderColor: 'var(--border-subtle)' }}
-                    >
-                      <summary className="cursor-pointer select-none font-medium" style={{ color: 'var(--text-secondary)' }}>
-                        System Prompt（{displaySystemPrompt.length} 字）{displayToolNames.length > 0 ? ` · 工具：${displayToolNames.join(', ')}` : ''}
-                      </summary>
-                      <pre
-                        className="scrollbar-stable mt-2 mb-0 max-h-[280px] overflow-y-auto whitespace-pre-wrap break-words font-sans text-[11.5px] leading-relaxed"
-                        style={{ color: 'var(--text-secondary)' }}
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <ActionButton
+                        size="sm"
+                        variant="plain"
+                        className="h-8 gap-1.5"
+                        title="复制题目、System Prompt、实际回复与判定依据"
+                        onClick={() => void handleCopyDiagnostic()}
                       >
-                        {displaySystemPrompt}
-                      </pre>
-                    </details>
-                  )}
-
-                  {!activeTrial ? (
-                    <div
-                      className="rounded-xl border border-dashed px-3.5 py-3 text-[12.5px]"
-                      style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
-                    >
-                      尚未运行此题。点击右上角「运行此题」或顶部「运行整套」，即可用当前模型与角色真实作答并判分。
+                        {copiedDiag ? <Check size={12} /> : <Copy size={12} />}
+                        <span>{copiedDiag ? '已复制' : '复制诊断包'}</span>
+                      </ActionButton>
+                      <ActionButton
+                        size="sm"
+                        variant="default"
+                        className="h-8"
+                        disabled={runningTarget !== null}
+                        onClick={() => void runEval([activeCase.id])}
+                      >
+                        <span>{runningTarget === activeCase.id ? '运行中…' : activeCase.result ? '重跑此题' : '运行此题'}</span>
+                      </ActionButton>
                     </div>
-                  ) : (
-                    <>
+                  </div>
+
+                  {/* 三标签切换：与「提示词」统一的柔和胶囊，彻底告别翘边底线 */}
+                  <div className="flex items-center gap-1">
+                    {([
+                      ['dialogue', '对话与结论'],
+                      ['criteria', `判定依据 (${graderCount})`],
+                      ['raw', '原始数据'],
+                    ] as const).map(([key, label]) => {
+                      const active = detailTab === key
+                      return (
+                        <ActionButton
+                          key={key}
+                          size="sm"
+                          variant="plain"
+                          onClick={() => setDetailTab(key)}
+                          className="rounded-[var(--radius-control)]"
+                          style={active
+                            ? { background: 'var(--accent-subtle)', color: 'var(--accent-fg)', fontWeight: 500 }
+                            : { color: 'var(--text-muted)' }}
+                        >
+                          {label}
+                        </ActionButton>
+                      )
+                    })}
+                  </div>
+
+                  {/* 标签 1：对话与结论 */}
+                  <div hidden={detailTab !== 'dialogue'} className={detailTab === 'dialogue' ? 'flex flex-col gap-3.5' : 'hidden'}>
+                    {displayMessages.length > 0 && (
                       <div
-                        className="rounded-xl px-3.5 py-3"
-                        style={{ background: 'var(--bg-secondary)' }}
+                        data-testid="unified-case-prompt-preview"
+                        className="rounded-[var(--radius-md)] border px-4 py-3.5 space-y-3"
+                        style={{ background: 'var(--bg-secondary)', borderColor: 'var(--border-subtle)' }}
                       >
-                        <div className="mb-1.5 flex items-center justify-between text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                          <span>Agent 实际回复</span>
-                          {activeTrial.toolCalls.length > 0 && (
-                            <span className="tabular-nums">工具调用：{activeTrial.toolCalls.join(', ')}</span>
-                          )}
-                        </div>
-                        <pre
-                          className="m-0 whitespace-pre-wrap break-words font-sans text-[13px] leading-relaxed"
-                          style={{ color: 'var(--text-primary)' }}
-                        >
-                          {activeTrial.agentTexts.join('\n\n') || '（无可见文本回复）'}
-                        </pre>
-                      </div>
-
-                      {activeTrial.error && (
-                        <div className="text-[12px]" style={{ color: 'var(--danger, #dc2626)' }}>
-                          运行错误：{activeTrial.error}
-                        </div>
-                      )}
-
-                      {/* Inline 人工审阅条 */}
-                      {activeCase.reviewSourceFile && (
-                        <div
-                          data-testid="unified-inline-review"
-                          className="space-y-2.5 rounded-xl border p-3 text-[12px]"
-                          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>人工审阅</span>
-                              {activeReview ? (
-                                <Badge tone={VERDICT_META[activeReview.verdict].tone}>
-                                  {VERDICT_META[activeReview.verdict].label}
-                                </Badge>
-                              ) : (
-                                <span style={{ color: 'var(--text-muted)' }}>未审阅</span>
-                              )}
+                        {displayMessages.map((msg, idx) => (
+                          <div
+                            key={idx}
+                            className={idx > 0 ? 'border-t pt-3' : ''}
+                            style={idx > 0 ? { borderColor: 'var(--border-subtle)' } : undefined}
+                          >
+                            <div className="mb-1 text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                              {msg.role === 'user' ? '用户提问' : msg.role === 'assistant' ? '历史助手回复' : msg.role}
                             </div>
-                            <div className="flex items-center gap-1.5">
-                              {([
-                                ['pass', '通过'],
-                                ['revise', '需要修改'],
-                                ['uncertain', '无法判断'],
-                              ] as const).map(([verdict, label]) => (
-                                <ActionButton
-                                  key={verdict}
-                                  size="sm"
-                                  variant={activeReview?.verdict === verdict ? 'solid' : 'default'}
-                                  tone={activeReview?.verdict === verdict ? 'accent' : 'neutral'}
-                                  disabled={reviewSaving}
-                                  onClick={() => void saveReview(activeCase.id, activeCase.reviewSourceFile!, 0, verdict)}
-                                >
-                                  {label}
-                                </ActionButton>
-                              ))}
-                            </div>
+                            <pre
+                              className="m-0 whitespace-pre-wrap break-words font-sans text-[13px] leading-relaxed"
+                              style={{ color: 'var(--text-primary)' }}
+                            >
+                              {msg.content}
+                            </pre>
                           </div>
+                        ))}
+                      </div>
+                    )}
 
-                          <div className="flex items-center gap-2">
-                            <TextField
-                              appearance="outlined"
-                              aria-label="人工审阅备注"
-                              value={reviewNotesDraft}
-                              onChange={(e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setReviewNotesDraft(e.target.value)}
-                              placeholder="补充审阅备注（例如：哪句话出戏、为什么需要改）…"
-                              className="h-8 flex-1 rounded-lg px-2.5 text-[12px]"
-                            />
-                            {activeReview && reviewNotesDraft.trim() !== (activeReview.notes ?? '').trim() && (
-                              <ActionButton
-                                size="sm"
-                                variant="default"
-                                disabled={reviewSaving}
-                                onClick={() => void saveReview(activeCase.id, activeCase.reviewSourceFile!, 0, activeReview.verdict, reviewNotesDraft)}
-                              >
-                                保存备注
-                              </ActionButton>
+                    {displaySystemPrompt && (
+                      <details
+                        className="rounded-[var(--radius-md)] border px-4 py-2.5 text-[12px]"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      >
+                        <summary className="cursor-pointer select-none font-medium" style={{ color: 'var(--text-secondary)' }}>
+                          System Prompt（{displaySystemPrompt.length} 字）{displayToolNames.length > 0 ? ` · 工具：${displayToolNames.join(', ')}` : ''}
+                        </summary>
+                        <pre
+                          className="mt-2.5 mb-0 whitespace-pre-wrap break-words font-sans text-[12px] leading-relaxed"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {displaySystemPrompt}
+                        </pre>
+                      </details>
+                    )}
+
+                    {activeTrial && (
+                      <>
+                        <div
+                          className="rounded-[var(--radius-md)] border px-4 py-3.5"
+                          style={{ background: 'var(--bg-secondary)', borderColor: 'var(--border-subtle)' }}
+                        >
+                          <div className="mb-1.5 flex items-center justify-between text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                            <span>Agent 实际回复</span>
+                            {activeTrial.toolCalls.length > 0 && (
+                              <span className="tabular-nums">工具调用：{activeTrial.toolCalls.join(', ')}</span>
                             )}
                           </div>
+                          <pre
+                            className="m-0 whitespace-pre-wrap break-words font-sans text-[13px] leading-relaxed"
+                            style={{ color: 'var(--text-primary)' }}
+                          >
+                            {activeTrial.agentTexts.join('\n\n') || '（无可见文本回复）'}
+                          </pre>
                         </div>
-                      )}
-                    </>
-                  )}
-                </div>
+
+                        {activeTrial.error && (
+                          <div className="text-[12px]" style={{ color: 'var(--danger, #dc2626)' }}>
+                            运行错误：{activeTrial.error}
+                          </div>
+                        )}
+
+                        {/* Inline 人工审阅条 */}
+                        {activeCase.reviewSourceFile && (
+                          <div
+                            data-testid="unified-inline-review"
+                            className="space-y-2.5 rounded-[var(--radius-md)] border p-3.5 text-[12px]"
+                            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>人工审阅</span>
+                                {activeReview ? (
+                                  <Badge tone={VERDICT_META[activeReview.verdict].tone}>
+                                    {VERDICT_META[activeReview.verdict].label}
+                                  </Badge>
+                                ) : (
+                                  <span style={{ color: 'var(--text-muted)' }}>未审阅</span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                {([
+                                  ['pass', '通过'],
+                                  ['revise', '需要修改'],
+                                  ['uncertain', '无法判断'],
+                                ] as const).map(([verdict, label]) => (
+                                  <ActionButton
+                                    key={verdict}
+                                    size="sm"
+                                    variant={activeReview?.verdict === verdict ? 'solid' : 'default'}
+                                    tone={activeReview?.verdict === verdict ? 'accent' : 'neutral'}
+                                    disabled={reviewSaving}
+                                    onClick={() => void saveReview(activeCase.id, activeCase.reviewSourceFile!, 0, verdict)}
+                                  >
+                                    {label}
+                                  </ActionButton>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <TextField
+                                appearance="outlined"
+                                aria-label="人工审阅备注"
+                                value={reviewNotesDraft}
+                                onChange={(e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setReviewNotesDraft(e.target.value)}
+                                placeholder="补充审阅备注（例如：哪句话出戏、为什么需要改）…"
+                                className="h-8 flex-1 rounded-[var(--radius-control)] px-2.5 text-[12px]"
+                              />
+                              {activeReview && reviewNotesDraft.trim() !== (activeReview.notes ?? '').trim() && (
+                                <ActionButton
+                                  size="sm"
+                                  variant="default"
+                                  disabled={reviewSaving}
+                                  onClick={() => void saveReview(activeCase.id, activeCase.reviewSourceFile!, 0, activeReview.verdict, reviewNotesDraft)}
+                                >
+                                  保存备注
+                                </ActionButton>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
 
                 {/* 标签 2：判定依据 */}
                 <div hidden={detailTab !== 'criteria'} className={detailTab === 'criteria' ? 'flex flex-col gap-2' : 'hidden'}>
@@ -1341,17 +1404,18 @@ export function UnifiedEvalWorkbench({
                 {/* 标签 3：原始数据 */}
                 <div hidden={detailTab !== 'raw'} className={detailTab === 'raw' ? 'block' : 'hidden'}>
                   <pre
-                    className="m-0 overflow-x-auto rounded-xl p-3 font-mono text-[11px] leading-relaxed"
-                    style={{ background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                    className="m-0 overflow-x-auto rounded-[var(--radius-md)] border p-3.5 font-mono text-[11px] leading-relaxed"
+                    style={{ background: 'var(--bg-secondary)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
                   >
                     {JSON.stringify(activeTrial ?? casePreview ?? activeCase, null, 2)}
                   </pre>
                 </div>
               </div>
             )}
+            </SurfaceCard>
           </div>
-        </SurfaceCard>
-      )}
+        )
+      })()}
 
       {/* 裁判标准只读浮层：直接消费生产注册表中的 eval-judge 资产，零复制 */}
       {judgeOpen && (
