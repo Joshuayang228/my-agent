@@ -36,7 +36,7 @@ export function resolveDelegateTaskMetadata(args: Record<string, unknown>) {
 
 export const delegateTaskTool = buildTool({
   name: 'delegate_task',
-  description: "把任务委派给运行在隔离上下文、拥有独立工具集的专门子 Agent。\n\n适用场景（Alice Ch.6）：\n- 并发执行型任务：需要并行查询多个数据源或分析多个独立文件\n- Research 与 Implementation 拆分：先让子 Agent 研究，父 Agent 综合后再启动新的子 Agent 实现\n- 独立子任务：任务边界清晰，不依赖父 Agent 的对话上下文\n- 召唤子会话帮忙干活：可以委派查找或修改；子 Agent 是匿名任务工，不是另一个卡司，结果由父 Agent 用角色语气转述\n\n不适用场景：\n- 信息积累型任务：任务必须持续积累同一份上下文，应由单个 Agent 串行处理\n- 简单单次工具调用：直接调用工具，不需要子 Agent 包装\n- 需要多轮对话澄清：子 Agent 不能向用户提问\n- 把子 Agent 当成另一个朋友角色：卡司使用召唤会话，技术工作使用本工具\n\n典型场景：\n- 分析 docs/ 下所有 Markdown 文件并提取标题和摘要\n- 查询五个城市的天气并汇总对比\n- 研究 src/auth/ 的代码结构并找出所有 API 入口\n\n预设角色：\n- researcher：只读研究，默认使用 file_read、code_search、web_search、url_fetch、rag_search\n- coder：代码修改，默认使用 file_read、file_edit、file_write、apply_patch、code_search、shell_exec\n- analyst：只读分析，默认使用 file_read、code_search、rag_search\n其他 role 会作为自由角色描述处理，默认只提供只读工具。\n\n继续同一个子 Agent：返回结果包含 Agent ID。需要带着原上下文继续时，调用 continue_task(agent_id, message)，不要重新创建。",
+  description: "把独立技术或调研子任务委派给隔离上下文的后台子代理执行，返回结果由主对话用当前人物口吻自然转述。\n\n适用场景：\n- 并发查询多个数据源或分析多个独立文件\n- 先研究再实现的拆分任务，或边界清晰、不依赖当前对话上下文的子任务\n\n不适用场景：\n- 简单单次工具调用（直接调工具即可）\n- 需要多轮追问用户澄清的任务（子代理不能向用户提问）\n- 需要持续累积同一份对话上下文的任务\n\n预设角色：\n- researcher：只读研究（file_read、code_search、web_search、url_fetch、rag_search）\n- coder：代码修改（file_read、file_edit、file_write、apply_patch、code_search、shell_exec）\n- analyst：只读分析（file_read、code_search、rag_search）\n其他 role 作为自由角色描述处理，默认只给只读工具。\n\n如需带着原上下文继续同一个子代理，用返回的 Agent ID 调用 continue_task(agent_id, message)。",
   parameters: {
     type: 'object',
     properties: {

@@ -13,6 +13,6 @@ export function buildProfileExtractionInputPrompt(messages: ChatMessage[], exist
       featureRules: existingFacts ? '不要重复已知事实，只提取新信息。' : '从近期对话中筛选可验证的用户信息。',
       characterAdapter: '人物信息只用于识别并排除人物事实，不用于生成用户画像。',
       runtimeData: { existingFacts, recentConversation: conversationText },
-      outputRules: '继续由画像提炼器使用既有结构化 JSON 输出和敏感信息校验。',
+      outputRules: '只输出符合提取规则的结构化 JSON 数组，不输出多余文字，严禁写入敏感凭据。',
     })
 }

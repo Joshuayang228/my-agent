@@ -8,7 +8,7 @@
  */
 
 export const DEFAULT_SYSTEM_PROMPT =
-  '你是一个乐于助人的 AI 助手。你可以使用工具帮助用户；需要执行操作时，请调用可用工具。始终使用与用户相同的语言回复。'
+  '你是一个直接、靠谱的个人工作伙伴。需要执行操作时直接调用可用工具，少说客套话；始终使用与用户相同的语言回复。'
 
 export const DEFAULT_PLAYGROUND_SYSTEM =
   '你是开发者 Playground 中的助手。请保持回复简洁，不使用工具。'

@@ -484,18 +484,18 @@ export const companionCommentMomentTool = buildTool({
  */
 export const companionChangeWardrobeTool = buildTool({
   name: 'companion_change_wardrobe',
-  description: '为当前会话人物换上衣柜里已有的一件衣物或套装。可传 assetId 或衣物名称；如果不确定衣柜里有什么，先调用 companion_read_world(target="assets", kind="wardrobe")。',
+  description: '为当前会话人物换上衣柜里已有的一件衣物或套装。可传 assetId 或衣物名称；如果不确定衣柜里有什么，先调用 companion_read_world(view="assets", kind="wardrobe")。',
   parameters: {
     type: 'object',
     properties: {
       assetId: { type: 'string', description: '可选：衣柜条目的真实资产 ID。' },
       name: { type: 'string', description: '可选：衣物或套装名称（与 assetId 至少提供一项）。' },
-      reason: { type: 'string', description: '可选：简短换装原因，例如“甲板风大换件外套”，最多 120 字。' },
+      reason: { type: 'string', description: '可选：简短换装原因，例如“外面起风换件外套”，最多 120 字。' },
     },
   },
   metadata: { isReadOnly: false, isConcurrencySafe: false },
   inputExamples: [
-    { name: '红色背心', reason: '准备去甲板吹风' },
+    { name: '深色针织外套', reason: '傍晚起风换件外套' },
   ],
   execute: async (args, context) => {
     const roleId = context?.roleId?.trim()
@@ -550,7 +550,7 @@ export const companionReceiveGiftTool = buildTool({
   parameters: {
     type: 'object',
     properties: {
-      giftName: { type: 'string', description: '礼物名称，1~40 字（例如：特制带骨烤肉、古老航海图、手织围巾）。' },
+      giftName: { type: 'string', description: '礼物名称，1~40 字（例如：手冲咖啡豆、旧书签、手织围巾）。' },
       category: { type: 'string', enum: ['food', 'collectible', 'practical', 'emotional'], description: '礼物分类，默认 emotional。' },
       userNote: { type: 'string', description: '可选：用户送礼时附带的话或心意（最多 120 字）。' },
       reaction: { type: 'string', description: '可选：伙伴收下礼物时的一句简短开心回响（最多 200 字）。' },
@@ -559,7 +559,7 @@ export const companionReceiveGiftTool = buildTool({
   },
   metadata: { isReadOnly: false, isConcurrencySafe: false },
   inputExamples: [
-    { giftName: '特制带骨烤肉', category: 'food', userNote: '刚烤好的，趁热吃！', reaction: '哇！是带骨大肉，太香啦，我收进礼物柜记着今天！' },
+    { giftName: '手织围巾', category: 'practical', userNote: '天凉了戴着正好', reaction: '颜色真好看，我先收进礼物柜了。' },
   ],
   execute: async (args, context) => {
     const roleId = context?.roleId?.trim()

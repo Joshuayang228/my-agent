@@ -27,7 +27,7 @@ const VALID_STEP_STATUSES = new Set<TaskStep['status']>(['in_progress', 'done', 
 
 export const taskPlanTool = buildTool({
   name: 'task_plan',
-  description: "管理复杂多步骤请求的结构化任务计划。计划会持久化到数据库，应用重启后仍然保留。\n\n操作：\n- create：使用总体目标和步骤创建计划；请求包含 3 个及以上独立步骤时使用\n- status：查看当前计划进度\n- update：把步骤标记为 in_progress、done 或 skipped，并可记录结果\n- clear：任务完成后清除当前计划\n\n开始复杂任务前必须先创建计划，并在执行过程中持续更新步骤状态。",
+  description: "管理多步骤工程、调研或多文件改动任务的结构化计划（持久化到数据库，应用重启后保留）。普通闲聊或轻量连调无需使用。\n\n操作：\n- create：设定总体目标与步骤列表\n- status：查看当前计划进度\n- update：把步骤标记为 in_progress、done 或 skipped，并可记录结果\n- clear：任务完成后清除当前计划",
   parameters: {
     type: 'object',
     properties: {
@@ -130,26 +130,26 @@ export const taskPlanTool = buildTool({
 })
 
 function formatPlan(plan: TaskPlan): string {
-  const statusIcon = { pending: '⬜', in_progress: '🔄', done: '✅', skipped: '⏭️' }
+  const statusTag = { pending: '[pending]', in_progress: '[in_progress]', done: '[done]', skipped: '[skipped]' }
   const done = plan.steps.filter(s => s.status === 'done').length
   const total = plan.steps.length
 
   const lines = [
-    `📋 计划： ${plan.goal}`,
+    `计划：${plan.goal}`,
     `进度：${done}/${total} 步已完成`,
     '',
     ...plan.steps.map(s => {
-      let line = `${statusIcon[s.status]} 步骤 ${s.id}： ${s.description}`
-      if (s.result) line += `\n   → ${s.result}`
+      let line = `${statusTag[s.status]} 步骤 ${s.id}：${s.description}`
+      if (s.result) line += `\n   结果：${s.result}`
       return line
     }),
   ]
 
   if (done === total && total > 0) {
-    lines.push('', '🎉 所有步骤均已完成！')
+    lines.push('', '所有步骤均已完成。')
   } else {
     const next = plan.steps.find(s => s.status === 'pending')
-    if (next) lines.push('', `下一步：步骤 ${next.id}—— ${next.description}`)
+    if (next) lines.push('', `下一步：步骤 ${next.id} — ${next.description}`)
   }
 
   return lines.join('\n')

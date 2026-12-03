@@ -21,11 +21,11 @@ export function buildHostCarePrompt(input: HostCarePromptInput): string {
     input.kind === 'fatigue_break'
       ? `用户已经连续盯着屏幕忙了约 ${input.continuousActiveMinutes} 分钟。随口提醒对方起来活动一下、喝口水或喘口气，不要像健康闹钟一样念经。`
       : input.kind === 'late_night_sleep'
-        ? '现在已经很晚了，用户还在忙。轻声但实在地劝对方差不多收尾去睡，不说教、不端长辈架子。'
+        ? '现在已经很晚了，用户还在忙。按角色平时的口吻实在地劝对方差不多收尾去睡，不说教、不端长辈架子。'
         : '用户离开一会儿刚回来。顺口打个招呼，轻松自然，不夸张客套。'
 
   return composeFeaturePrompt('hostCare', {
-    platformRules: '完全以角色第一人称口语表达；真诚、自然、不油腻，禁止命令口吻、打卡闹钟腔或客服式模板关怀。',
+    platformRules: '完全以角色第一人称口语表达；像熟人随口递来的一句实在提醒，禁止命令口吻、打卡闹钟腔或客服式模板关怀。',
     featureRules: `情境：${kindHint}\n` +
       '1. 篇幅 25-75 字，像坐旁边的熟人随口递来的一句实在提醒；\n' +
       '2. 附带一个顺手能做的小动作建议（如“站起来晃两圈”“喝口水”“合上电脑去睡”）。',

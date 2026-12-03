@@ -28,7 +28,7 @@ export function buildChatResonancePrompt(input: ChatResonanceInput): string {
       '  "title": "心愿或意向标题（简短明确，2-20字）",\n' +
       '  "targetName": "核心实体或作品名称（如书名、歌名、美食名、地点名，1-30字）",\n' +
       '  "userQuote": "触发此心愿的用户原话关键句（1-100字）",\n' +
-      '  "reason": "人物对此感兴趣/想尝试的心理动机（符合人物语气口吻，10-80字）"\n' +
+      '  "reason": "角色为什么想试试这件事（用角色平时口吻，一两句大白话，10-80字）"\n' +
       '}\n' +
       '若 hasResonance 为 false，其他字段可为空。不要添加任何 markdown 代码块或额外文字。',
   })

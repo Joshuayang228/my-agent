@@ -10,10 +10,17 @@ import { MOMENT_TEXT_MAX, SUMMARY_MAX_CHARS, SLOT_COUNT_MIN, SLOT_COUNT_MAX, TEX
 import { MUTABLE_MAX_CHARS } from '../companion/growth/mutable-validate'
 import { composeFeaturePrompt } from './composition'
 
+const BEHAVIOR_FEATURE_RULES: Record<'momentPolish' | 'dayScript' | 'catchup' | 'reflection', string> = {
+  momentPolish: '基于下面给出的真实活动事实，写一句角色随手发的朋友圈动态。',
+  dayScript: '基于角色生活世界与近期线索，编排这一天的日常行程。',
+  catchup: '把暂停期间到最近几天的生活衔接成一段简短概况。',
+  reflection: '结合近期对话和反馈，判断是否需要小幅微调默认表达习惯。',
+}
+
 function layeredBehaviorFacts(key: 'momentPolish' | 'dayScript' | 'catchup' | 'reflection', facts: string, characterAdapter: string, outputRules: string): string {
   return composeFeaturePrompt(key, {
-    platformRules: '只使用已确认事实；人物适配不能改变平台安全、生命周期和输出校验边界。',
-    featureRules: '运行该伙伴功能，保留事实约束并遵守结构化输出协议。',
+    platformRules: '只使用已确认事实，不编造额外行程或身份，严格按输出格式返回。',
+    featureRules: BEHAVIOR_FEATURE_RULES[key],
     characterAdapter,
     runtimeData: { facts },
     outputRules,
@@ -49,18 +56,15 @@ export function buildPolishPrompt(input: {
 - 地点：${input.location || '（无）'}
 - 着装：${input.outfit || '（无）'}
 - 在读：${input.book || '（无）'}
-规则底稿：${input.ruleText}${input.lifeContext?.trim() ? `\n\n近期生活与关系上下文（只作语气与避重参考，不得编造新行程）：\n${input.lifeContext.trim()}` : ''}
-
-人设语气参考（勿写成对白）：
-${input.voiceHint || '（无）'}`,
-      `人物语气：${input.voiceHint || '（无）'}\n功能适配：${input.behaviorPrompt || '（无）'}`,
+规则底稿：${input.ruleText}${input.lifeContext?.trim() ? `\n\n近期生活与关系上下文（只作语气与避重参考，不得编造新行程）：\n${input.lifeContext.trim()}` : ''}`,
+      `人物语气（勿写成对白）：${input.voiceHint || '（无）'}\n功能适配：${input.behaviorPrompt || '（无）'}`,
       `只输出一句中文动态，不要 JSON；总长不超过 ${MOMENT_TEXT_MAX} 字。`,
     ),
     output: { format: `硬性要求：
 1. 只输出一句中文动态，不要 JSON、不要引号包裹、不要话题标签堆砌
 2. 总长不超过 ${MOMENT_TEXT_MAX} 字；必须能看出上述活动或地点
 3. 禁止发明新地点、新约会、新人物；禁止「正在打字」类元叙述
-4. 像真人随手发的朋友圈，带一点生活体温；禁止鸡汤、播音腔、AI 总结味或连串感叹号` },
+4. 像真人随手发的朋友圈，大白话、有细节；禁止鸡汤、播音腔、AI 总结味或连串感叹号` },
   })
 }
 
@@ -84,18 +88,15 @@ export function buildCatchupLlmPrompt(input: {
 - 暂停起：${input.from}
 - 概况带过：${input.from}～${input.gapEnd}（约 ${input.gapDays} 个日历日，未逐日生成）
 - 近窗已细补：${input.gapEnd}～${input.until}
-- 居所参考：${input.home || '未设定'}
-
-人设语气参考（勿写成对白）：
-${input.voiceHint || '（无）'}`,
-      `人物语气：${input.voiceHint || '（无）'}\n功能适配：${input.behaviorPrompt || '（无）'}`,
+- 居所参考：${input.home || '未设定'}`,
+      `人物语气（勿写成对白）：${input.voiceHint || '（无）'}\n功能适配：${input.behaviorPrompt || '（无）'}`,
       `只输出一段中文概况；总长不超过 ${SUMMARY_MAX_CHARS} 字。`,
     ),
     output: { format: `硬性要求：
-1. 只输出一段中文概况（可含一句氛围），不要 JSON、不要列表、不要标题
-2. 总长不超过 ${SUMMARY_MAX_CHARS} 字；必须体现「中间一段以概况带过、近几天已接上」
+1. 只输出一段中文概况，不要 JSON、不要列表、不要标题
+2. 总长不超过 ${SUMMARY_MAX_CHARS} 字；前一段用一两句粗略带过，重点落回最近几天接上的日常
 3. 禁止伪造「此刻正在发生」的具体约会/对话；不要写精确钟点行程
-4. 不要抄写 PROTECTED 长文或发明新身份` },
+4. 不要把人物设定照搬成自我介绍，也不要发明新身份` },
   })
 }
 
@@ -113,12 +114,9 @@ export function buildLlmPrompt(input: {
     character: input.character ?? { id: input.roleId, name: input.roleName, description: '', protected: '', growth: '', voice: input.voiceHint },
     behavior: { key: PROMPT_BEHAVIOR_IDS.dayScript, purpose: '一日生活剧本', characterSupplement: input.behaviorPrompt },
     facts: layeredBehaviorFacts('dayScript', `日期：${input.date}
-人设语气参考（勿写成对白，只影响活动气质）：
-${input.voiceHint || '（无）'}
-
 人物与默认世界参考（只用于保持生活连续性，不要逐条复述）：
-${input.characterHint || '（无）'}${input.lifeContext?.trim() ? `\n\n近期生活与现实连续性线索（体现跨天因果与连贯生活，自然融入今日活动，勿机械复述）：\n${input.lifeContext.trim()}` : ''}`,
-      `人物语气：${input.voiceHint || '（无）'}\n功能适配：${input.behaviorPrompt || '（无）'}`,
+${input.characterHint || '（无）'}${input.lifeContext?.trim() ? `\n\n近期生活与现实线索（自然衔接前几天的事，勿机械复述）：\n${input.lifeContext.trim()}` : ''}`,
+      `人物语气（只影响活动气质，勿写成对白）：${input.voiceHint || '（无）'}\n功能适配：${input.behaviorPrompt || '（无）'}`,
       `只输出符合 schema 的 JSON 日程；slots ${SLOT_COUNT_MIN}～${SLOT_COUNT_MAX} 条。`,
     ),
     output: { format: `要求：

@@ -253,7 +253,7 @@ describe('注册编译请求的模型边界', () => {
     expect(req2.messages[3].content).toContain('社交需求58/100')
     expect(req2.messages[3].content).toContain('召回记忆 B')
     expect(req2.messages[3].content).toContain('立场 B')
-    expect(req2.messages[3].content).toContain('内心独白冷却')
+    expect(req2.messages[3].content).toContain('不加 `~>` 独白')
     expect(req2.messages[3].content).toContain('[当前时间: 00:52]')
   })
 })

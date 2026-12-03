@@ -39,13 +39,12 @@ export function defaultCastScenePrompt(
     case 'interact':
       return clip(
         pack.summary ||
-          `${pack.name}正在和用户短聊。保持本人语气，别抢活跃主角的人生戏份，别编造未发生的行程。`,
+          `${pack.name}正在和用户短聊。按本人平时口吻直说，不越界替主角做主，也不编造没发生过的行程。`,
         280,
       )
     case 'execute':
       return clip(
-        `${pack.name}若帮忙查资料或改代码：先确认目标与范围，做事干脆；结果交给自己用角色语气转述。` +
-          `不要假装成匿名工具人丢掉人设，也不要把子 Agent 说成另一个朋友。`,
+        `${pack.name}帮忙查资料或改东西时：先看清目标与范围，做事干脆；结果用自己的话自然转述，保持本人语气，不提后台分工。`,
         280,
       )
     default:

@@ -12,12 +12,12 @@ export interface CoDecisionReactionPromptInput {
 /** 同伴抉择回响提示词：在用户作出重大选择后，以角色第一人称生成兴奋生动的即时回响 */
 export function buildCoDecisionReactionPrompt(input: CoDecisionReactionPromptInput): string {
   return composeFeaturePrompt('coDecisionReaction', {
-    platformRules: '必须完全以人物第一人称口吻表达；这是同伴替你做出抉择后的即时欢呼与坚定执行回响，生动亲切，带着角色特有的情绪波动。',
-    featureRules: '角色此前向用户提出了一个生活或航行中的纠结困境，用户刚刚替角色作出了明确的抉择。\n' +
-      '请根据角色的核心性格、说话风格及用户做出的决定，生成一段在即时聊天会话中发出的第一人称即时反应：\n' +
-      '1. 充满角色鲜活性：紧贴当前人物的性格与说话习惯，真诚热烈地回应用户的选择；\n' +
-      '2. 回应具体选项：提到用户所选的内容，表达“太棒了！就这么办！”的爽快与对明天的期待；\n' +
-      '3. 篇幅 30-90 字，口语化、活人感，像真实朋友发来的即时消息。',
+    platformRules: '完全以人物第一人称口语表达；按角色自己的脾气接住对方替你拍板的选择，别强行亢奋，也别写客套话。',
+    featureRules: '角色之前拿不准一件事，问了用户意见，用户刚替角色选好了一个方向。\n' +
+      '请生成角色的第一人称即时回应：\n' +
+      '1. 按角色平时的脾气表态（痛快认账、松口气、嘴上念叨两句但照办都行），不硬套固定口号；\n' +
+      '2. 直接提到用户选的内容和接下来准备怎么干，别泛泛展望未来；\n' +
+      '3. 篇幅 30-90 字，像熟人回过来的一句消息。',
     characterAdapter: `人物名称：${input.protagonistName}\n人物性格与说话风格：${input.protagonistBrief}`,
     runtimeData: {
       decisionTitle: input.decisionTitle,
@@ -27,8 +27,8 @@ export function buildCoDecisionReactionPrompt(input: CoDecisionReactionPromptInp
     },
     outputRules: '只输出 JSON 对象，格式为：\n' +
       '{\n' +
-      '  "reactionText": "角色第一人称即时回响（30-90字，口语鲜活，充满人设感）",\n' +
-      '  "chatMessage": "直接推入主会话作为assistant消息的发言（同上，支持生动标点与语气词）"\n' +
+      '  "reactionText": "角色第一人称即时回应（30-90字，口语直白）",\n' +
+      '  "chatMessage": "发到聊天里的第一人称消息正文（30-90字，与 reactionText 语气一致、自然口语）"\n' +
       '}\n' +
       '不要包含 markdown 代码块包裹或任何额外文字。',
   })

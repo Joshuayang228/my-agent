@@ -1,5 +1,7 @@
 # 项目进度
 
+全量人物世界提示词、配角 Role Pack 与通用工具提示词去 AI 味清理（2026-12-03）：完成 11 个人物世界功能 Prompt（`replan-slots`、`keepsake-gift`、`co-decision-reaction`、`nightly-reflection`、`companion-behaviors`、`vulnerability-reaction`、`host-care`、`gift-reaction`、`spontaneous-impulse`、`chat-resonance`、`cast/scene-prompts`）、4 位草帽团配角 Role Pack（索隆/娜美/乌索普/山治 8 份 `.md`）及 12 份通用管线与工具描述（`compiler`、`texts`、`composition`、`profile-extraction`、`runtime-context`、`agent-behaviors`、`task-plan`、`delegate-task`、`continue-task`、`companion-life`、`companion-app-icon`、`image-generate`）系统性去 AI 味与去重减负；同步修复 `companion_change_wardrobe` 工具说明中 `companion_read_world` 参数名误写（`target` → `view`），并更新 4 份受影响的旧文案单元测试断言，全量单测、门禁与 `vite build` 全部通过。
+
 路飞提示词去 AI 味精修与公共编译器约束修复（2026-12-03）：基于本地真实对话/日记样本与 `qu-ai-wei` 八大模式族，精修路飞 Role Pack 7 个核心文件（去重安全兜底念经、去除文艺忧郁散文腔与心理侧写、禁用对称兜底结尾和 1-2-3 客服问卷，恢复 19 岁直率少年船长声口）；修复 `prompts/compiler.ts` 内心独白（`~>`）偶发泄露「本轮不写」占位文本与 `世界状态切片` 寒暄时机械复读当前日程槽位的问题，并在 `prompts/inner-thought.ts` 禁止「今天没什么大事，就是觉得挺好/真好」式日记模板收尾。
 
 质量验收工作台四大闭环补齐（2026-12-03）：落地 `pass^k`（1/3/5 次）稳定性开关与多轮 Trial 切换胶囊、对比视图整套/单题范围隔离、左栏「分歧 N」人机分歧校准筛选与一致率摘要，以及质量页原地新建 / 编辑 / 删除 `evals/custom/*.json` 自定义题闭环（四处同步新增 `debug:eval-unified-case-get` / `debug:eval-unified-case-delete`）；「工具干活 + 保持活人感」交叉题库扩展登记至 `docs/wishlist.md`（`WISH-049`）。

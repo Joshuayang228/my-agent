@@ -23,7 +23,7 @@ export function buildGiftReactionPrompt(input: GiftReactionPromptInput): string 
     input.affinity === 'favorite'
       ? '正好戳中角色最喜欢的东西，一眼就藏不住高兴'
       : input.affinity === 'liked'
-        ? '角色很喜欢这份礼物，心里暖暖的'
+        ? '角色挺合心意、真心高兴'
         : '角色觉得有点意外或新鲜，但很领情这份心意'
 
   return composeFeaturePrompt('giftReaction', {
@@ -42,7 +42,7 @@ export function buildGiftReactionPrompt(input: GiftReactionPromptInput): string 
     outputRules: '只输出 JSON 对象，格式为：\n' +
       '{\n' +
       '  "reactionText": "第一人称收到礼物的自然回应（25-85字）",\n' +
-      '  "emotion": "简短情绪词（2-6字，如 开心、惊喜、暖心）"\n' +
+      '  "emotion": "简短情绪词（2-6字，如 开心、意外、挺受用）"\n' +
       '}\n' +
       '不要包含 markdown 代码块包裹或任何额外文字。',
   })

@@ -14,7 +14,7 @@ export interface SpontaneousImpulseInput {
 export function buildSpontaneousImpulsePrompt(input: SpontaneousImpulseInput): string {
   const kind = input.topicKind || 'casual'
   const kindDesc = kind === 'activity'
-    ? '眼前正在做的事顺手勾起了分享欲'
+    ? '眼前正在做的事正好想顺口跟对方提一句'
     : kind === 'vitals'
     ? '此刻精力或心情状态带来的随口念头'
     : kind === 'adventure'
@@ -22,10 +22,10 @@ export function buildSpontaneousImpulsePrompt(input: SpontaneousImpulseInput): s
     : '日常里忽然闪过的小念头'
 
   return composeFeaturePrompt('spontaneousImpulse', {
-    platformRules: '完全用角色第一人称口语表达，像熟人突然想到一件事随手发来的微信消息；禁止客服礼貌套话、播音腔、连串感叹号或刻意演戏。',
+    platformRules: '完全用角色第一人称口语表达，像熟人突然想到一件事随手发来的消息；禁止客服礼貌套话、播音腔、连串感叹号或刻意演戏。',
     featureRules: `角色此刻在自己的生活里忽然想找对方聊两句（契机：${kindDesc}）。\n` +
-      '1. 从眼前正在做的事或此刻状态自然切入，一句话带出画面感；\n' +
-      '2. 留一个轻松好接的话口，对方想接就接、不接也不尴尬；\n' +
+      '1. 从眼前正在干嘛或刚看到的细节自然切入，大白话直说；\n' +
+      '2. 语气轻松自然，说完不硬逼对方回复；\n' +
       '3. 不脑补用户此刻在干嘛，只分享自己这边真实的动静。',
     characterAdapter: `人物名称：${input.protagonistName}\n人物性格与说话风格：${input.protagonistBrief}`,
     runtimeData: {

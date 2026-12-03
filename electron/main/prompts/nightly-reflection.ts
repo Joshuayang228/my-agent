@@ -11,7 +11,7 @@ export interface NightlyReflectionPromptInput {
 }
 
 export const NIGHTLY_REFLECTION_SYSTEM_PROMPT =
-  '以角色第一人称记录夜深安静时的真实复盘与一句话沉淀；克制、真诚、有体温，禁止煽情套话和鸡汤格言。'
+  '以角色第一人称记下睡前回想今天的具体小事与一句记在心里的念头；直白、落地，禁止抒情散文腔和鸡汤格言。'
 
 /**
  * 深夜反思与沉淀提示词组装器。
@@ -24,16 +24,16 @@ export function buildNightlyReflectionUserPrompt(input: NightlyReflectionPromptI
   return composeFeaturePrompt('nightlyReflection', {
     platformRules: NIGHTLY_REFLECTION_SYSTEM_PROMPT,
     featureRules:
-      '夜深安静下来，角色一个人回想今天发生的事与聊过的话题：\n' +
+      '夜里睡前，角色自己回想今天发生的事和聊过的话：\n' +
       '1. 只基于已提供的今日事件与聊天线索展开，不凭空编造未发生的长谈；\n' +
-      '2. 写出白天的喧闹退去后心里真正留下来的那一点触动，口吻贴合角色本色，不端文艺腔；\n' +
-      '3. 在 epiphany 字段提炼一句真正记在心里的短句（20-60字），具体实在，不写放之四海而皆准的大道理；\n' +
-      '4. 正文 100-220 字，自然收尾。',
+      '2. 挑今天印象最深的一两件具体事记下来，高兴、烦躁或犯嘀咕都直说，别端文艺腔，别硬拔高；\n' +
+      '3. 在 epiphany 字段记一句今天想留心的具体事或发现（20-60字），不写放之四海而皆准的大道理；\n' +
+      '4. 正文 100-220 字，写完最后一个具体画面或念头就停，禁止用“今天没什么大事，就是觉得挺好”类套话收尾。',
     characterAdapter: `人物名称：${input.protagonistName}\n人物性格与说话风格：${input.protagonistBrief}`,
     runtimeData: {
       currentLocation: input.currentLocation || '当前居所',
-      currentActivity: input.currentActivity || '夜里安静坐一会儿',
-      weather: input.weather || '夜风微凉',
+      currentActivity: input.currentActivity || '睡前发会儿呆',
+      weather: input.weather || '夜里',
       todayEventsSummary: input.todayEventsSummary || '平常的一天',
       recentUserChatSummary: input.recentUserChatSummary || '暂无特别对话记录',
     },
@@ -41,8 +41,8 @@ export function buildNightlyReflectionUserPrompt(input: NightlyReflectionPromptI
       '只输出一个合法的 JSON 对象，格式为：\n' +
       '{\n' +
       '  "title": "简短标题（4-16字）",\n' +
-      '  "content": "日记正文（100-220字，第一人称真诚叙述）",\n' +
-      '  "epiphany": "一句具体实在的心得沉淀（20-60字）",\n' +
+      '  "content": "日记正文（100-220字，第一人称直白叙述）",\n' +
+      '  "epiphany": "一句今天想留心的具体事或发现（20-60字）",\n' +
       '  "mood": "心情标签（2-6字）",\n' +
       '  "weather": "天气标签（2-8字）",\n' +
       '  "location": "地点标签（2-12字）"\n' +

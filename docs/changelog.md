@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-03 全量人物世界提示词、配角 Role Pack 与通用工具提示词去 AI 味与工程清理：清理 11 份人物世界功能提示词中的单世界观硬编码（`replan-slots`）、样板口号（`keepsake-gift` / `co-decision-reaction`）、散文腔与内部工程词泄露（`companion-behaviors` / `nightly-reflection` 等），重写索隆/娜美/乌索普/山治 4 位配角 Role Pack 去除统一合规官模板；收拢 `prompts/compiler.ts` 重复的法务免责与防报备尾注、去除 `buildTurnContextPrompt` 内部工程标签、`composition.ts` 下发宿主侧 `合同回退` 与 `texts.ts` 古典客服默认提示词；精简 `task_plan`（解除日常连调强压并移除返回值 Emoji 进度表）、`delegate_task`/`continue_task`（移除内部书目出处与黑话），修复 `companion_change_wardrobe` 工具描述中 `companion_read_world` 参数名误写为 `target`（应为 `view`）的 Bug。
+
 2026-12-03 路飞人设提示词去 AI 味与公共提示词约束修复：重写路飞 Role Pack（`protected.md`、`mutable.default.md`、`voice.md`、`manifest.json`、`profile.json`、`scenes/interact.md`、`scenes/execute.md`），去除重复的客服兜底句式、心理侧写读心腔、职场 PM 话术与深夜散文腔，回归直率干脆的 19 岁少年船长声口；修复 `prompts/compiler.ts` 中内心独白（`~>`）偶尔泄露「本轮不写」元提示与 `世界状态切片` 寒暄时反复报备当前日程的问题；在 `prompts/inner-thought.ts` 禁止「今天没什么大事，就是觉得挺好/真好」公式化治愈收尾。
 
 2026-12-03 质量验收工作台四大闭环升级：新增 `pass^k` 稳定性轮次选择（1/3/5 次）与多轮审卷切换胶囊；双报告对比视图默认优先对比整套报告（标注 `[整套]`/`[单题]` 并提供「含单题记录」切换）；左栏新增「分歧 N」人机校准筛选与「人机一致 X/Y」指标；支持质量页原地「+ 新建题」、自定义 JSON 题「编辑」与二次确认「删除」（新增 `debug:eval-unified-case-get` / `debug:eval-unified-case-delete` 四处同步）。

@@ -66,7 +66,7 @@ describe('debug prompt assets', () => {
   it('目录来自生产注册表且包含静态与动态 Prompt', () => {
     const assets = getPromptAssets()
     expect(assets.length).toBeGreaterThanOrEqual(5)
-    expect(assets.some((asset) => asset.key === 'loop-default' && asset.content?.includes('乐于助人的 AI 助手'))).toBe(true)
+    expect(assets.some((asset) => asset.key === 'loop-default' && asset.content?.includes('个人工作伙伴'))).toBe(true)
     expect(assets.some((asset) => asset.key === 'prompt-compiler' && asset.mode === 'dynamic')).toBe(true)
     for (const asset of assets) {
       expect(asset.key).toBeTruthy()

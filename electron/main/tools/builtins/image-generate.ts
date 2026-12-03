@@ -304,7 +304,7 @@ export const companionTakePhotoTool = buildTool({
   parameters: {
     type: 'object',
     properties: {
-      description: { type: 'string', description: '10~100 字简短场景描述（例如：在甲板上迎着海风大笑、刚烤好的带骨大肉）。' },
+      description: { type: 'string', description: '10~100 字简短场景描述（例如：傍晚靠窗喝热茶、刚端上桌的烤鱼）。' },
       category: { type: 'string', enum: ['selfie', 'outing', 'food', 'gift', 'hangout', 'scenery', 'mood', 'cover'], description: '拍摄分类，默认 selfie；food/scenery/mood 不出现人物。' },
       homeRoomId: { type: 'string', description: '可选：指定所处房间 ID（不填则由绘画导演按场景自动匹配）。' },
       path: { type: 'string', description: '可选：保存路径（images/名称.png）；省略时自动生成唯一文件名。' },

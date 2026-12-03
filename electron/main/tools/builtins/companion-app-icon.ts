@@ -25,7 +25,7 @@ export const companionSetAppIconTool: ToolDefinition = {
       },
       tooltip: {
         type: 'string',
-        description: '可选：同时更新后台系统托盘的悬停提示文案（例如「路飞 · 出海啦」）。',
+        description: '可选：同时更新后台系统托盘的悬停提示文案（例如「My Agent · 在线」）。',
       },
     },
     required: ['mode'],

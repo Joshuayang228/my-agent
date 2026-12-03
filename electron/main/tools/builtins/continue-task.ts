@@ -16,7 +16,7 @@ const MAX_CONTINUE_MESSAGE_LENGTH = 100_000
 
 export const continueTaskTool = buildTool({
   name: 'continue_task',
-  description: "向已有子 Agent 发送后续消息并继续任务。子 Agent 会保留上一次运行的完整对话历史和上下文。\n\n适用场景（Alice Ch.6：continue 与 spawn 的区别）：\n- 子 Agent 上一次的上下文与新任务直接相关，例如它已经研究过现在要修改的文件\n- 修正失败或扩展最近完成的工作，因为它已经掌握错误上下文\n- 子 Agent 完成研究后，再给出具体实现要求\n\n不适用场景（应新建 delegate_task）：\n- 新任务与子 Agent 之前完成的工作无关\n- 需要全新视角，例如验证者不应携带实现阶段的假设\n- 第一次方案完全错误，旧上下文会污染重试\n\n重要：后续消息必须自包含，提供子 Agent 所需的文件路径、行号和具体指令。子 Agent 能看到自己的历史，但看不到你与用户的对话。",
+  description: "向已有子代理发送后续消息并沿用其上一次运行的上下文继续执行。\n\n适用场景：\n- 新任务直接承接该子代理刚研究过的文件或错误上下文\n- 修正失败结果，或在研究完成后下发具体实现指令\n\n不适用场景（应新建 delegate_task）：\n- 新任务与旧上下文无关，或需要不受旧假设影响的全新视角\n- 首次方向完全错误，继续沿用会污染重试\n\n重要：后续消息必须自包含，提供所需文件路径、行号与具体指令；子代理能看到自己的历史，但看不到当前用户对话。",
   parameters: {
     type: 'object',
     properties: {
