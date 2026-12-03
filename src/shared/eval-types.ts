@@ -391,6 +391,7 @@ export interface SaveCustomEvalCaseInput {
   roleId?: string
   messages: Array<{ role: 'user' | 'assistant'; content: string }>
   systemPrompt?: string
+  situation?: DeclarativeEvalCaseSpec['situation']
   mustContain?: string[]
   mustNotContain?: string[]
   judgeChecks?: Array<{ id: string; question: string }>
@@ -400,4 +401,12 @@ export interface SaveCustomEvalCaseInput {
 
 export type SaveCustomEvalCaseResponse =
   | { ok: true; caseId: string; filePath: string }
+  | { ok: false; error: string }
+
+export type GetCustomEvalCaseResponse =
+  | { ok: true; spec: DeclarativeEvalCaseSpec; filePath: string }
+  | { ok: false; error: string }
+
+export type DeleteCustomEvalCaseResponse =
+  | { ok: true; caseId: string }
   | { ok: false; error: string }

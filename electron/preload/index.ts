@@ -837,6 +837,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('debug:eval-unified-judge-set', judgeConnectionId),
     evalUnifiedCaseSave: (input: SaveCustomEvalCaseInput): Promise<SaveCustomEvalCaseResponse> =>
       ipcRenderer.invoke('debug:eval-unified-case-save', input),
+    evalUnifiedCaseGet: (caseId: string): Promise<import('../../src/shared/types').GetCustomEvalCaseResponse> =>
+      ipcRenderer.invoke('debug:eval-unified-case-get', caseId),
+    evalUnifiedCaseDelete: (caseId: string): Promise<import('../../src/shared/types').DeleteCustomEvalCaseResponse> =>
+      ipcRenderer.invoke('debug:eval-unified-case-delete', caseId),
     onEvalUnifiedProgress: (callback: (event: UnifiedEvalProgressEvent) => void): (() => void) => {
       const listener = (_event: Electron.IpcRendererEvent, payload: UnifiedEvalProgressEvent) => callback(payload)
       ipcRenderer.on('debug:eval-unified-progress', listener)

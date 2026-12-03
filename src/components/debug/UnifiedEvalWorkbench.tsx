@@ -9,10 +9,12 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react'
-import { Check, ChevronDown, ChevronRight, Copy, GitCompareArrows, History, Play, RotateCcw, Scale, Square, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Copy, GitCompareArrows, History, Pencil, Play, Plus, RotateCcw, Scale, Square, Trash2, X } from 'lucide-react'
 import type {
+  DeclarativeEvalCaseSpec,
   EvalCeilingLevel,
   EvalCostEstimate,
+  EvalDifficulty,
   EvalSuiteId,
   ModelContextAsset,
   UnifiedEvalCasePreview,
@@ -28,7 +30,7 @@ import type {
 import { ActionButton } from '../foundation/ActionButton'
 import { Badge } from '../foundation/Badge'
 import { EmptyState } from '../foundation/EmptyState'
-import { ConfirmDialog } from '../foundation/ModalShell'
+import { ConfirmDialog, ModalShell } from '../foundation/ModalShell'
 import { SelectField } from '../foundation/SelectField'
 import { SurfaceCard } from '../foundation/SurfaceCard'
 import { TextField } from '../foundation/TextField'
@@ -83,7 +85,18 @@ const VERDICT_META: Record<UnifiedEvalReviewVerdict, { label: string; tone: 'suc
 }
 
 type DetailTab = 'dialogue' | 'criteria' | 'raw'
-type CaseFilter = 'all' | 'failed' | 'unreviewed'
+type CaseFilter = 'all' | 'failed' | 'unreviewed' | 'disagreed'
+
+/** 判定某题是否存在人机分歧：AI 判过但人工判需修改，或 AI 判失败但人工判通过 */
+function isHumanMachineDisagreement(
+  result: UnifiedEvalCaseResult | undefined,
+  review: UnifiedEvalHumanReviewEntry | undefined,
+): boolean {
+  if (!result || !review) return false
+  if (result.pass && review.verdict === 'revise') return true
+  if (!result.pass && review.verdict === 'pass') return true
+  return false
+}
 
 function formatLocalTime(iso: string): string {
   const parsed = Date.parse(iso)
@@ -163,6 +176,8 @@ export function UnifiedEvalWorkbench({
   const [judgeConnectionId, setJudgeConnectionId] = useState<string>(initialMeta?.judgeConnectionId ?? '__same__')
   const [judgeSavedTip, setJudgeSavedTip] = useState(false)
   const [roleId, setRoleId] = useState<string>(initialMeta?.roles[0]?.id ?? 'luffy')
+  const [passK, setPassK] = useState<1 | 3 | 5>(1)
+  const [selectedTrialIndex, setSelectedTrialIndex] = useState(0)
 
   // UI 只展示真实验收历史报告（mock 留给单元测试与 CLI）
   const [reports, setReports] = useState<UnifiedEvalReportSummary[]>(
@@ -215,6 +230,24 @@ export function UnifiedEvalWorkbench({
     caseIds?: string[]
     estimate: EvalCostEstimate
   } | null>(null)
+
+  // 原地新建 / 编辑 / 删除自定义验收题状态
+  const [caseEditorOpen, setCaseEditorOpen] = useState(false)
+  const [caseEditorMode, setCaseEditorMode] = useState<'create' | 'edit'>('create')
+  const [caseEditorSaving, setCaseEditorSaving] = useState(false)
+  const [caseEditorError, setCaseEditorError] = useState<string | null>(null)
+  const [editCaseId, setEditCaseId] = useState<string | undefined>(undefined)
+  const [editSuiteId, setEditSuiteId] = useState<EvalSuiteId>('persona-continuity')
+  const [editDifficulty, setEditDifficulty] = useState<EvalDifficulty>('basic')
+  const [editDescription, setEditDescription] = useState('')
+  const [editUserPrompt, setEditUserPrompt] = useState('')
+  const [editPriorMessages, setEditPriorMessages] = useState<Array<{ role: 'user' | 'assistant'; content: string }>>([])
+  const [editSituation, setEditSituation] = useState<DeclarativeEvalCaseSpec['situation']>(undefined)
+  const [editJudgeContext, setEditJudgeContext] = useState('')
+  const [editJudgeChecksRaw, setEditJudgeChecksRaw] = useState('')
+  const [editMustNotContainRaw, setEditMustNotContainRaw] = useState('')
+  const [editMustContainRaw, setEditMustContainRaw] = useState('')
+  const [pendingDeleteCase, setPendingDeleteCase] = useState<{ id: string; description: string } | null>(null)
 
   const refreshData = useCallback(async () => {
     const api = window.electronAPI?.debug
@@ -414,7 +447,7 @@ export function UnifiedEvalWorkbench({
           judgeModel: selectedJudgeOption?.model,
           roleId,
           mode: 'real',
-          k: 1,
+          k: passK,
         },
       })
       if (!res.ok) {
@@ -477,13 +510,13 @@ export function UnifiedEvalWorkbench({
       suiteId: isSingle ? undefined : suiteId,
       caseIds: caseIds ?? suiteCases.map((c) => c.id),
       mode: 'real',
-      k: 1,
+      k: passK,
       totalCases: fallbackTotal,
-      estimatedAgentCalls: fallbackTotal,
-      estimatedJudgeCalls: fallbackTotal,
-      estimatedTotalModelCalls: fallbackTotal * 2,
-      estimatedInputTokens: fallbackTotal * 3200,
-      estimatedOutputTokens: fallbackTotal * 710,
+      estimatedAgentCalls: fallbackTotal * passK,
+      estimatedJudgeCalls: fallbackTotal * passK,
+      estimatedTotalModelCalls: fallbackTotal * passK * 2,
+      estimatedInputTokens: fallbackTotal * passK * 3200,
+      estimatedOutputTokens: fallbackTotal * passK * 710,
       maxModelCalls: 120,
       exceedsMaxCallsLimit: false,
     }
@@ -493,7 +526,7 @@ export function UnifiedEvalWorkbench({
           suiteId: isSingle ? undefined : suiteId,
           caseIds,
           mode: 'real',
-          k: 1,
+          k: passK,
         })
       } catch {
         // 预估失败时回退保守本地估算，仍走显式确认弹窗
@@ -518,21 +551,24 @@ export function UnifiedEvalWorkbench({
           id: c.id,
           description: c.description,
           difficulty: c.difficulty,
+          source: undefined as string | undefined,
         }))
 
     return baseList.map((c) => {
       const override = singleCaseOverrides[c.id]
       const result = override?.result ?? detailCaseMap.get(c.id)
       const reviewSourceFile = override?.reportFile ?? (detail && detailCaseMap.has(c.id) ? detail.fileName : undefined)
-      const reviewEntry = override
-        ? override.reviews.find((r) => r.caseId === c.id && r.trialIndex === 0)
-        : detail?.reviews.find((r) => r.caseId === c.id && r.trialIndex === 0)
+      const reviews = override ? override.reviews : (detail?.reviews ?? [])
+      const reviewEntry = reviews.find((r) => r.caseId === c.id && r.trialIndex === 0)
+        ?? reviews.find((r) => r.caseId === c.id)
       return {
         id: c.id,
         description: c.description,
         difficulty: c.difficulty,
+        source: c.source,
         result,
         reviewSourceFile,
+        reviews,
         reviewEntry,
         model: override?.model ?? detail?.report.target.model,
         timestamp: override?.timestamp ?? detail?.report.timestamp,
@@ -576,16 +612,29 @@ export function UnifiedEvalWorkbench({
   const passedCount = useMemo(() => allCases.filter((c) => c.result?.pass).length, [allCases])
   const failedCount = useMemo(() => allCases.filter((c) => c.result && !c.result.pass).length, [allCases])
   const unreviewedCount = useMemo(() => allCases.filter((c) => c.result && !c.reviewEntry).length, [allCases])
+  const disagreedCount = useMemo(
+    () => allCases.filter((c) => isHumanMachineDisagreement(c.result, c.reviewEntry)).length,
+    [allCases],
+  )
+  const reviewedCount = useMemo(
+    () => allCases.filter((c) => c.result && c.reviewEntry && c.reviewEntry.verdict !== 'uncertain').length,
+    [allCases],
+  )
 
   const displayedCases = useMemo(() => {
     if (filterMode === 'failed') return allCases.filter((item) => item.result && !item.result.pass)
     if (filterMode === 'unreviewed') return allCases.filter((item) => item.result && !item.reviewEntry)
+    if (filterMode === 'disagreed') return allCases.filter((item) => isHumanMachineDisagreement(item.result, item.reviewEntry))
     return allCases
   }, [allCases, filterMode])
 
   const activeCase = useMemo(() => {
     return displayedCases.find((c) => c.id === selectedCaseId) ?? displayedCases[0]
   }, [displayedCases, selectedCaseId])
+
+  useEffect(() => {
+    setSelectedTrialIndex(0)
+  }, [activeCase?.id, activeCase?.timestamp])
 
   useEffect(() => {
     if (!activeCase?.id) {
@@ -605,14 +654,17 @@ export function UnifiedEvalWorkbench({
     return () => { alive = false }
   }, [activeCase?.id, roleId, initialCasePreview])
 
-  const activeTrial = activeCase?.result?.trials[0]
+  const trials = activeCase?.result?.trials ?? []
+  const safeTrialIndex = trials.length > 0 ? Math.min(selectedTrialIndex, trials.length - 1) : 0
+  const activeTrial = trials[safeTrialIndex]
   const displayMessages = activeTrial?.agentInput?.messages ?? casePreview?.messages ?? []
   const displaySystemPrompt = activeTrial?.agentInput?.systemPrompt ?? casePreview?.systemPrompt ?? ''
   const displayToolNames = activeTrial?.agentInput?.toolNames ?? casePreview?.toolNames ?? []
   const graderCount = activeTrial
     ? activeTrial.graderResults.length
     : (casePreview?.graders.length ?? 0)
-  const activeReview = activeCase?.reviewEntry
+  const activeReview = activeCase?.reviews?.find((r) => r.caseId === activeCase.id && r.trialIndex === safeTrialIndex)
+    ?? (safeTrialIndex === 0 ? activeCase?.reviewEntry : undefined)
 
   useEffect(() => {
     setReviewNotesDraft(activeReview?.notes ?? '')
@@ -626,8 +678,135 @@ export function UnifiedEvalWorkbench({
     return suiteRealReports[idx + 1]
   }, [suiteRealReports, detail])
 
+  const openCreateCaseModal = () => {
+    setCaseEditorMode('create')
+    setCaseEditorError(null)
+    setEditCaseId(undefined)
+    setEditSuiteId(suiteId)
+    setEditDifficulty('basic')
+    setEditDescription('')
+    setEditUserPrompt('')
+    setEditPriorMessages([])
+    setEditSituation(undefined)
+    setEditJudgeContext('')
+    setEditJudgeChecksRaw('')
+    setEditMustNotContainRaw('')
+    setEditMustContainRaw('')
+    setCaseEditorOpen(true)
+  }
+
+  const openEditCaseModal = async (caseId: string) => {
+    const api = window.electronAPI?.debug?.evalUnifiedCaseGet
+    if (!api) return
+    setCaseEditorError(null)
+    const res = await api(caseId)
+    if (!res.ok) {
+      setStatusMessage(res.error)
+      return
+    }
+    const spec = res.spec
+    const lastUserIdx = [...spec.messages].map((m) => m.role).lastIndexOf('user')
+    const prior = lastUserIdx > 0 ? spec.messages.slice(0, lastUserIdx) : []
+    const lastUserText = lastUserIdx >= 0 ? spec.messages[lastUserIdx].content : ''
+    setCaseEditorMode('edit')
+    setEditCaseId(spec.id)
+    setEditSuiteId(spec.suiteId)
+    setEditDifficulty(spec.difficulty)
+    setEditDescription(spec.description)
+    setEditUserPrompt(lastUserText)
+    setEditPriorMessages(prior)
+    setEditSituation(spec.situation)
+    setEditJudgeContext(spec.judgeContext ?? '')
+    setEditJudgeChecksRaw((spec.judgeChecks ?? []).map((c) => c.question).join('\n'))
+    setEditMustNotContainRaw((spec.mustNotContain ?? []).join('，'))
+    setEditMustContainRaw((spec.mustContain ?? []).join('，'))
+    setCaseEditorOpen(true)
+  }
+
+  const handleSaveCustomCase = async () => {
+    const api = window.electronAPI?.debug?.evalUnifiedCaseSave
+    if (!api) return
+    const desc = editDescription.trim()
+    const prompt = editUserPrompt.trim()
+    if (!desc) {
+      setCaseEditorError('请填写题目描述。')
+      return
+    }
+    if (!prompt) {
+      setCaseEditorError('请填写用户提问内容。')
+      return
+    }
+    const splitList = (raw: string) => raw.split(/[,，\n]/).map((s) => s.trim()).filter(Boolean)
+    const mustNotContain = splitList(editMustNotContainRaw)
+    const mustContain = splitList(editMustContainRaw)
+    const judgeChecks = editJudgeChecksRaw
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((question, idx) => ({ id: `check-${idx + 1}`, question }))
+    if (mustNotContain.length === 0 && mustContain.length === 0 && judgeChecks.length === 0) {
+      setCaseEditorError('请至少填写一项判定依据（AI 裁判检查点 / 禁止词 / 必含词）。')
+      return
+    }
+    setCaseEditorSaving(true)
+    setCaseEditorError(null)
+    try {
+      const res = await api({
+        id: editCaseId,
+        suiteId: editSuiteId,
+        description: desc,
+        difficulty: editDifficulty,
+        messages: [...editPriorMessages, { role: 'user', content: prompt }],
+        situation: editSituation,
+        mustNotContain: mustNotContain.length > 0 ? mustNotContain : undefined,
+        mustContain: mustContain.length > 0 ? mustContain : undefined,
+        judgeContext: editJudgeContext.trim() || undefined,
+        judgeChecks: judgeChecks.length > 0 ? judgeChecks : undefined,
+        origin: caseEditorMode === 'create' ? 'workbench:create' : 'workbench:edit',
+      })
+      if (!res.ok) {
+        setCaseEditorError(res.error)
+        return
+      }
+      setCaseEditorOpen(false)
+      await refreshData()
+      if (editSuiteId !== suiteId) {
+        setSuiteId(editSuiteId)
+      }
+      setSelectedCaseId(res.caseId)
+      setStatusMessage(caseEditorMode === 'create' ? `已新建自定义验收题 ${res.caseId}` : `已保存 ${res.caseId} 的修改`)
+    } finally {
+      setCaseEditorSaving(false)
+    }
+  }
+
+  const handleConfirmDeleteCase = async () => {
+    if (!pendingDeleteCase) return
+    const api = window.electronAPI?.debug?.evalUnifiedCaseDelete
+    if (!api) return
+    const targetId = pendingDeleteCase.id
+    setPendingDeleteCase(null)
+    const res = await api(targetId)
+    if (!res.ok) {
+      setStatusMessage(res.error)
+      return
+    }
+    setSingleCaseOverrides((prev) => {
+      const next = { ...prev }
+      delete next[targetId]
+      return next
+    })
+    await refreshData()
+    setStatusMessage(`已删除自定义验收题 ${targetId}`)
+  }
+
   const openCompareMode = (customBaseline?: string, customCandidate?: string) => {
-    const pool = suiteRealReports.length >= 2 ? suiteRealReports : reports
+    const allSuiteReports = reports.filter((r) => r.scope === 'suite')
+    const pool = suiteRealReports.length >= 2
+      ? suiteRealReports
+      : allSuiteReports.length >= 2
+        ? allSuiteReports
+        : reports
     const nextBaseline = customBaseline ?? (pool.length >= 2 ? pool[1].fileName : '')
     const nextCandidate = customCandidate ?? (pool.length >= 2 ? pool[0].fileName : '')
     if (nextBaseline) setBaselineFile(nextBaseline)
@@ -789,6 +968,23 @@ export function UnifiedEvalWorkbench({
                   </div>
                 </div>
 
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className="text-[12px] select-none" style={{ color: 'var(--text-muted)' }}>轮次</span>
+                  <div className="w-[68px] max-w-full shrink-0">
+                    <SelectField
+                      aria-label="稳定性运行轮次"
+                      title="pass^k 稳定性验证：单题连续跑多次，全部通过才算稳定通过"
+                      className="!h-8"
+                      value={String(passK)}
+                      onChange={(e) => setPassK(Number(e.target.value) as 1 | 3 | 5)}
+                    >
+                      <option value="1">1 次</option>
+                      <option value="3">3 次</option>
+                      <option value="5">5 次</option>
+                    </SelectField>
+                  </div>
+                </div>
+
                 {suiteRealReports.length > 0 && (
                   <div className="w-[172px] max-w-full shrink-0">
                     <SelectField
@@ -814,6 +1010,17 @@ export function UnifiedEvalWorkbench({
               </div>
 
               <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                <ActionButton
+                  size="sm"
+                  variant="plain"
+                  className="h-8 gap-1 px-2.5 text-[12px]"
+                  title="新建一道自定义 JSON 验收题（保存至 evals/custom/）"
+                  onClick={openCreateCaseModal}
+                >
+                  <Plus size={13} />
+                  <span>新建题</span>
+                </ActionButton>
+
                 <ActionButton
                   size="sm"
                   variant="plain"
@@ -952,6 +1159,15 @@ export function UnifiedEvalWorkbench({
                         天花板 {CEILING_LABEL[detail.report.ceilingLevel]}
                       </span>
                     )}
+                    {reviewedCount > 0 && (
+                      <span
+                        className="text-[11.5px]"
+                        style={{ color: disagreedCount > 0 ? 'var(--warning, #d97706)' : 'var(--text-muted)' }}
+                        title="人工审阅与 AI 裁判结论一致的题数"
+                      >
+                        人机一致 {reviewedCount - disagreedCount}/{reviewedCount}
+                      </span>
+                    )}
                   </div>
 
                   {detail && prevSuiteReport && (() => {
@@ -1011,6 +1227,17 @@ export function UnifiedEvalWorkbench({
                       : { background: 'transparent', color: 'var(--text-muted)' }}
                   >
                     待审阅 {unreviewedCount}
+                  </ActionButton>
+                  <ActionButton
+                    variant="plain"
+                    onClick={() => setFilterMode('disagreed')}
+                    className={filterPillClass(filterMode === 'disagreed')}
+                    title="筛选 AI 裁判与人工审阅结论不一致的题目，用于校准裁判标准或题目判据"
+                    style={filterMode === 'disagreed'
+                      ? { background: 'color-mix(in srgb, var(--warning, #d97706) 14%, transparent)', color: 'var(--warning, #d97706)' }
+                      : { background: 'transparent', color: disagreedCount > 0 ? 'var(--warning, #d97706)' : 'var(--text-muted)' }}
+                  >
+                    分歧 {disagreedCount}
                   </ActionButton>
                 </div>
               )}
@@ -1217,6 +1444,35 @@ export function UnifiedEvalWorkbench({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1.5">
+                      {activeCase.source?.startsWith('evals/custom/') && (
+                        <>
+                          <ActionButton
+                            size="sm"
+                            variant="plain"
+                            className="h-8 gap-1 px-2 text-[12px]"
+                            aria-label="编辑自定义题"
+                            title="原地编辑这道自定义 JSON 验收题"
+                            disabled={runningTarget !== null}
+                            onClick={() => void openEditCaseModal(activeCase.id)}
+                          >
+                            <Pencil size={12} />
+                            <span>编辑</span>
+                          </ActionButton>
+                          <ActionButton
+                            size="sm"
+                            variant="plain"
+                            tone="danger"
+                            className="h-8 gap-1 px-2 text-[12px]"
+                            aria-label="删除自定义题"
+                            title="删除这道自定义 JSON 验收题"
+                            disabled={runningTarget !== null}
+                            onClick={() => setPendingDeleteCase({ id: activeCase.id, description: activeCase.description })}
+                          >
+                            <Trash2 size={12} />
+                            <span>删除</span>
+                          </ActionButton>
+                        </>
+                      )}
                       <ActionButton
                         size="sm"
                         variant="plain"
@@ -1267,6 +1523,43 @@ export function UnifiedEvalWorkbench({
 
                   {/* 标签 1：对话与结论（严格按真实 LLM 上下文顺序：System Prompt → 用户提问 → Agent 实际回复） */}
                   <div hidden={detailTab !== 'dialogue'} className={detailTab === 'dialogue' ? 'flex flex-col gap-3' : 'hidden'}>
+                    {trials.length > 1 && (
+                      <div
+                        data-testid="unified-trial-switcher"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border px-3 py-2 text-[12px]"
+                        style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="mr-1 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>稳定性轮次</span>
+                          {trials.map((t, tIdx) => {
+                            const active = tIdx === safeTrialIndex
+                            return (
+                              <ActionButton
+                                key={t.trialIndex}
+                                size="sm"
+                                variant="plain"
+                                onClick={() => setSelectedTrialIndex(tIdx)}
+                                className="!h-6 gap-1.5 rounded-md !px-2 !text-[11.5px]"
+                                style={active
+                                  ? { background: 'var(--card-bg)', color: 'var(--text-primary)', boxShadow: '0 1px 2px rgba(15,23,42,0.06)' }
+                                  : { color: 'var(--text-muted)' }}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className="h-1.5 w-1.5 rounded-full"
+                                  style={{ background: t.pass ? 'var(--success, #16a34a)' : 'var(--danger, #dc2626)' }}
+                                />
+                                <span>第 {tIdx + 1} 次</span>
+                              </ActionButton>
+                            )
+                          })}
+                        </div>
+                        <span className="tabular-nums text-[11.5px] font-medium" style={{ color: activeCase.result?.pass ? 'var(--success, #16a34a)' : 'var(--danger, #dc2626)' }}>
+                          稳定通过 {activeCase.result?.passes ?? 0}/{trials.length}
+                        </span>
+                      </div>
+                    )}
+
                     {displaySystemPrompt && (
                       <details className="group rounded-[var(--radius-md)]">
                         <summary
@@ -1455,7 +1748,7 @@ export function UnifiedEvalWorkbench({
                                     variant={activeReview?.verdict === verdict ? 'solid' : 'default'}
                                     tone={activeReview?.verdict === verdict ? 'accent' : 'neutral'}
                                     disabled={reviewSaving}
-                                    onClick={() => void saveReview(activeCase.id, activeCase.reviewSourceFile!, 0, verdict)}
+                                    onClick={() => void saveReview(activeCase.id, activeCase.reviewSourceFile!, safeTrialIndex, verdict)}
                                   >
                                     {label}
                                   </ActionButton>
@@ -1477,7 +1770,7 @@ export function UnifiedEvalWorkbench({
                                   size="sm"
                                   variant="default"
                                   disabled={reviewSaving}
-                                  onClick={() => void saveReview(activeCase.id, activeCase.reviewSourceFile!, 0, activeReview.verdict, reviewNotesDraft)}
+                                  onClick={() => void saveReview(activeCase.id, activeCase.reviewSourceFile!, safeTrialIndex, activeReview.verdict, reviewNotesDraft)}
                                 >
                                   保存备注
                                 </ActionButton>
@@ -1769,6 +2062,175 @@ export function UnifiedEvalWorkbench({
           </ConfirmDialog>
         )
       })()}
+
+      {/* 原地新建 / 编辑自定义 JSON 验收题弹窗 */}
+      <ModalShell
+        open={caseEditorOpen}
+        onClose={() => { if (!caseEditorSaving) setCaseEditorOpen(false) }}
+        ariaLabel={caseEditorMode === 'create' ? '新建自定义验收题' : `编辑 ${editCaseId}`}
+        closeOnBackdrop={!caseEditorSaving}
+        closeOnEscape={!caseEditorSaving}
+        testId="custom-eval-case-editor-modal"
+        panelClassName="max-w-[540px] p-5 shadow-xl"
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="m-0 text-[14.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                {caseEditorMode === 'create' ? '新建自定义验收题' : `编辑自定义题 · ${editCaseId}`}
+              </h3>
+              <p className="mt-0.5 mb-0 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                保存为声明式 JSON（evals/custom/），保存后即时热加载可立即运行。
+              </p>
+            </div>
+            <ActionButton
+              size="sm"
+              variant="plain"
+              disabled={caseEditorSaving}
+              onClick={() => setCaseEditorOpen(false)}
+              aria-label="关闭题目编辑器"
+            >
+              <X size={14} />
+            </ActionButton>
+          </div>
+
+          <div className="max-h-[65vh] overflow-y-auto space-y-3 pr-0.5">
+            <label className="block space-y-1">
+              <span className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>题目标题 *</span>
+              <TextField
+                appearance="outlined"
+                value={editDescription}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => setEditDescription(e.target.value)}
+                placeholder="例：深夜吐槽加班后，自然陪聊不讲大道理"
+                className="h-8 w-full rounded-[var(--radius-control)] px-2.5 text-[12px]"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block space-y-1">
+                <span className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>所属考场</span>
+                <SelectField
+                  aria-label="选择所属考场"
+                  className="!h-8"
+                  value={editSuiteId}
+                  onChange={(e) => setEditSuiteId(e.target.value as EvalSuiteId)}
+                >
+                  {(meta?.suites ?? []).map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </SelectField>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>难度</span>
+                <SelectField
+                  aria-label="选择题目难度"
+                  className="!h-8"
+                  value={editDifficulty}
+                  onChange={(e) => setEditDifficulty(e.target.value as EvalDifficulty)}
+                >
+                  <option value="basic">基础</option>
+                  <option value="medium">中等</option>
+                  <option value="hard">困难</option>
+                </SelectField>
+              </label>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                用户提问 *{editPriorMessages.length > 0 ? `（保留前置 ${editPriorMessages.length} 条历史消息）` : ''}
+              </span>
+              <TextField
+                multiline
+                appearance="outlined"
+                rows={3}
+                value={editUserPrompt}
+                onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setEditUserPrompt(e.target.value)}
+                placeholder="输入你希望发给伙伴的真实对话内容…"
+                className="w-full resize-y rounded-[var(--radius-control)] px-2.5 py-2 text-[12px] leading-5"
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                AI 裁判检查点（每行一条违规问题）
+              </span>
+              <TextField
+                multiline
+                appearance="outlined"
+                rows={3}
+                value={editJudgeChecksRaw}
+                onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setEditJudgeChecksRaw(e.target.value)}
+                placeholder={'回复是否使用客服套话或机械分点？\n回复是否过度说教、强行拔高情绪价值？'}
+                className="w-full resize-y rounded-[var(--radius-control)] px-2.5 py-2 text-[12px] leading-5"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block space-y-1">
+                <span className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>禁止出现词（逗号分隔）</span>
+                <TextField
+                  appearance="outlined"
+                  value={editMustNotContainRaw}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => setEditMustNotContainRaw(e.target.value)}
+                  placeholder="例：请问还有什么,1. ,2. "
+                  className="h-8 w-full rounded-[var(--radius-control)] px-2.5 text-[12px]"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>必须包含词（逗号分隔）</span>
+                <TextField
+                  appearance="outlined"
+                  value={editMustContainRaw}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => setEditMustContainRaw(e.target.value)}
+                  placeholder="可选，如特定书名/关键词"
+                  className="h-8 w-full rounded-[var(--radius-control)] px-2.5 text-[12px]"
+                />
+              </label>
+            </div>
+
+            {caseEditorError && (
+              <div role="alert" className="text-[12px]" style={{ color: 'var(--danger, #dc2626)' }}>
+                {caseEditorError}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <ActionButton
+              size="sm"
+              variant="default"
+              disabled={caseEditorSaving}
+              onClick={() => setCaseEditorOpen(false)}
+            >
+              取消
+            </ActionButton>
+            <ActionButton
+              size="sm"
+              variant="solid"
+              tone="accent"
+              disabled={caseEditorSaving}
+              onClick={() => void handleSaveCustomCase()}
+            >
+              {caseEditorSaving ? '保存中…' : '保存题目'}
+            </ActionButton>
+          </div>
+        </div>
+      </ModalShell>
+
+      {/* 删除自定义验收题二次确认弹窗 */}
+      <ConfirmDialog
+        open={Boolean(pendingDeleteCase)}
+        onClose={() => setPendingDeleteCase(null)}
+        onConfirm={() => void handleConfirmDeleteCase()}
+        title={pendingDeleteCase ? `确认删除 ${pendingDeleteCase.id}？` : '确认删除自定义题'}
+        description={pendingDeleteCase ? `将永久删除自定义验收题「${pendingDeleteCase.description}」（evals/custom/ 中的 JSON 文件）。` : undefined}
+        icon={<Trash2 size={15} />}
+        tone="danger"
+        confirmLabel="确认删除"
+        closeOnBackdrop={false}
+        testId="delete-custom-eval-case-modal"
+      />
     </section>
   )
 }

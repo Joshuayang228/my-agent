@@ -55,8 +55,9 @@ function formatLocalTime(iso: string): string {
 }
 
 function formatReportOption(r: UnifiedEvalReportSummary): string {
+  const scopeTag = r.scope === 'suite' ? '[整套]' : '[单题]'
   const suiteText = r.suiteName ?? '自定义'
-  return `${formatLocalTime(r.timestamp)} · ${suiteText} · ${r.passedCases}/${r.totalCases} (${r.model})`
+  return `${scopeTag} ${formatLocalTime(r.timestamp)} · ${suiteText} · ${r.passedCases}/${r.totalCases} (${r.model})`
 }
 
 export interface EvalCompareViewProps {
@@ -83,6 +84,15 @@ export function EvalCompareView({
   error = null,
 }: EvalCompareViewProps) {
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null)
+  const suiteReports = useMemo(() => reports.filter((r) => r.scope === 'suite'), [reports])
+  const hasEnoughSuiteReports = suiteReports.length >= 2
+  const [includeSingleRuns, setIncludeSingleRuns] = useState(() => !hasEnoughSuiteReports)
+  const selectableReports = useMemo(() => {
+    if (includeSingleRuns || !hasEnoughSuiteReports) return reports
+    // 若当前选中的文件是单题报告，保留它避免下拉变空
+    const selectedSet = new Set([baselineFile, candidateFile].filter(Boolean))
+    return reports.filter((r) => r.scope === 'suite' || selectedSet.has(r.fileName))
+  }, [reports, includeSingleRuns, hasEnoughSuiteReports, baselineFile, candidateFile])
 
   const selectedDiff: UnifiedEvalDiffCase | undefined = useMemo(() => {
     if (!compareReport || compareReport.cases.length === 0) return undefined
@@ -124,7 +134,7 @@ export function EvalCompareView({
                 value={baselineFile}
                 onChange={(e) => onChangeBaseline(e.target.value)}
               >
-                {reports.map((r) => (
+                {selectableReports.map((r) => (
                   <option key={r.fileName} value={r.fileName}>
                     {formatReportOption(r)}
                   </option>
@@ -144,7 +154,7 @@ export function EvalCompareView({
                 value={candidateFile}
                 onChange={(e) => onChangeCandidate(e.target.value)}
               >
-                {reports.map((r) => (
+                {selectableReports.map((r) => (
                   <option key={r.fileName} value={r.fileName}>
                     {formatReportOption(r)}
                   </option>
@@ -152,6 +162,19 @@ export function EvalCompareView({
               </SelectField>
             </div>
           </label>
+
+          {hasEnoughSuiteReports && (
+            <ActionButton
+              size="sm"
+              variant="plain"
+              onClick={() => setIncludeSingleRuns((v) => !v)}
+              className="h-8 shrink-0 !text-[11.5px]"
+              style={{ color: includeSingleRuns ? 'var(--accent-fg)' : 'var(--text-muted)' }}
+              title="默认仅对比整套报告（避免两份不同单题报告互相比）；开启后可包含单题记录"
+            >
+              {includeSingleRuns ? '仅看整套' : '含单题记录'}
+            </ActionButton>
+          )}
         </div>
       </SurfaceCard>
 

@@ -1,5 +1,7 @@
 # 项目进度
 
+质量验收工作台四大闭环补齐（2026-12-03）：落地 `pass^k`（1/3/5 次）稳定性开关与多轮 Trial 切换胶囊、对比视图整套/单题范围隔离、左栏「分歧 N」人机分歧校准筛选与一致率摘要，以及质量页原地新建 / 编辑 / 删除 `evals/custom/*.json` 自定义题闭环（四处同步新增 `debug:eval-unified-case-get` / `debug:eval-unified-case-delete`）；「工具干活 + 保持活人感」交叉题库扩展登记至 `docs/wishlist.md`（`WISH-049`）。
+
 主对话 Prompt 跨轮 KV-Cache 动静分离与计数器清理（2026-12-03）：修复 DeepSeek / OpenAI 兼容模型跨轮缓存命中率仅 ~17%–19% 的根因——除将易变情境下沉至当轮 `user` 消息并移除重复 `situation` JSON 序列化外，进一步定位并清除了位于 System Prompt 约 3.2k tokens 处的 `formatFamiliarityMixForPrompt` 逐轮消息计数器（`交心/任务/中性`）及 `formatExpertiseLevelForPrompt` 触发信号计数，并在 `llm/index.ts` 补充脱敏前缀缓存诊断日志。
 
 质量验收题库整理、核心活人感题补齐与全应用统一应用内确认体系（2026-12-03）：清理 `B01`/`B02~B07`/`P05`/`P06` 题目描述中的历史备注与硬编码角色名，在 `evals/unified/registry.ts` 按体验优先级排序（`U*` → `B*` → `P05` → `PC*` → `P02`），并在 `evals/custom/` 新增 `U02~U05` 四道高价值日常声明式 JSON 回归题（五大考场共 45 题）；对比视图右上角按钮由 `← 返回` 明确为 `× 退出对比`，并在对话实录、判定依据与双报告对比卡直观区分展示「AI 裁判评语」（自然中文结论与理由，同步升级 `eval-judge.ts` 模板要求裁判对通过项同样输出简短中文理由）和「代码规则」；同步抽象主进程统一应用内确认桥 `in-app-confirm.ts` 与 Foundation 统一 `ConfirmDialog` 原语，由全局 `<InAppConfirmHost />` 与 `UnifiedEvalWorkbench` 统一复用，全面替换「启用完全访问」、MCP 连接/保存/Elicitation、高风险调试工具与质量验收中的全部 `dialog.showMessageBox` 与 `window.prompt`。

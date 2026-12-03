@@ -26,7 +26,9 @@ import { DebugEvalRunner } from '../debug/eval-runner'
 import {
   cancelUnifiedEvalForDebug,
   compareUnifiedReportsForDebug,
+  deleteCustomEvalCaseForDebug,
   estimateUnifiedEvalForDebug,
+  getCustomEvalCaseForDebug,
   getUnifiedCasePreviewForDebug,
   getUnifiedEvalWorkbenchMeta,
   getUnifiedReportDetailForDebug,
@@ -341,6 +343,10 @@ export function registerDebugIPC(toolRegistry: ToolRegistry): void {
     saveUnifiedJudgeModelForDebug(judgeConnectionId))
   registerSecureIpcHandler('debug:eval-unified-case-save', (_event, input: import('../../../src/shared/types').SaveCustomEvalCaseInput) =>
     saveCustomEvalCaseForDebug(input))
+  registerSecureIpcHandler('debug:eval-unified-case-get', (_event, caseId: string) =>
+    getCustomEvalCaseForDebug(typeof caseId === 'string' ? caseId : ''))
+  registerSecureIpcHandler('debug:eval-unified-case-delete', (_event, caseId: string) =>
+    deleteCustomEvalCaseForDebug(typeof caseId === 'string' ? caseId : ''))
   registerSecureIpcHandler('debug:eval-unified-reports-list', (_event, filter?: { suiteId?: EvalSuiteId; limit?: number }) =>
     listUnifiedReportsForDebug(filter))
   registerSecureIpcHandler('debug:eval-unified-report-get', (_event, fileName: string) => {

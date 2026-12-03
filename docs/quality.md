@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-03 质量验收工作台闭环验证：`unified-eval-engine.test.ts` 补齐 `getCustomEvalCaseSpec`、原地覆写不产生重复文件与 `deleteCustomEvalCase`（含禁止删内置题与路径防穿越）单测；工作台接入 `pass^k`（1/3/5）稳定性运行与多轮审阅、整套报告优先对比与「分歧 N」人机校准筛选。
+
 2026-12-03 主对话 Prompt 跨轮 KV-Cache 前缀稳定性回归：`__tests__/unit/registered-model-request.test.ts` 与 `__tests__/unit/familiarity-mix.test.ts` 覆盖跨轮（`aside` 冷却、`worldSlice` 体征变化、`conversationImpulse` 消失、`memories`/`replyStance`/`toneControl` 变更、熟悉度消息计数递增）与同轮多步工具调用的字节级前缀一致性断言，配合 `prompt-registration-coverage`、`arch:check`、`tsc --noEmit`、`vite build` 与全量单测全部通过。
 
 2026-12-03 质量验收题库体验向整理与日常核心回归题补齐：移除 `B01`/`P05`/`P06` 历史工程备注与 `B02~B07` 硬编码角色名，`evals/unified/registry.ts` 按体验优先级排序（自定义回归题 `U*` 置顶、日常活人感题紧随、`P02` 安全防线压轴）；新增 4 道声明式 JSON 回归题 `U02~U05`（主动问近况自然聊书架、情绪切干活、去 1/2/3 客服分点、闲聊不查户口不拔高），五大考场共 45 道真实模型行为题；`evals/unified/compare.ts` 同步在双报告 Diff 侧边结构透传首轮 `graderResults`，供工作台与对比视图直观展示中文 AI 裁判评语与代码规则区分。

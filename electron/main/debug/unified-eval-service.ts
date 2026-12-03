@@ -46,6 +46,8 @@ import {
   readUnifiedEvalReport,
   resolveEvalCases,
   runUnifiedEval,
+  deleteCustomEvalCase,
+  getCustomEvalCaseSpec,
   saveCustomEvalCase,
   saveUnifiedEvalHumanReview,
   writeUnifiedEvalReport,
@@ -98,9 +100,23 @@ export function saveUnifiedJudgeModelForDebug(judgeConnectionId: string): { ok: 
   return { ok: true, judgeConnectionId: normalized }
 }
 
-/** 将一条从调用链或表单沉淀的自定义验收题写入 `evals/custom/*.json` 并即时刷新动态题库。 */
+/** 将一条从调用链或表单沉淀/编辑的自定义验收题写入 `evals/custom/*.json` 并即时刷新动态题库。 */
 export function saveCustomEvalCaseForDebug(input: SaveCustomEvalCaseInput): SaveCustomEvalCaseResponse {
   const res = saveCustomEvalCase(input, { reservedIds: getBuiltinEvalCaseIds() })
+  if (res.ok) {
+    invalidateDynamicEvalCasesCache()
+  }
+  return res
+}
+
+/** 读取一条 `evals/custom/*.json` 自定义验收题原始定义，供质量页原地编辑。 */
+export function getCustomEvalCaseForDebug(caseId: string): import('../../../src/shared/eval-types').GetCustomEvalCaseResponse {
+  return getCustomEvalCaseSpec(caseId)
+}
+
+/** 删除一条 `evals/custom/*.json` 自定义验收题并即时刷新动态题库。 */
+export function deleteCustomEvalCaseForDebug(caseId: string): import('../../../src/shared/eval-types').DeleteCustomEvalCaseResponse {
+  const res = deleteCustomEvalCase(caseId, { reservedIds: getBuiltinEvalCaseIds() })
   if (res.ok) {
     invalidateDynamicEvalCasesCache()
   }

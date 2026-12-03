@@ -645,6 +645,8 @@ declare global {
         evalUnifiedCancel: () => Promise<{ ok: boolean; error?: string }>
         evalUnifiedJudgeSet: (judgeConnectionId: string) => Promise<{ ok: true; judgeConnectionId: string }>
         evalUnifiedCaseSave: (input: SaveCustomEvalCaseInput) => Promise<SaveCustomEvalCaseResponse>
+        evalUnifiedCaseGet: (caseId: string) => Promise<import('./shared/types').GetCustomEvalCaseResponse>
+        evalUnifiedCaseDelete: (caseId: string) => Promise<import('./shared/types').DeleteCustomEvalCaseResponse>
         onEvalUnifiedProgress: (callback: (event: UnifiedEvalProgressEvent) => void) => () => void
         evalUnifiedReportsList: (filter?: { suiteId?: EvalSuiteId; limit?: number }) => Promise<UnifiedEvalReportSummary[]>
         evalUnifiedReportGet: (fileName: string) => Promise<UnifiedEvalReportDetail | null>

@@ -12,7 +12,7 @@
  * - 不在加载阶段调用任何外部网络或 LLM
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { ChatMessage } from '../../src/shared/types'
 import type {
@@ -288,6 +288,31 @@ export function loadDeclarativeEvalCases(
   return loaded
 }
 
+function findCustomCaseFileById(
+  customDir: string,
+  caseId: string,
+): { filePath: string; spec: DeclarativeEvalCaseSpec } | null {
+  if (!existsSync(customDir) || !SAFE_CASE_ID_PATTERN.test(caseId)) return null
+  try {
+    for (const name of readdirSync(customDir)) {
+      if (!name.endsWith('.json')) continue
+      const filePath = path.join(customDir, name)
+      try {
+        const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as unknown
+        const spec = validateSpec(parsed)
+        if (spec && spec.id === caseId) {
+          return { filePath, spec }
+        }
+      } catch {
+        // 忽略单个损坏 JSON
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null
+}
+
 function allocateNextCustomCaseId(customDir: string, reservedIds: ReadonlySet<string>): string {
   const existing = new Set<string>(reservedIds)
   if (existsSync(customDir)) {
@@ -295,6 +320,14 @@ function allocateNextCustomCaseId(customDir: string, reservedIds: ReadonlySet<st
       for (const name of readdirSync(customDir)) {
         if (!name.endsWith('.json')) continue
         existing.add(name.slice(0, -5))
+        try {
+          const parsed = JSON.parse(readFileSync(path.join(customDir, name), 'utf-8')) as Record<string, unknown>
+          if (typeof parsed?.id === 'string' && parsed.id.trim()) {
+            existing.add(parsed.id.trim())
+          }
+        } catch {
+          // ignore
+        }
       }
     } catch {
       // ignore
@@ -308,7 +341,56 @@ function allocateNextCustomCaseId(customDir: string, reservedIds: ReadonlySet<st
 }
 
 /**
- * 将一条新验收题安全落盘至 `evals/custom/<id>.json`（供 Debug「调用链」一键沉淀或 CLI 调用）。
+ * 读取一条自定义 JSON 验收题原始定义（仅允许读取 `evals/custom/*.json`）。
+ */
+export function getCustomEvalCaseSpec(
+  caseId: string,
+  options?: { rootDir?: string },
+): { ok: true; spec: DeclarativeEvalCaseSpec; filePath: string } | { ok: false; error: string } {
+  const trimmed = caseId.trim()
+  if (!SAFE_CASE_ID_PATTERN.test(trimmed)) {
+    return { ok: false, error: '无效的题目 ID' }
+  }
+  const rootDir = options?.rootDir ?? resolveDefaultEvalRoot()
+  const customDir = resolveCustomEvalCasesDir(rootDir)
+  const found = findCustomCaseFileById(customDir, trimmed)
+  if (!found) {
+    return { ok: false, error: `未找到自定义验收题「${trimmed}」（内置题不支持原地编辑）` }
+  }
+  return { ok: true, spec: found.spec, filePath: found.filePath }
+}
+
+/**
+ * 删除一条自定义 JSON 验收题（仅允许删除 `evals/custom/*.json`，严禁越界或删内置题）。
+ */
+export function deleteCustomEvalCase(
+  caseId: string,
+  options?: { rootDir?: string; reservedIds?: ReadonlySet<string> },
+): { ok: true; caseId: string } | { ok: false; error: string } {
+  const trimmed = caseId.trim()
+  if (!SAFE_CASE_ID_PATTERN.test(trimmed)) {
+    return { ok: false, error: '无效的题目 ID' }
+  }
+  if (options?.reservedIds?.has(trimmed)) {
+    return { ok: false, error: `题目「${trimmed}」属于内置验收题，不能删除` }
+  }
+  const rootDir = options?.rootDir ?? resolveDefaultEvalRoot()
+  const customDir = resolveCustomEvalCasesDir(rootDir)
+  const found = findCustomCaseFileById(customDir, trimmed)
+  if (!found) {
+    return { ok: false, error: `未找到自定义验收题「${trimmed}」` }
+  }
+  const resolvedCustomDir = path.resolve(customDir)
+  const resolvedTarget = path.resolve(found.filePath)
+  if (!resolvedTarget.startsWith(resolvedCustomDir + path.sep)) {
+    return { ok: false, error: '目标文件路径越界，已拒绝删除' }
+  }
+  unlinkSync(resolvedTarget)
+  return { ok: true, caseId: trimmed }
+}
+
+/**
+ * 将一条新验收题或编辑后的自定义验收题安全落盘至 `evals/custom/*.json`。
  */
 export function saveCustomEvalCase(
   input: SaveCustomEvalCaseInput,
@@ -326,11 +408,12 @@ export function saveCustomEvalCase(
     return { ok: false, error: `题目 ID「${caseId}」已被内置题占用，请更换 ID` }
   }
 
+  const existing = findCustomCaseFileById(customDir, caseId)
   const spec = validateSpec({
     ...input,
     id: caseId,
     tags: [...new Set(['custom', ...(input.tags ?? [])])],
-    createdAt: new Date().toISOString(),
+    createdAt: existing?.spec.createdAt ?? new Date().toISOString(),
   })
   if (!spec) {
     return { ok: false, error: '题目内容不完整：请确保填写了标题、合法考场，且至少包含 1 条用户提问' }
@@ -345,7 +428,7 @@ export function saveCustomEvalCase(
   }
 
   mkdirSync(customDir, { recursive: true })
-  const filePath = path.join(customDir, `${caseId}.json`)
+  const filePath = existing ? existing.filePath : path.join(customDir, `${caseId}.json`)
   writeFileSync(filePath, JSON.stringify(spec, null, 2), 'utf-8')
   return { ok: true, caseId, filePath }
 }

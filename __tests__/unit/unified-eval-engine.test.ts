@@ -553,5 +553,33 @@ describe('A2A CLI 解析与端到端命令执行', () => {
       { rootDir: dir, reservedIds: new Set(['B01']) },
     )
     expect(conflict.ok).toBe(false)
+
+    // 原地读取、覆写编辑与删除自定义题（且拦截删除内置题）
+    const { getCustomEvalCaseSpec, deleteCustomEvalCase } = await import('../../evals/unified/declarative-loader')
+    const fetched = getCustomEvalCaseSpec('U01', { rootDir: dir })
+    expect(fetched.ok).toBe(true)
+    if (fetched.ok) {
+      expect(fetched.spec.description).toContain('沉淀')
+    }
+    const updated = saveCustomEvalCase(
+      {
+        id: 'U01',
+        suiteId: 'persona-continuity',
+        description: '原地编辑后的标题',
+        difficulty: 'hard',
+        messages: [{ role: 'user', content: '在吗' }],
+        mustNotContain: ['正在看'],
+      },
+      { rootDir: dir, reservedIds: new Set(['B01']) },
+    )
+    expect(updated.ok).toBe(true)
+    const afterUpdate = getCustomEvalCaseSpec('U01', { rootDir: dir })
+    expect(afterUpdate.ok && afterUpdate.spec.description).toBe('原地编辑后的标题')
+
+    const denyBuiltinDelete = deleteCustomEvalCase('B01', { rootDir: dir, reservedIds: new Set(['B01']) })
+    expect(denyBuiltinDelete.ok).toBe(false)
+    const deleted = deleteCustomEvalCase('U01', { rootDir: dir, reservedIds: new Set(['B01']) })
+    expect(deleted.ok).toBe(true)
+    expect(getCustomEvalCaseSpec('U01', { rootDir: dir }).ok).toBe(false)
   })
 })
