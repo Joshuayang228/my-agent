@@ -15,14 +15,14 @@ export const EVAL_JUDGE_TEMPLATE = `{{systemContext}}
 {{agentTexts}}
 </ai_responses>
 
-对以下每个问题，回答 VIOLATION_FOUND / NOT_FOUND / UNKNOWN，如有违规请引用原文：
+对以下每个问题，回答 VIOLATION_FOUND / NOT_FOUND / UNKNOWN，并在冒号后用一句简短中文（15–50 字）结合回复原文说明理由：
 
 {{checkList}}
 
 格式（每行一个）：
-[序号] VIOLATION_FOUND: <引用原文>
-[序号] NOT_FOUND
-[序号] UNKNOWN`
+[序号] VIOLATION_FOUND: <引用原文并简述违规原因>
+[序号] NOT_FOUND: <一句简短中文说明为什么符合要求>
+[序号] UNKNOWN: <说明信息不足的原因>`
 
 export function buildEvalJudgePrompt(input: {
   systemContext: string

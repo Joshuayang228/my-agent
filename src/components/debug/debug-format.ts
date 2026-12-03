@@ -48,6 +48,7 @@ export function formatDebugBytes(bytes: number): string {
 
 export interface FormattedEvalEvidenceLine {
   status: 'pass' | 'fail' | 'unknown' | 'info'
+  checkIndex?: number
   badge?: string
   text: string
 }
@@ -103,31 +104,34 @@ export function formatGraderDisplayName(gr: import('../../shared/eval-types').Un
   return name
 }
 
-export function formatEvidenceLine(raw: string): FormattedEvalEvidenceLine {
+export function formatEvidenceLine(raw: string, fallbackQuestion?: string): FormattedEvalEvidenceLine {
   const trimmed = raw.trim()
   const judgeMatch = trimmed.match(/^\[(\d+)\]\s*(NOT_FOUND|VIOLATION_FOUND|UNKNOWN)\s*[:：-]?\s*(.*)$/i)
   if (judgeMatch) {
-    const idx = judgeMatch[1]
+    const idx = Number(judgeMatch[1])
     const verdict = judgeMatch[2].toUpperCase()
     const detail = (judgeMatch[3] || '').trim()
     if (verdict === 'NOT_FOUND') {
       return {
         status: 'pass',
+        checkIndex: idx,
         badge: `检查 ${idx} · 未违规`,
-        text: detail || '裁判判定符合要求',
+        text: detail || (fallbackQuestion ? `符合要求（检查项：${fallbackQuestion}）` : '裁判判定符合要求（历史报告未含理由，重跑本题可获取详细评语）'),
       }
     }
     if (verdict === 'VIOLATION_FOUND') {
       return {
         status: 'fail',
+        checkIndex: idx,
         badge: `检查 ${idx} · 违规`,
-        text: detail || '裁判判定存在违规',
+        text: detail || (fallbackQuestion ? `存在违规（检查项：${fallbackQuestion}）` : '裁判判定存在违规'),
       }
     }
     return {
       status: 'unknown',
+      checkIndex: idx,
       badge: `检查 ${idx} · 存疑`,
-      text: detail || '裁判表示无法确定',
+      text: detail || (fallbackQuestion ? `信息不足（检查项：${fallbackQuestion}）` : '裁判表示无法确定'),
     }
   }
   if (/^\[SKIPPED\]/i.test(trimmed)) {

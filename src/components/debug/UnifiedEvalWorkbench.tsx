@@ -1347,6 +1347,7 @@ export function UnifiedEvalWorkbench({
                           const judgeModelLabel = detail?.report.target.judgeModel
                             || activeCase.model
                             || detail?.report.target.model
+                          const previewChecks = (casePreview?.graders ?? []).flatMap((g) => g.judgeChecks ?? [])
                           return (
                             <div
                               data-testid="unified-judge-summary"
@@ -1383,7 +1384,7 @@ export function UnifiedEvalWorkbench({
                                   {judgeGraders.flatMap((gr, gIdx) =>
                                     gr.result.evidence.length > 0
                                       ? gr.result.evidence.map((raw, eIdx) => {
-                                          const parsed = formatEvidenceLine(raw)
+                                          const parsed = formatEvidenceLine(raw, previewChecks[eIdx]?.question)
                                           const color = parsed.status === 'fail'
                                             ? 'var(--danger, #dc2626)'
                                             : parsed.status === 'unknown'
@@ -1520,7 +1521,8 @@ export function UnifiedEvalWorkbench({
                           {gr.result.evidence.length > 0 && (
                             <div className="mt-2 space-y-1">
                               {gr.result.evidence.map((raw, eIdx) => {
-                                const parsed = formatEvidenceLine(raw)
+                                const previewChecks = (casePreview?.graders ?? []).flatMap((g) => g.judgeChecks ?? [])
+                                const parsed = formatEvidenceLine(raw, isJudge ? previewChecks[eIdx]?.question : undefined)
                                 const color = parsed.status === 'fail'
                                   ? 'var(--danger, #dc2626)'
                                   : parsed.status === 'unknown'

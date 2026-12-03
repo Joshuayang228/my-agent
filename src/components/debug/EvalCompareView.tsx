@@ -302,7 +302,7 @@ export function EvalCompareView({
                         )}
                         {side && side.graderResults && (() => {
                           const judgeItems = side.graderResults.filter(isModelJudgeGrader)
-                          const lines = judgeItems.flatMap((gr) => gr.result.evidence.map(formatEvidenceLine))
+                          const lines = judgeItems.flatMap((gr) => gr.result.evidence.map((raw) => formatEvidenceLine(raw)))
                           if (lines.length === 0) return null
                           return (
                             <div
