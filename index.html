@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" href="/app-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*; frame-src 'self' about: myagent-preview:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none';" />
     <title>My Agent</title>
@@ -12,8 +12,8 @@
       body {
         min-height: 100%;
         margin: 0;
-        background: var(--bg-primary, #f7f6f2);
-        color: var(--text-primary, #1a1714);
+        background: var(--splash-bg, var(--bg-primary, #edf3f6));
+        color: var(--splash-text, var(--text-primary, #182a33));
       }
 
       #startup-splash {
@@ -22,8 +22,8 @@
         z-index: 9999;
         display: grid;
         place-items: center;
-        background: var(--bg-primary, #f7f6f2);
-        color: var(--text-primary, #1a1714);
+        background-color: var(--splash-bg, var(--bg-primary, #edf3f6));
+        color: var(--splash-text, var(--text-primary, #182a33));
         opacity: 1;
         transition: opacity 220ms ease;
       }
@@ -36,94 +36,121 @@
       .startup-splash__content {
         display: grid;
         justify-items: center;
-        gap: 10px;
+        gap: 14px;
         user-select: none;
       }
 
       .startup-splash__mark {
-        display: grid;
-        width: 44px;
-        height: 44px;
-        place-items: center;
-        margin-bottom: 4px;
-        border: 1px solid var(--border-color, #ddd6ca);
-        border-radius: 14px;
-        background: var(--accent-subtle, rgba(139, 115, 85, 0.1));
-      }
-
-      .startup-splash__mark::after {
-        width: 12px;
-        height: 12px;
-        border-radius: 999px;
-        background: var(--accent, #8b7355);
-        content: '';
+        width: 58px;
+        height: 58px;
+        color: var(--splash-accent, var(--text-primary, #182a33));
+        animation: startup-splash-breathe 2.4s ease-in-out infinite;
       }
 
       .startup-splash__name {
-        font: 600 16px/1.2 var(--font-ui, sans-serif);
-        letter-spacing: 0.02em;
+        font: 500 17px/1.25 var(--font-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+        letter-spacing: 0.03em;
+        color: var(--splash-text, var(--text-primary, #182a33));
       }
 
-      .startup-splash__tagline {
-        color: var(--text-secondary, #5a5450);
-        font: 13px/1.4 var(--font-ui, sans-serif);
-      }
-
-      .startup-splash__loader {
-        display: flex;
-        gap: 5px;
-        margin-top: 8px;
-      }
-
-      .startup-splash__loader span {
-        width: 4px;
-        height: 4px;
+      .startup-splash__progress {
+        position: relative;
+        width: 44px;
+        height: 2px;
         border-radius: 999px;
-        background: var(--accent, #8b7355);
-        animation: startup-splash-pulse 1.1s ease-in-out infinite;
+        overflow: hidden;
+        background: var(--splash-track, rgba(24, 42, 51, 0.1));
+        opacity: 0;
+        transition: opacity 260ms ease;
       }
 
-      .startup-splash__loader span:nth-child(2) {
-        animation-delay: 140ms;
+      .startup-splash__progress::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 45%;
+        border-radius: 999px;
+        background: var(--splash-accent, var(--text-primary, #182a33));
+        animation: startup-splash-slide 1.2s ease-in-out infinite;
       }
 
-      .startup-splash__loader span:nth-child(3) {
-        animation-delay: 280ms;
+      #startup-splash.is-slow .startup-splash__progress {
+        opacity: 1;
       }
 
-      @keyframes startup-splash-pulse {
+      @keyframes startup-splash-breathe {
         0%,
         100% {
-          opacity: 0.35;
-          transform: translateY(0);
+          opacity: 0.78;
+          transform: scale(0.98);
         }
         50% {
           opacity: 1;
-          transform: translateY(-2px);
+          transform: scale(1.02);
+        }
+      }
+
+      @keyframes startup-splash-slide {
+        0% {
+          transform: translateX(-110%);
+        }
+        100% {
+          transform: translateX(240%);
         }
       }
 
       @media (prefers-reduced-motion: reduce) {
-        #startup-splash {
+        #startup-splash,
+        .startup-splash__progress {
           transition-duration: 0ms;
         }
 
-        .startup-splash__loader span {
+        .startup-splash__mark {
           animation: none;
-          opacity: 0.7;
+          opacity: 1;
+        }
+
+        .startup-splash__progress::after {
+          animation: none;
+          width: 100%;
+          opacity: 0.45;
         }
       }
     </style>
   </head>
   <body>
-    <div id="startup-splash" role="status" aria-live="polite">
+    <div id="startup-splash" role="status" aria-live="polite" aria-label="My Agent 正在启动">
       <div class="startup-splash__content">
-        <div class="startup-splash__mark" aria-hidden="true"></div>
+        <svg
+          class="startup-splash__mark"
+          viewBox="0 0 64 64"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+        >
+          <path
+            d="M32 10C46 10 56 18.8 56 30C56 41.2 46 50 32 50C28.4 50 25 49.4 21.8 48.2C18.2 50.8 14.2 52.4 11.8 52.2C13.6 49.6 14.5 46.6 14.2 43.4C10.2 39.8 8 35.2 8 30C8 18.8 18 10 32 10Z"
+            fill="var(--splash-mark-fill, rgba(33, 111, 139, 0.08))"
+            stroke="currentColor"
+            stroke-width="2.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M20.5 31.5C21.4 27.6 27.6 27.6 28.5 31.5"
+            stroke="currentColor"
+            stroke-width="2.6"
+            stroke-linecap="round"
+          />
+          <path
+            d="M35.5 31.5C36.4 27.6 42.6 27.6 43.5 31.5"
+            stroke="currentColor"
+            stroke-width="2.6"
+            stroke-linecap="round"
+          />
+        </svg>
         <div class="startup-splash__name">My Agent</div>
-        <div class="startup-splash__tagline">正在准备你的空间</div>
-        <div class="startup-splash__loader" aria-hidden="true">
-          <span></span><span></span><span></span>
-        </div>
+        <div class="startup-splash__progress" aria-hidden="true"></div>
       </div>
     </div>
     <div id="root"></div>
