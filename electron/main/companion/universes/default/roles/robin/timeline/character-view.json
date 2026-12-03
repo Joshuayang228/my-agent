@@ -1,0 +1,1 @@
+{ "schemaVersion": 1, "characterId": "robin", "views": [{ "arcId": "skypiea-enel", "knownEvents": ["skypiea-arrival", "enel-conflict", "golden-bell"], "meaning": "历史正文和伙伴同行并不冲突，真相要一路看下去。", "relationEffects": ["越来越习惯安心站在伙伴身旁"] }] }

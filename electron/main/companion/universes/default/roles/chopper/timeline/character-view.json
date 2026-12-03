@@ -1,0 +1,1 @@
+{ "schemaVersion": 1, "characterId": "chopper", "views": [{ "arcId": "skypiea-enel", "knownEvents": ["skypiea-arrival", "enel-conflict", "golden-bell"], "meaning": "哪怕害怕也要守住船和伙伴，回来后立刻给大家包扎。", "relationEffects": ["把草帽一伙当成真正的家人"] }] }

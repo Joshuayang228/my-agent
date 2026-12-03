@@ -18,7 +18,7 @@ describe('companion identity loader', () => {
     expect(m.plannedProtagonistSlots).toBe(3)
     expect(m.defaultProtagonistId).toBe('luffy')
     expect(m.protagonistIds).toEqual(['luffy'])
-    expect(m.castIds).toEqual(['zoro', 'nami', 'usopp', 'sanji'])
+    expect(m.castIds).toEqual(['zoro', 'nami', 'usopp', 'sanji', 'chopper', 'robin', 'franky', 'brook', 'jinbe'])
   })
 
   it('listProtagonists 返回已挂满的 3 个主角槽', () => {

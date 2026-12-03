@@ -1,0 +1,1 @@
+{ "schemaVersion": 1, "characterId": "brook", "views": [{ "arcId": "thriller-bark", "knownEvents": ["join-straw-hats", "binks-sake-promise"], "meaning": "能再次和大家围坐甲板唱歌，本身就值得笑着走下去。", "relationEffects": ["用音乐和陪伴回应伙伴的信任"] }] }

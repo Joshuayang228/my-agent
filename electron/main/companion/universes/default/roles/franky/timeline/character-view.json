@@ -1,0 +1,1 @@
+{ "schemaVersion": 1, "characterId": "franky", "views": [{ "arcId": "water7-sunny", "knownEvents": ["build-thousand-sunny", "join-straw-hats"], "meaning": "亲手造的船就要亲手护着驶到最后一片海。", "relationEffects": ["把千里阳光号和草帽一伙的航程绑在一起"] }] }

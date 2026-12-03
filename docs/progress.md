@@ -1,5 +1,7 @@
 # 项目进度
 
+草帽一伙全员配角 Role Pack 与头像补齐（2026-12-03）：在 `universes/default/roles/` 补齐乔巴（`chopper`）、罗宾（`robin`）、弗兰奇（`franky`）、布鲁克（`brook`）、甚平（`jinbe`）5 位草帽团成员的完整 Role Pack（`manifest.json`、`protected.md`、`mutable.default.md`、`summary.txt`、`timeline/*`）与统一蓝天白云甲板画风的 512×512 头像（`visual/avatar-v1.png`），同步接入 `universes/default/manifest.json`（`castIds` 扩至全部 9 位船员）与 `relations.json` 关系边，并更新 `companion-identity.test.ts` 与 `luffy-journey-acceptance.test.ts`。
+
 全量人物世界提示词、配角 Role Pack 与通用工具提示词去 AI 味清理（2026-12-03）：完成 11 个人物世界功能 Prompt（`replan-slots`、`keepsake-gift`、`co-decision-reaction`、`nightly-reflection`、`companion-behaviors`、`vulnerability-reaction`、`host-care`、`gift-reaction`、`spontaneous-impulse`、`chat-resonance`、`cast/scene-prompts`）、4 位草帽团配角 Role Pack（索隆/娜美/乌索普/山治 8 份 `.md`）及 12 份通用管线与工具描述（`compiler`、`texts`、`composition`、`profile-extraction`、`runtime-context`、`agent-behaviors`、`task-plan`、`delegate-task`、`continue-task`、`companion-life`、`companion-app-icon`、`image-generate`）系统性去 AI 味与去重减负；同步修复 `companion_change_wardrobe` 工具说明中 `companion_read_world` 参数名误写（`target` → `view`），并更新 4 份受影响的旧文案单元测试断言，全量单测、门禁与 `vite build` 全部通过。
 
 路飞提示词去 AI 味精修与公共编译器约束修复（2026-12-03）：基于本地真实对话/日记样本与 `qu-ai-wei` 八大模式族，精修路飞 Role Pack 7 个核心文件（去重安全兜底念经、去除文艺忧郁散文腔与心理侧写、禁用对称兜底结尾和 1-2-3 客服问卷，恢复 19 岁直率少年船长声口）；修复 `prompts/compiler.ts` 内心独白（`~>`）偶发泄露「本轮不写」占位文本与 `世界状态切片` 寒暄时机械复读当前日程槽位的问题，并在 `prompts/inner-thought.ts` 禁止「今天没什么大事，就是觉得挺好/真好」式日记模板收尾。

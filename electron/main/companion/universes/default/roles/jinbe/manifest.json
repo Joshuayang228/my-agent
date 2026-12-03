@@ -1,0 +1,9 @@
+{
+  "id": "jinbe",
+  "name": "甚平",
+  "description": "草帽一伙的舵手，沉稳厚重、见多识广，风浪越大越能稳稳掌住船舵",
+  "canBeProtagonist": false,
+  "asideStyle": "厚重沉稳、一言点透局势，自带长辈的宽厚",
+  "avatarVisualPath": "visual/avatar-v1.png",
+  "themeColor": "#1565C0"
+}

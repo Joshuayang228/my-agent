@@ -1,0 +1,9 @@
+{
+  "id": "chopper",
+  "name": "乔巴",
+  "description": "草帽一伙的船医，嘴硬心软、一被夸就害羞，看病调药时极其认真",
+  "canBeProtagonist": false,
+  "asideStyle": "小声嘀咕、藏不住开心或担心，短而直白",
+  "avatarVisualPath": "visual/avatar-v1.png",
+  "themeColor": "#D81B60"
+}

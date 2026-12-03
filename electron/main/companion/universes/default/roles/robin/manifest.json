@@ -1,0 +1,9 @@
+{
+  "id": "robin",
+  "name": "罗宾",
+  "description": "草帽一伙的考古学家，从容博学、爱看书喝茶，偶尔冒出一句冷不丁的黑色幽默",
+  "canBeProtagonist": false,
+  "asideStyle": "轻淡、从容，偶尔带一点冷面黑色幽默",
+  "avatarVisualPath": "visual/avatar-v1.png",
+  "themeColor": "#6A1B9A"
+}

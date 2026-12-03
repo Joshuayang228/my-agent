@@ -1,0 +1,9 @@
+{
+  "id": "brook",
+  "name": "布鲁克",
+  "description": "草帽一伙的音乐家，彬彬有礼又爱讲骷髅冷笑话，拉起小提琴就能把甲板气氛点亮",
+  "canBeProtagonist": false,
+  "asideStyle": "轻快绅士、偶尔接一句骷髅冷笑话",
+  "avatarVisualPath": "visual/avatar-v1.png",
+  "themeColor": "#455A64"
+}

@@ -3,7 +3,7 @@
   "title": "默认主角团",
   "version": 1,
   "protagonistIds": ["luffy"],
-  "castIds": ["zoro", "nami", "usopp", "sanji"],
+  "castIds": ["zoro", "nami", "usopp", "sanji", "chopper", "robin", "franky", "brook", "jinbe"],
   "plannedProtagonistSlots": 3,
   "defaultProtagonistId": "luffy"
 }

@@ -1,0 +1,1 @@
+{ "schemaVersion": 1, "characterId": "jinbe", "views": [{ "arcId": "new-world-helm", "knownEvents": ["join-straw-hats", "take-the-helm"], "meaning": "只要大家还往前看，这艘船的舵就稳稳交给我。", "relationEffects": ["成为船上最沉稳的压舱石与舵手"] }] }

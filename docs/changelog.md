@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-03 补齐草帽一伙全员配角与统一甲板头像：在默认宇宙新增乔巴（`chopper`）、罗宾（`robin`）、弗兰奇（`franky`）、布鲁克（`brook`）、甚平（`jinbe`）5 位草帽团成员的 Role Pack、时间线与 512×512 阳光甲板满画幅头像，接入 `universes/default/manifest.json`（全员 9 位配角）与 `relations.json`，通讯录、朋友圈互动与召唤会话现已完整覆盖草帽一伙全部 10 人。
+
 2026-12-03 全量人物世界提示词、配角 Role Pack 与通用工具提示词去 AI 味与工程清理：清理 11 份人物世界功能提示词中的单世界观硬编码（`replan-slots`）、样板口号（`keepsake-gift` / `co-decision-reaction`）、散文腔与内部工程词泄露（`companion-behaviors` / `nightly-reflection` 等），重写索隆/娜美/乌索普/山治 4 位配角 Role Pack 去除统一合规官模板；收拢 `prompts/compiler.ts` 重复的法务免责与防报备尾注、去除 `buildTurnContextPrompt` 内部工程标签、`composition.ts` 下发宿主侧 `合同回退` 与 `texts.ts` 古典客服默认提示词；精简 `task_plan`（解除日常连调强压并移除返回值 Emoji 进度表）、`delegate_task`/`continue_task`（移除内部书目出处与黑话），修复 `companion_change_wardrobe` 工具描述中 `companion_read_world` 参数名误写为 `target`（应为 `view`）的 Bug。
 
 2026-12-03 路飞人设提示词去 AI 味与公共提示词约束修复：重写路飞 Role Pack（`protected.md`、`mutable.default.md`、`voice.md`、`manifest.json`、`profile.json`、`scenes/interact.md`、`scenes/execute.md`），去除重复的客服兜底句式、心理侧写读心腔、职场 PM 话术与深夜散文腔，回归直率干脆的 19 岁少年船长声口；修复 `prompts/compiler.ts` 中内心独白（`~>`）偶尔泄露「本轮不写」元提示与 `世界状态切片` 寒暄时反复报备当前日程的问题；在 `prompts/inner-thought.ts` 禁止「今天没什么大事，就是觉得挺好/真好」公式化治愈收尾。

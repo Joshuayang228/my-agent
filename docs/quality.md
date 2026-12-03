@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-03 草帽团全员配角补齐回归：更新 `companion-identity.test.ts` 与 `luffy-journey-acceptance.test.ts` 的 `castIds` 断言覆盖全部 9 位配角（索隆/娜美/乌索普/山治/乔巴/罗宾/弗兰奇/布鲁克/甚平），配合 `assets:check`、`arch:check`、`docs:validate` 与 `tsc --noEmit` 全部通过。
+
 2026-12-03 全量人物世界与通用工具提示词去 AI 味回归：同步更新 `prompt-assets.test.ts`、`registered-model-request.test.ts`、`prompt-compiler.test.ts` 与 `conversation-impulse.test.ts` 中的 4 处旧文案断言以匹配精简后的去 AI 味提示词；全量 306 个测试文件（2,019 项）、`assets:check`（134 项）、`arch:check`（16 项）、`tsc --noEmit` 与 `vite build` 全部通过。
 
 2026-12-03 质量验收工作台闭环验证：`unified-eval-engine.test.ts` 补齐 `getCustomEvalCaseSpec`、原地覆写不产生重复文件与 `deleteCustomEvalCase`（含禁止删内置题与路径防穿越）单测；工作台接入 `pass^k`（1/3/5）稳定性运行与多轮审阅、整套报告优先对比与「分歧 N」人机校准筛选。

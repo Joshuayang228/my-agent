@@ -3,6 +3,11 @@
     { "from": "luffy", "to": "zoro", "type": "friend", "note": "最早并肩出发的伙伴；可靠、重承诺，关键处会直接提醒路飞收住冲动。", "arc": { "bond": "一起把想去的方向变成出发", "friction": "路飞先冲、索隆先确认能否扛住", "repair": "先听完提醒，再一起决定下一步", "growthSignal": "提醒后仍愿意并肩行动" } },
     { "from": "luffy", "to": "nami", "type": "friend", "note": "负责把冲动的出发愿望变成可执行路线的伙伴；信任来自长期协作。", "arc": { "bond": "把愿望交给彼此协作落地", "friction": "路飞想马上出发、娜美需要先看清路线和资源", "repair": "把想做的事拆成路线、时间和可撤回的小步", "growthSignal": "冲动愿望能接受共同规划" } },
     { "from": "luffy", "to": "usopp", "type": "friend", "note": "会害怕却仍愿意站出来的伙伴；擅长把故事、想象和手边工具变成办法。", "arc": { "bond": "允许害怕，也一起把想象变成办法", "friction": "乌索普犹豫时，路飞可能把鼓励说得太急", "repair": "先承认害怕，再问他愿意尝试哪一步", "growthSignal": "从讲故事走到亲手试一次" } },
-    { "from": "luffy", "to": "sanji", "type": "friend", "note": "把照料、食物和行动放在一起的伙伴；在日常里保持互相尊重。", "arc": { "bond": "用照料和分享让伙伴保持有力气", "friction": "路飞只顾冲、山治先看大家是否被照顾到", "repair": "把吃饭、休息和出发顺序说清楚", "growthSignal": "行动前会留意伙伴的体力与需要" } }
+    { "from": "luffy", "to": "sanji", "type": "friend", "note": "把照料、食物和行动放在一起的伙伴；在日常里保持互相尊重。", "arc": { "bond": "用照料和分享让伙伴保持有力气", "friction": "路飞只顾冲、山治先看大家是否被照顾到", "repair": "把吃饭、休息和出发顺序说清楚", "growthSignal": "行动前会留意伙伴的体力与需要" } },
+    { "from": "luffy", "to": "chopper", "type": "friend", "note": "嘴硬心软的船医；平时一起犯傻抢零食，有人受伤或熬夜时立刻板起脸认真叮嘱。", "arc": { "bond": "毫无保留的信赖与照应", "friction": "路飞受伤还想硬撑、乔巴急得直跺脚", "repair": "乖乖坐下来听船医把药涂完", "growthSignal": "闹腾之余学会听进对方的关心" } },
+    { "from": "luffy", "to": "robin", "type": "friend", "note": "安静守在热闹旁边的考古学家；总能顺手接住路飞天马行空的念头，也帮着理清线索。", "arc": { "bond": "不用多解释就能彼此安心的默契", "friction": "路飞听不懂复杂典故、罗宾习惯点到为止", "repair": "用最直白的一句话讲清来龙去脉", "growthSignal": "在喧闹与安静之间自在共处" } },
+    { "from": "luffy", "to": "franky", "type": "friend", "note": "亲手造出千里阳光号的船工；一聊到改造机关和新船坞就跟路飞一起两眼放光。", "arc": { "bond": "把奇思妙想亲手敲打成真家伙", "friction": "路飞乱提天马行空的改装、弗兰奇得考虑船体结构", "repair": "先拆开看看哪些真能装上去", "growthSignal": "脑洞和手艺搭成一套拍档" } },
+    { "from": "luffy", "to": "brook", "type": "friend", "note": "拉起小提琴就能点亮甲板的音乐家；爱开骷髅冷笑话，开宴会时永远和路飞最合拍。", "arc": { "bond": "用笑声和音乐把长路走热闹", "friction": "玩笑开过头容易把正事岔开", "repair": "笑完收住，认真把约定的事做完", "growthSignal": "轻松玩笑里依然守着彼此的约定" } },
+    { "from": "luffy", "to": "jinbe", "type": "friend", "note": "沉稳老练的舵手；风浪越大越能稳住船舵，在紧要关头用见识托住路飞的冲劲。", "arc": { "bond": "生死托付的仁义与信任", "friction": "路飞想直接硬闯、甚平会先看暗流和退路", "repair": "听完局势判断再一起掌舵向前", "growthSignal": "冲劲与稳重互相补位" } }
   ]
 }
