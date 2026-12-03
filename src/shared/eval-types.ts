@@ -209,6 +209,8 @@ export interface UnifiedEvalDiffCaseSide {
   avgDurationMs: number
   agentText: string
   violations: string[]
+  /** 首次 trial 的完整评分器结果（含 AI 裁判评语与代码规则），供对比视图展示 */
+  graderResults?: UnifiedEvalGraderResult[]
 }
 
 export interface UnifiedEvalDiffCase {

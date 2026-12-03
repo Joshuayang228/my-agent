@@ -44,6 +44,7 @@ function summarizeCaseSide(item: UnifiedEvalCaseResult): UnifiedEvalDiffCaseSide
     avgDurationMs: item.avgDurationMs,
     agentText: firstTrial?.agentTexts.join('\n\n') ?? '',
     violations: Array.from(new Set(violations)),
+    graderResults: firstTrial?.graderResults,
   }
 }
 

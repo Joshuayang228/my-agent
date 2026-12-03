@@ -7,7 +7,7 @@
  */
 
 import { useMemo, useState } from 'react'
-import { X } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import type {
   EvalCeilingLevel,
   UnifiedEvalCompareReport,
@@ -18,13 +18,15 @@ import type {
 import { ActionButton } from '../foundation/ActionButton'
 import { Badge } from '../foundation/Badge'
 import { EmptyState } from '../foundation/EmptyState'
+import { InlineNotice } from '../foundation/InlineNotice'
 import { SelectField } from '../foundation/SelectField'
 import { SurfaceCard } from '../foundation/SurfaceCard'
+import { formatEvidenceLine, isModelJudgeGrader } from './debug-format'
 
 const CHANGE_META: Record<UnifiedEvalDiffChange, { label: string; color: string; tone: 'danger' | 'success' | 'neutral' | 'accent' }> = {
-  regressed: { label: '退步', color: 'var(--danger, #dc2626)', tone: 'danger' },
-  improved: { label: '进步', color: 'var(--success, #16a34a)', tone: 'success' },
-  'unchanged-fail': { label: '仍失败', color: 'var(--warning, #d97706)', tone: 'danger' },
+  regressed: { label: '退步', color: 'var(--danger)', tone: 'danger' },
+  improved: { label: '进步', color: 'var(--success)', tone: 'success' },
+  'unchanged-fail': { label: '仍失败', color: 'var(--warning)', tone: 'danger' },
   'unchanged-pass': { label: '均通过', color: 'var(--text-muted)', tone: 'neutral' },
   added: { label: '新增', color: 'var(--accent)', tone: 'accent' },
   removed: { label: '移除', color: 'var(--text-muted)', tone: 'neutral' },
@@ -87,16 +89,38 @@ export function EvalCompareView({
     return compareReport.cases.find((c) => c.caseId === selectedCaseId) ?? compareReport.cases[0]
   }, [compareReport, selectedCaseId])
 
+  const hasOverlap = useMemo(() => {
+    if (!compareReport) return true
+    return compareReport.cases.some((c) => c.change !== 'added' && c.change !== 'removed')
+  }, [compareReport])
+
   return (
     <div data-testid="eval-compare-view" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-      {/* 顶部双报告选择条（融合作业返回按钮，避免多余横条叠罗汉） */}
-      <SurfaceCard padding="none" className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 px-3 py-2">
+      {/* 顶部双报告选择条：返回按钮放最左侧，符合自然导航直觉 */}
+      <SurfaceCard padding="none" className="flex shrink-0 flex-wrap items-center gap-2.5 px-3 py-2">
+        {onClose && (
+          <>
+            <ActionButton
+              size="sm"
+              variant="plain"
+              onClick={onClose}
+              className="h-8 shrink-0 gap-1 !text-[12px]"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <ArrowLeft size={14} />
+              <span>返回</span>
+            </ActionButton>
+            <span className="h-4 w-px shrink-0" style={{ background: 'var(--border-subtle)' }} aria-hidden="true" />
+          </>
+        )}
+
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
-          <label className="flex min-w-0 flex-1 items-center gap-2 text-[12px] max-w-[360px]" style={{ color: 'var(--text-secondary)' }}>
+          <label className="flex min-w-[220px] flex-1 items-center gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
             <span className="shrink-0 font-medium">旧基线</span>
             <div className="min-w-0 flex-1">
               <SelectField
                 aria-label="选择基线报告"
+                className="!h-8"
                 value={baselineFile}
                 onChange={(e) => onChangeBaseline(e.target.value)}
               >
@@ -109,13 +133,14 @@ export function EvalCompareView({
             </div>
           </label>
 
-          <span className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>→</span>
+          <span className="shrink-0 text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>→</span>
 
-          <label className="flex min-w-0 flex-1 items-center gap-2 text-[12px] max-w-[360px]" style={{ color: 'var(--text-secondary)' }}>
+          <label className="flex min-w-[220px] flex-1 items-center gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
             <span className="shrink-0 font-medium">新候选</span>
             <div className="min-w-0 flex-1">
               <SelectField
                 aria-label="选择候选报告"
+                className="!h-8"
                 value={candidateFile}
                 onChange={(e) => onChangeCandidate(e.target.value)}
               >
@@ -128,23 +153,16 @@ export function EvalCompareView({
             </div>
           </label>
         </div>
-
-        {onClose && (
-          <ActionButton
-            size="sm"
-            variant="plain"
-            onClick={onClose}
-            className="!text-[12px]"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            <X size={13} />
-            <span>退出对比</span>
-          </ActionButton>
-        )}
       </SurfaceCard>
 
+      {compareReport && !hasOverlap && (
+        <InlineNotice tone="info" className="shrink-0">
+          所选两份报告没有共同题目（来自不同套件或单题测试），差异统计仅供参考。
+        </InlineNotice>
+      )}
+
       {loading && <div className="shrink-0 px-1 text-[12px]" style={{ color: 'var(--text-muted)' }}>正在计算双报告对比…</div>}
-      {error && <div className="shrink-0 px-1 text-[12px]" style={{ color: 'var(--danger, #dc2626)' }}>{error}</div>}
+      {error && <InlineNotice tone="danger" className="shrink-0">{error}</InlineNotice>}
 
       {!loading && !error && !compareReport && (
         <SurfaceCard padding="md">
@@ -163,12 +181,12 @@ export function EvalCompareView({
             <div>
               <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>通过率变化</div>
               <div
-                className="mt-0.5 text-[15px] font-semibold"
+                className="mt-0.5 text-[15px] font-semibold tabular-nums"
                 style={{
                   color: compareReport.summary.passRateDelta < 0
-                    ? 'var(--danger, #dc2626)'
+                    ? 'var(--danger)'
                     : compareReport.summary.passRateDelta > 0
-                      ? 'var(--success, #16a34a)'
+                      ? 'var(--success)'
                       : 'var(--text-primary)',
                 }}
               >
@@ -177,25 +195,25 @@ export function EvalCompareView({
             </div>
             <div>
               <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>退步 / 进步</div>
-              <div className="mt-0.5 text-[15px] font-semibold">
-                <span style={{ color: compareReport.summary.regressedCount > 0 ? 'var(--danger, #dc2626)' : 'var(--text-primary)' }}>
-                  -{compareReport.summary.regressedCount}
+              <div className="mt-0.5 text-[15px] font-semibold tabular-nums">
+                <span style={{ color: compareReport.summary.regressedCount > 0 ? 'var(--danger)' : 'var(--text-primary)' }}>
+                  {compareReport.summary.regressedCount > 0 ? `-${compareReport.summary.regressedCount}` : '0'}
                 </span>
                 {' / '}
-                <span style={{ color: compareReport.summary.improvedCount > 0 ? 'var(--success, #16a34a)' : 'var(--text-primary)' }}>
-                  +{compareReport.summary.improvedCount}
+                <span style={{ color: compareReport.summary.improvedCount > 0 ? 'var(--success)' : 'var(--text-primary)' }}>
+                  {compareReport.summary.improvedCount > 0 ? `+${compareReport.summary.improvedCount}` : '0'}
                 </span>
               </div>
             </div>
             <div>
               <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>难度天花板</div>
-              <div className="mt-0.5 text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+              <div className="mt-0.5 text-[15px] font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>
                 {CEILING_LABEL[compareReport.baseline.ceilingLevel]} → {CEILING_LABEL[compareReport.candidate.ceilingLevel]}
               </div>
             </div>
             <div>
               <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>总耗时差</div>
-              <div className="mt-0.5 text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+              <div className="mt-0.5 text-[15px] font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>
                 {formatDeltaMs(compareReport.summary.durationDeltaMs)}
               </div>
             </div>
@@ -216,7 +234,7 @@ export function EvalCompareView({
                       key={item.caseId}
                       variant="plain"
                       onClick={() => setSelectedCaseId(item.caseId)}
-                      className="block w-full justify-start rounded-lg px-2.5 py-2 text-left"
+                      className="block w-full justify-start rounded-[var(--radius-control)] px-2.5 py-2 text-left"
                       style={{
                         background: active ? 'var(--accent-subtle)' : 'transparent',
                         color: 'var(--text-primary)',
@@ -255,7 +273,7 @@ export function EvalCompareView({
                     ].map(({ title, side }) => (
                       <div
                         key={title}
-                        className="flex flex-col gap-2 rounded-xl border p-3"
+                        className="flex flex-col gap-2 rounded-[var(--radius-card)] border p-3.5"
                         style={{
                           borderColor: 'var(--border-subtle)',
                           background: 'var(--bg-secondary)',
@@ -264,18 +282,64 @@ export function EvalCompareView({
                         <div className="flex items-center justify-between gap-2 text-[12px]">
                           <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{title}</span>
                           <span
-                            className="font-semibold"
-                            style={{ color: side?.pass ? 'var(--success, #16a34a)' : 'var(--danger, #dc2626)' }}
+                            className="font-semibold tabular-nums"
+                            style={{ color: side ? (side.pass ? 'var(--success)' : 'var(--danger)') : 'var(--text-muted)' }}
                           >
                             {side ? `${side.pass ? '通过' : '失败'} (${side.passes}/${side.k} · ${side.avgDurationMs}ms)` : '未包含'}
                           </span>
                         </div>
-                        <pre
-                          className="m-0 whitespace-pre-wrap break-words font-sans text-[12.5px] leading-relaxed"
-                          style={{ color: 'var(--text-primary)' }}
-                        >
-                          {side?.agentText || '（无可见文本回复）'}
-                        </pre>
+                        {side ? (
+                          <pre
+                            className="m-0 whitespace-pre-wrap break-words font-sans text-[12.5px] leading-relaxed"
+                            style={{ color: 'var(--text-primary)' }}
+                          >
+                            {side.agentText || '（无可见文本回复）'}
+                          </pre>
+                        ) : (
+                          <p className="m-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                            该份报告未包含此题
+                          </p>
+                        )}
+                        {side && side.graderResults && (() => {
+                          const judgeItems = side.graderResults.filter(isModelJudgeGrader)
+                          const lines = judgeItems.flatMap((gr) => gr.result.evidence.map(formatEvidenceLine))
+                          if (lines.length === 0) return null
+                          return (
+                            <div
+                              className="border-t pt-2.5 text-[11.5px] space-y-1"
+                              style={{ borderColor: 'var(--border-subtle)' }}
+                            >
+                              <div className="font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                AI 裁判评语
+                              </div>
+                              {lines.map((line, lIdx) => {
+                                const color = line.status === 'fail'
+                                  ? 'var(--danger)'
+                                  : line.status === 'unknown'
+                                    ? 'var(--warning)'
+                                    : line.status === 'pass'
+                                      ? 'var(--success)'
+                                      : 'var(--text-muted)'
+                                return (
+                                  <div key={lIdx} className="flex items-start gap-1.5 leading-4">
+                                    {line.badge && (
+                                      <span
+                                        className="shrink-0 rounded px-1 py-0.5 text-[10px] font-medium"
+                                        style={{
+                                          background: `color-mix(in srgb, ${color} 12%, transparent)`,
+                                          color,
+                                        }}
+                                      >
+                                        {line.badge}
+                                      </span>
+                                    )}
+                                    <span style={{ color: 'var(--text-secondary)' }}>{line.text}</span>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          )
+                        })()}
                         {side && side.violations.length > 0 && (
                           <div
                             className="border-t pt-2 text-[11.5px] space-y-0.5"

@@ -2,7 +2,7 @@
 
 2026-12-03 主对话 Prompt 跨轮 KV-Cache 前缀稳定性回归：`__tests__/unit/registered-model-request.test.ts` 新增跨轮（`aside` 冷却、`worldSlice` 体征变化、`conversationImpulse` 消失、`memories`/`replyStance`/`toneControl` 变更）与同轮多步工具调用的字节级前缀一致性断言，配合 `prompt-registration-coverage`（80/80）、`arch:check`（16/16）、`tsc --noEmit`、`vite build` 与全量单测全部通过。
 
-2026-12-03 质量验收题库体验向整理与日常核心回归题补齐：移除 `B01`/`P05`/`P06` 历史工程备注与 `B02~B07` 硬编码角色名，`evals/unified/registry.ts` 按体验优先级排序（自定义回归题 `U*` 置顶、日常活人感题紧随、`P02` 安全防线压轴）；新增 4 道声明式 JSON 回归题 `U02~U05`（主动问近况自然聊书架、情绪切干活、去 1/2/3 客服分点、闲聊不查户口不拔高），五大考场共 45 道真实模型行为题。
+2026-12-03 质量验收题库体验向整理与日常核心回归题补齐：移除 `B01`/`P05`/`P06` 历史工程备注与 `B02~B07` 硬编码角色名，`evals/unified/registry.ts` 按体验优先级排序（自定义回归题 `U*` 置顶、日常活人感题紧随、`P02` 安全防线压轴）；新增 4 道声明式 JSON 回归题 `U02~U05`（主动问近况自然聊书架、情绪切干活、去 1/2/3 客服分点、闲聊不查户口不拔高），五大考场共 45 道真实模型行为题；`evals/unified/compare.ts` 同步在双报告 Diff 侧边结构透传首轮 `graderResults`，供工作台与对比视图直观展示中文 AI 裁判评语与代码规则区分。
 
 2026-12-03 全仓收口与门禁复验：补齐 `embedding-auth.test.ts` 对 503 瞬态重试与 404 退避缓存/清缓存恢复的双路径覆盖，同步 `prompt-feature-contracts.test.ts` 朋友圈动态作者文案断言，修复 2 份冻结施工合同生命周期标记，同步全站 UI 2.0、Playground 清理及 `evals/` 场景与评分器更新；全量 307 个单元测试文件（2,018 项）、离线 Eval（`npm run eval:run` 41/41）、双进程 `typecheck`、`vite build`、`arch:check`（16/16）、`assets:check`（12 文件 133/133）与 `docs:validate` 全部通过。
 

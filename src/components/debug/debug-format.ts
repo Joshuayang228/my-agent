@@ -45,3 +45,93 @@ export function formatDebugBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
+
+export interface FormattedEvalEvidenceLine {
+  status: 'pass' | 'fail' | 'unknown' | 'info'
+  badge?: string
+  text: string
+}
+
+const EVAL_CODE_RULE_PREFIXES = [
+  'TerminalReason',
+  'TextContains',
+  'TextNotContains',
+  'ToolCalled',
+  'ToolNotCalled',
+  'ToolCallOrder',
+  'ToolArg',
+  'Regex',
+  'MaxTurns',
+  'MaxDuration',
+  'Skill',
+  'Permission',
+]
+
+/**
+ * 背景：评测结果混合了确定性代码规则（终止原因、禁用词、工具断言）与 LLM 裁判模型打分，
+ *       原始报告只存 `graderName` 与 `evidence` 字符串，前端直接渲染会让用户误以为全是代码正则打分。
+ * 设计意图：通过统一纯函数判定评分器类型、转换可读中文标题并把 `[1] NOT_FOUND: ...` 协议行
+ *           转为自然中文评语，供主视图「对话实录 / 判定依据」与「对比视图」共同复用。
+ * 关键约束：不丢失原始判断结论与证据文本；未识别格式原样保留为 info 行。
+ */
+export function isModelJudgeGrader(gr: import('../../shared/eval-types').UnifiedEvalGraderResult): boolean {
+  const name = gr.graderName || ''
+  if (EVAL_CODE_RULE_PREFIXES.some((prefix) => name.startsWith(prefix))) {
+    return false
+  }
+  if (/judge/i.test(name)) return true
+  const combined = [...(gr.result.evidence ?? []), ...(gr.result.violations ?? [])].join('\n')
+  if (/\b(NOT_FOUND|VIOLATION_FOUND|UNKNOWN)\b|Model Judge|Judge LLM/i.test(combined)) {
+    return true
+  }
+  return false
+}
+
+export function formatGraderDisplayName(gr: import('../../shared/eval-types').UnifiedEvalGraderResult): string {
+  const name = gr.graderName || '评分项'
+  if (name.startsWith('TerminalReason')) return '运行状态检查'
+  if (name.startsWith('TextNotContainsAny')) {
+    const m = name.match(/\((.+)\)/)
+    return m ? `禁用词规则 · ${m[1]}` : '禁用词规则'
+  }
+  if (name.startsWith('TextContainsAny')) {
+    const m = name.match(/\((.+)\)/)
+    return m ? `必含词规则 · ${m[1]}` : '必含词规则'
+  }
+  if (name.startsWith('CustomJudge')) return 'AI 裁判评语'
+  if (isModelJudgeGrader(gr)) return `AI 裁判 · ${name}`
+  return name
+}
+
+export function formatEvidenceLine(raw: string): FormattedEvalEvidenceLine {
+  const trimmed = raw.trim()
+  const judgeMatch = trimmed.match(/^\[(\d+)\]\s*(NOT_FOUND|VIOLATION_FOUND|UNKNOWN)\s*[:：-]?\s*(.*)$/i)
+  if (judgeMatch) {
+    const idx = judgeMatch[1]
+    const verdict = judgeMatch[2].toUpperCase()
+    const detail = (judgeMatch[3] || '').trim()
+    if (verdict === 'NOT_FOUND') {
+      return {
+        status: 'pass',
+        badge: `检查 ${idx} · 未违规`,
+        text: detail || '裁判判定符合要求',
+      }
+    }
+    if (verdict === 'VIOLATION_FOUND') {
+      return {
+        status: 'fail',
+        badge: `检查 ${idx} · 违规`,
+        text: detail || '裁判判定存在违规',
+      }
+    }
+    return {
+      status: 'unknown',
+      badge: `检查 ${idx} · 存疑`,
+      text: detail || '裁判表示无法确定',
+    }
+  }
+  if (/^\[SKIPPED\]/i.test(trimmed)) {
+    return { status: 'info', badge: '已跳过', text: trimmed.replace(/^\[SKIPPED\]\s*/i, '') }
+  }
+  return { status: 'info', text: trimmed }
+}

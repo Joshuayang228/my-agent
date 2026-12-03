@@ -33,6 +33,7 @@ import { SelectField } from '../foundation/SelectField'
 import { SurfaceCard } from '../foundation/SurfaceCard'
 import { TextField } from '../foundation/TextField'
 import { EvalCompareView } from './EvalCompareView'
+import { formatEvidenceLine, formatGraderDisplayName, isModelJudgeGrader } from './debug-format'
 import { registeredAssetBody } from './registered-asset-review'
 
 const DIFFICULTY_LABEL = {
@@ -688,13 +689,9 @@ export function UnifiedEvalWorkbench({
       {/* 顶部两行（对齐「提示词」设计语言）：第 1 行为 3 大分类柔和胶囊，第 2 行为等高配置与运行动作 */}
       {!compareMode && (() => {
         const activeGroup = SUITE_LAYER_GROUPS.find((g) => g.suiteIds.includes(suiteId)) ?? SUITE_LAYER_GROUPS[0]
-        const groupSuites = activeGroup.suiteIds
-          .map((id) => (meta?.suites ?? []).find((s) => s.id === id))
-          .filter((s): s is NonNullable<typeof s> => Boolean(s))
-        const groupTotalCount = groupSuites.reduce((sum, s) => sum + s.caseCount, 0)
         return (
           <div className="flex shrink-0 flex-col gap-2">
-            {/* 第 1 行：3 大分类柔和选中胶囊 + 右侧计数摘要 */}
+            {/* 第 1 行：3 大分类柔和选中胶囊 */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="质量验收评估分类">
                 {SUITE_LAYER_GROUPS.map((group) => {
@@ -732,11 +729,6 @@ export function UnifiedEvalWorkbench({
                   )
                 })}
               </div>
-              {groupTotalCount > 0 && (
-                <span className="tabular-nums text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                  共 {groupTotalCount} 题
-                </span>
-              )}
             </div>
 
             {/* 第 2 行：统一 32px 等高配置栏（组内 6px / 组间 16px 格式塔间距 + 右侧 12px 等字号按钮） */}
@@ -1347,6 +1339,91 @@ export function UnifiedEvalWorkbench({
                           </div>
                         )}
 
+                        {/* AI 裁判评语摘要卡：直接在对话实录中展示模型裁判评价与代码规则汇总，无需切 Tab */}
+                        {activeTrial.graderResults.length > 0 && (() => {
+                          const judgeGraders = activeTrial.graderResults.filter(isModelJudgeGrader)
+                          const codeGraders = activeTrial.graderResults.filter((gr) => !isModelJudgeGrader(gr))
+                          const codePassedCount = codeGraders.filter((gr) => gr.result.pass).length
+                          const judgeModelLabel = detail?.report.target.judgeModel
+                            || activeCase.model
+                            || detail?.report.target.model
+                          return (
+                            <div
+                              data-testid="unified-judge-summary"
+                              className="space-y-2 rounded-[var(--radius-md)] border p-3.5 text-[12px]"
+                              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)' }}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                  <Scale size={13} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+                                  <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                                    {judgeGraders.length > 0 ? 'AI 裁判评语' : '规则评判摘要'}
+                                  </span>
+                                  {judgeGraders.length > 0 && judgeModelLabel && (
+                                    <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                                      裁判：{judgeModelLabel}
+                                    </span>
+                                  )}
+                                </div>
+                                {codeGraders.length > 0 && (
+                                  <ActionButton
+                                    size="sm"
+                                    variant="plain"
+                                    onClick={() => setDetailTab('criteria')}
+                                    className="!h-6 !px-1.5 !text-[11px]"
+                                    style={{ color: 'var(--text-muted)' }}
+                                  >
+                                    代码规则 {codePassedCount}/{codeGraders.length} 通过 · 查看全部依据
+                                  </ActionButton>
+                                )}
+                              </div>
+
+                              {judgeGraders.length > 0 ? (
+                                <div className="space-y-1.5">
+                                  {judgeGraders.flatMap((gr, gIdx) =>
+                                    gr.result.evidence.length > 0
+                                      ? gr.result.evidence.map((raw, eIdx) => {
+                                          const parsed = formatEvidenceLine(raw)
+                                          const color = parsed.status === 'fail'
+                                            ? 'var(--danger, #dc2626)'
+                                            : parsed.status === 'unknown'
+                                              ? 'var(--warning, #d97706)'
+                                              : parsed.status === 'pass'
+                                                ? 'var(--success, #16a34a)'
+                                                : 'var(--text-muted)'
+                                          return (
+                                            <div key={`${gIdx}-${eIdx}`} className="flex items-start gap-2 leading-5">
+                                              {parsed.badge && (
+                                                <span
+                                                  className="mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium"
+                                                  style={{
+                                                    background: `color-mix(in srgb, ${color} 12%, transparent)`,
+                                                    color,
+                                                  }}
+                                                >
+                                                  {parsed.badge}
+                                                </span>
+                                              )}
+                                              <span style={{ color: 'var(--text-secondary)' }}>{parsed.text}</span>
+                                            </div>
+                                          )
+                                        })
+                                      : gr.result.violations.map((v, vIdx) => (
+                                          <div key={`${gIdx}-v-${vIdx}`} style={{ color: 'var(--danger, #dc2626)' }}>
+                                            违规：{v}
+                                          </div>
+                                        )),
+                                  )}
+                                </div>
+                              ) : (
+                                <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                                  本题为纯代码规则断言（共 {codeGraders.length} 项，通过 {codePassedCount} 项）。
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })()}
+
                         {/* Inline 人工审阅条 */}
                         {activeCase.reviewSourceFile && (
                           <div
@@ -1414,30 +1491,65 @@ export function UnifiedEvalWorkbench({
                 {/* 标签 2：判定依据 */}
                 <div hidden={detailTab !== 'criteria'} className={detailTab === 'criteria' ? 'flex flex-col gap-2' : 'hidden'}>
                   {activeTrial ? (
-                    activeTrial.graderResults.map((gr, idx) => (
-                      <div
-                        key={idx}
-                        className="rounded-xl p-3 text-[12px]"
-                        style={{ background: 'var(--bg-secondary)' }}
-                      >
-                        <div className="flex items-center justify-between gap-2 font-semibold">
-                          <span style={{ color: 'var(--text-primary)' }}>{gr.graderName}</span>
-                          <Badge tone={gr.result.pass ? 'success' : 'danger'}>
-                            {gr.result.pass ? '通过' : '失败'}
-                          </Badge>
+                    activeTrial.graderResults.map((gr, idx) => {
+                      const isJudge = isModelJudgeGrader(gr)
+                      return (
+                        <div
+                          key={idx}
+                          className="rounded-xl p-3 text-[12px]"
+                          style={{ background: 'var(--bg-secondary)' }}
+                        >
+                          <div className="flex items-center justify-between gap-2 font-semibold">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <Badge tone={isJudge ? 'accent' : 'neutral'}>
+                                {isJudge ? 'AI 裁判' : '代码规则'}
+                              </Badge>
+                              <span className="truncate" style={{ color: 'var(--text-primary)' }}>
+                                {formatGraderDisplayName(gr)}
+                              </span>
+                            </div>
+                            <Badge tone={gr.result.pass ? 'success' : 'danger'}>
+                              {gr.result.pass ? '通过' : '失败'}
+                            </Badge>
+                          </div>
+                          {gr.result.violations.map((v, vIdx) => (
+                            <div key={vIdx} className="mt-1.5" style={{ color: 'var(--danger, #dc2626)' }}>
+                              违规：{v}
+                            </div>
+                          ))}
+                          {gr.result.evidence.length > 0 && (
+                            <div className="mt-2 space-y-1">
+                              {gr.result.evidence.map((raw, eIdx) => {
+                                const parsed = formatEvidenceLine(raw)
+                                const color = parsed.status === 'fail'
+                                  ? 'var(--danger, #dc2626)'
+                                  : parsed.status === 'unknown'
+                                    ? 'var(--warning, #d97706)'
+                                    : parsed.status === 'pass'
+                                      ? 'var(--success, #16a34a)'
+                                      : 'var(--text-muted)'
+                                return (
+                                  <div key={eIdx} className="flex items-start gap-2 leading-5">
+                                    {parsed.badge && (
+                                      <span
+                                        className="mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium"
+                                        style={{
+                                          background: `color-mix(in srgb, ${color} 12%, transparent)`,
+                                          color,
+                                        }}
+                                      >
+                                        {parsed.badge}
+                                      </span>
+                                    )}
+                                    <span style={{ color: 'var(--text-secondary)' }}>{parsed.text}</span>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          )}
                         </div>
-                        {gr.result.violations.map((v, vIdx) => (
-                          <div key={vIdx} className="mt-1.5" style={{ color: 'var(--danger, #dc2626)' }}>
-                            违规：{v}
-                          </div>
-                        ))}
-                        {gr.result.evidence.map((e, eIdx) => (
-                          <div key={eIdx} className="mt-1" style={{ color: 'var(--text-muted)' }}>
-                            {e}
-                          </div>
-                        ))}
-                      </div>
-                    ))
+                      )
+                    })
                   ) : (
                     (casePreview?.graders ?? []).map((g, idx) => (
                       <div
