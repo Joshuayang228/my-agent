@@ -2,7 +2,7 @@
 
 主对话 Prompt 跨轮 KV-Cache 动静分离（2026-12-03）：修复 DeepSeek / OpenAI 兼容模型跨轮缓存命中率仅 ~17% 的问题——保留 `asideStyle` 始终位于 `[PROTECTED]` 稳定前缀，将每轮易变的 `worldSlice` / `conversationImpulse` / `memories` / `replyStance` / `toneControl` 与旁白冷却指令编译为 `turnContext` 并附着至当轮最新 `user` 消息请求副本（不污染持久化历史），移除 `composeFeaturePrompt('mainChat', ...)` 对 `situation` 的重复 JSON 序列化，并在 `agentLoop` 启动时冻结本轮 `turnTimeStr` 消除同轮多步工具调用漂移。
 
-质量验收题库整理、核心活人感题补齐与全应用统一应用内确认体系（2026-12-03）：清理 `B01`/`B02~B07`/`P05`/`P06` 题目描述中的历史备注与硬编码角色名，在 `evals/unified/registry.ts` 按体验优先级排序（`U*` → `B*` → `P05` → `PC*` → `P02`），并在 `evals/custom/` 新增 `U02~U05` 四道高价值日常声明式 JSON 回归题（五大考场共 45 题）；同步抽象主进程统一应用内确认桥 `in-app-confirm.ts` 与 Foundation 统一 `ConfirmDialog` 原语，由全局 `<InAppConfirmHost />` 与 `UnifiedEvalWorkbench` 统一复用，全面替换「启用完全访问」、MCP 连接/保存/Elicitation、高风险调试工具与质量验收中的全部 `dialog.showMessageBox` 与 `window.prompt`。
+质量验收题库整理、核心活人感题补齐与全应用统一应用内确认体系（2026-12-03）：清理 `B01`/`B02~B07`/`P05`/`P06` 题目描述中的历史备注与硬编码角色名，在 `evals/unified/registry.ts` 按体验优先级排序（`U*` → `B*` → `P05` → `PC*` → `P02`），并在 `evals/custom/` 新增 `U02~U05` 四道高价值日常声明式 JSON 回归题（五大考场共 45 题）；对比视图右上角按钮由 `← 返回` 明确为 `× 退出对比`；同步抽象主进程统一应用内确认桥 `in-app-confirm.ts` 与 Foundation 统一 `ConfirmDialog` 原语，由全局 `<InAppConfirmHost />` 与 `UnifiedEvalWorkbench` 统一复用，全面替换「启用完全访问」、MCP 连接/保存/Elicitation、高风险调试工具与质量验收中的全部 `dialog.showMessageBox` 与 `window.prompt`。
 
 工作区多批改动系统收口与全量验证（2026-12-03）：补齐主进程统一调用链上下文传播（`trace-context` / `task-queue` / `moments` / `llm/index`）、`debug:inspect` 只读诊断脚本、Embedding 不支持端点 30 分钟退避缓存、`app-icon-service` / `global-shortcut-service` 与 `companion_set_app_icon` 工具；同步完成前端 Foundation 2.0 原语收敛、设置 9 子页 2.0 表面统一、Debug 统一调用链工作台与 Chat 诊断抽屉、Playground 旧候选清理，补齐冻结施工合同标记与回归单测。
 

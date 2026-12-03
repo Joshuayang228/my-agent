@@ -7,7 +7,7 @@
  */
 
 import { useMemo, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { X } from 'lucide-react'
 import type {
   EvalCeilingLevel,
   UnifiedEvalCompareReport,
@@ -130,9 +130,15 @@ export function EvalCompareView({
         </div>
 
         {onClose && (
-          <ActionButton size="sm" variant="plain" onClick={onClose}>
-            <ArrowLeft size={13} />
-            <span>返回考场</span>
+          <ActionButton
+            size="sm"
+            variant="plain"
+            onClick={onClose}
+            className="!text-[12px]"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <X size={13} />
+            <span>退出对比</span>
           </ActionButton>
         )}
       </SurfaceCard>
