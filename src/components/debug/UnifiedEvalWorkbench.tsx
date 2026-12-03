@@ -28,7 +28,7 @@ import type {
 import { ActionButton } from '../foundation/ActionButton'
 import { Badge } from '../foundation/Badge'
 import { EmptyState } from '../foundation/EmptyState'
-import { ModalShell } from '../foundation/ModalShell'
+import { ConfirmDialog } from '../foundation/ModalShell'
 import { SelectField } from '../foundation/SelectField'
 import { SurfaceCard } from '../foundation/SurfaceCard'
 import { TextField } from '../foundation/TextField'
@@ -1597,98 +1597,64 @@ export function UnifiedEvalWorkbench({
         </div>
       )}
 
-      {/* 应用内费用确认弹窗：替代系统原生警告框，保持纸白设计语言一致 */}
-      <ModalShell
-        open={Boolean(pendingRunConfirm)}
-        onClose={() => setPendingRunConfirm(null)}
-        ariaLabel="确认运行质量验收"
-        testId="eval-run-confirm-modal"
-        panelClassName="max-w-[440px] p-5 shadow-xl"
-      >
-        {pendingRunConfirm && (() => {
-          const { caseIds, estimate } = pendingRunConfirm
-          const isSingle = Boolean(caseIds && caseIds.length === 1)
-          const singleCaseId = isSingle ? caseIds![0] : null
-          const targetSuiteName = meta?.suites.find((s) => s.id === suiteId)?.name ?? suiteId
-          const modelLabel = meta?.models.find((m) => m.id === connectionId)?.model ?? connectionId
-          const judgeLabel = judgeConnectionId === '__same__'
-            ? '同被测'
-            : (meta?.models.find((m) => m.id === judgeConnectionId)?.model ?? judgeConnectionId)
-          return (
-            <div className="space-y-4">
-              <div className="flex items-start gap-3">
-                <span
-                  className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
-                  style={{
-                    background: 'color-mix(in srgb, var(--accent) 12%, transparent)',
-                    color: 'var(--accent)',
-                  }}
-                  aria-hidden="true"
-                >
-                  <Play size={15} />
+      {/* 应用内费用确认弹窗：复用统一 ConfirmDialog 原语，保持纸白设计语言一致 */}
+      {pendingRunConfirm && (() => {
+        const { caseIds, estimate } = pendingRunConfirm
+        const isSingle = Boolean(caseIds && caseIds.length === 1)
+        const singleCaseId = isSingle ? caseIds![0] : null
+        const targetSuiteName = meta?.suites.find((s) => s.id === suiteId)?.name ?? suiteId
+        const modelLabel = meta?.models.find((m) => m.id === connectionId)?.model ?? connectionId
+        const judgeLabel = judgeConnectionId === '__same__'
+          ? '同被测'
+          : (meta?.models.find((m) => m.id === judgeConnectionId)?.model ?? judgeConnectionId)
+        return (
+          <ConfirmDialog
+            open
+            onClose={() => setPendingRunConfirm(null)}
+            onConfirm={() => {
+              const nextCaseIds = pendingRunConfirm.caseIds
+              setPendingRunConfirm(null)
+              void executeRunEval(nextCaseIds)
+            }}
+            title={isSingle ? `确认运行 ${singleCaseId}` : `确认运行整套验收（${estimate.totalCases} 题）`}
+            description={isSingle
+              ? '将使用真实模型执行本题并由裁判自动打分。'
+              : `将依次运行「${targetSuiteName}」的全部 ${estimate.totalCases} 道题。`}
+            icon={<Play size={15} />}
+            tone="accent"
+            confirmLabel="确认运行"
+            confirmIcon={<Play size={12} />}
+            testId="eval-run-confirm-modal"
+          >
+            <div
+              className="space-y-2 rounded-xl border px-3.5 py-3 text-[12px]"
+              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span style={{ color: 'var(--text-muted)' }}>模型与裁判</span>
+                <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>
+                  {modelLabel} · 裁判 {judgeLabel}
                 </span>
-                <div className="min-w-0 flex-1">
-                  <h3 className="text-[14px] font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
-                    {isSingle ? `确认运行 ${singleCaseId}` : `确认运行整套验收（${estimate.totalCases} 题）`}
-                  </h3>
-                  <p className="mt-1 text-[12px] leading-5" style={{ color: 'var(--text-secondary)' }}>
-                    {isSingle
-                      ? '将使用真实模型执行本题并由裁判自动打分。'
-                      : `将依次运行「${targetSuiteName}」的全部 ${estimate.totalCases} 道题。`}
-                  </p>
-                </div>
               </div>
-
-              <div
-                className="space-y-2 rounded-xl border px-3.5 py-3 text-[12px]"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span style={{ color: 'var(--text-muted)' }}>模型与裁判</span>
-                  <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>
-                    {modelLabel} · 裁判 {judgeLabel}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span style={{ color: 'var(--text-muted)' }}>预计调用</span>
-                  <span className="font-mono font-medium" style={{ color: 'var(--text-primary)' }}>
-                    约 {estimate.estimatedTotalModelCalls} 次（k={estimate.k}）
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span style={{ color: 'var(--text-muted)' }}>预计 Token</span>
-                  <span className="font-mono" style={{ color: 'var(--text-secondary)' }}>
-                    输入 ~{estimate.estimatedInputTokens.toLocaleString()} / 输出 ~{estimate.estimatedOutputTokens.toLocaleString()}
-                  </span>
-                </div>
+              <div className="flex items-center justify-between gap-2">
+                <span style={{ color: 'var(--text-muted)' }}>预计调用</span>
+                <span className="font-mono font-medium" style={{ color: 'var(--text-primary)' }}>
+                  约 {estimate.estimatedTotalModelCalls} 次（k={estimate.k}）
+                </span>
               </div>
-
-              <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                报告自动脱敏，不泄露 API Key；运行期间可随时点击「停止运行」。
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <ActionButton size="sm" variant="default" onClick={() => setPendingRunConfirm(null)}>
-                  取消
-                </ActionButton>
-                <ActionButton
-                  size="sm"
-                  variant="solid"
-                  tone="accent"
-                  onClick={() => {
-                    const nextCaseIds = pendingRunConfirm.caseIds
-                    setPendingRunConfirm(null)
-                    void executeRunEval(nextCaseIds)
-                  }}
-                >
-                  <Play size={12} />
-                  <span>确认运行</span>
-                </ActionButton>
+              <div className="flex items-center justify-between gap-2">
+                <span style={{ color: 'var(--text-muted)' }}>预计 Token</span>
+                <span className="font-mono" style={{ color: 'var(--text-secondary)' }}>
+                  输入 ~{estimate.estimatedInputTokens.toLocaleString()} / 输出 ~{estimate.estimatedOutputTokens.toLocaleString()}
+                </span>
               </div>
             </div>
-          )
-        })()}
-      </ModalShell>
+            <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+              报告自动脱敏，不泄露 API Key；运行期间可随时点击「停止运行」。
+            </div>
+          </ConfirmDialog>
+        )
+      })()}
     </section>
   )
 }

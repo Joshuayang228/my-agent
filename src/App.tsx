@@ -591,26 +591,7 @@ function App() {
     void window.electronAPI.companion.claimFirstContact().then(setShowFirstContact).catch(() => setShowFirstContact(false))
   }, [messages.length, companionFirstContact])
 
-  // ── M13：MCP Elicitation（服务端要补充信息）──
-  useEffect(() => {
-    if (!window.electronAPI?.mcp?.onElicitRequest) return
-    return window.electronAPI.mcp.onElicitRequest((data) => {
-      const answer = window.prompt(
-        `[MCP ${data.serverId}] ${data.message}\n（可填 JSON 对象；取消则拒绝）`,
-        '{}',
-      )
-      if (answer == null) {
-        window.electronAPI.mcp.elicitResponse(data.requestId, null)
-        return
-      }
-      try {
-        const parsed = JSON.parse(answer) as Record<string, unknown>
-        window.electronAPI.mcp.elicitResponse(data.requestId, parsed)
-      } catch {
-        window.electronAPI.mcp.elicitResponse(data.requestId, { value: answer })
-      }
-    })
-  }, [])
+  // ── M13：MCP Elicitation 已收敛至全局 <InAppConfirmHost />（使用 ConfirmDialog 替代 window.prompt）──
 
   // ── M11：后台任务生命周期事件订阅 + M09 断线重连 sync ──
   useEffect(() => {
@@ -2357,7 +2338,7 @@ function App() {
           <div data-testid="chat-toolbar" className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-12 items-center justify-end gap-1 px-3">
             <div className="min-w-0 flex-1" aria-hidden="true" />
             {developerMode && (
-              <Tooltip label={chatDebugOpen ? '收起对话调用链' : '对话调用链'} side="bottom" align="end">
+              <Tooltip label={chatDebugOpen ? '收起调用链' : '对话调用链'} side="bottom" align="end">
                 <IconButton
                   onClick={() => {
                     const next = !chatDebugOpen
@@ -2381,6 +2362,11 @@ function App() {
                 </IconButton>
               </Tooltip>
             )}
+            <Tooltip
+              label={workspaceDirtyCount > 0 ? `工作区 · ${workspaceDirtyCount} 未保存` : (showFileBrowser && !rightDockCollapsed ? '收起工作区' : '打开工作区')}
+              side="bottom"
+              align="end"
+            >
               <IconButton
                 onClick={() => {
                   if (!showFileBrowser) {
@@ -2402,7 +2388,7 @@ function App() {
                 aria-expanded={showFileBrowser && !rightDockCollapsed}
                 aria-controls="chat-right-dock"
                 label={showFileBrowser && !rightDockCollapsed ? '收起工作区' : '打开工作区'}
-                title={workspaceDirtyCount > 0 ? `工作区有 ${workspaceDirtyCount} 个文件未保存` : (showFileBrowser && !rightDockCollapsed ? '收起工作区' : '打开工作区')}
+                title=""
               >
                 <PanelRight size={16} />
                 {workspaceDirtyCount > 0 && (!showFileBrowser || rightDockCollapsed) && (
@@ -2413,6 +2399,7 @@ function App() {
                   />
                 )}
               </IconButton>
+            </Tooltip>
             {(() => {
               const session = sessions.find((item) => item.id === activeSessionId)
               const sessionRole = session?.roleId
