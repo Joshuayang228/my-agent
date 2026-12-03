@@ -1,5 +1,7 @@
 # 项目进度
 
+路飞提示词去 AI 味精修与公共编译器约束修复（2026-12-03）：基于本地真实对话/日记样本与 `qu-ai-wei` 八大模式族，精修路飞 Role Pack 7 个核心文件（去重安全兜底念经、去除文艺忧郁散文腔与心理侧写、禁用对称兜底结尾和 1-2-3 客服问卷，恢复 19 岁直率少年船长声口）；修复 `prompts/compiler.ts` 内心独白（`~>`）偶发泄露「本轮不写」占位文本与 `世界状态切片` 寒暄时机械复读当前日程槽位的问题，并在 `prompts/inner-thought.ts` 禁止「今天没什么大事，就是觉得挺好/真好」式日记模板收尾。
+
 质量验收工作台四大闭环补齐（2026-12-03）：落地 `pass^k`（1/3/5 次）稳定性开关与多轮 Trial 切换胶囊、对比视图整套/单题范围隔离、左栏「分歧 N」人机分歧校准筛选与一致率摘要，以及质量页原地新建 / 编辑 / 删除 `evals/custom/*.json` 自定义题闭环（四处同步新增 `debug:eval-unified-case-get` / `debug:eval-unified-case-delete`）；「工具干活 + 保持活人感」交叉题库扩展登记至 `docs/wishlist.md`（`WISH-049`）。
 
 主对话 Prompt 跨轮 KV-Cache 动静分离与计数器清理（2026-12-03）：修复 DeepSeek / OpenAI 兼容模型跨轮缓存命中率仅 ~17%–19% 的根因——除将易变情境下沉至当轮 `user` 消息并移除重复 `situation` JSON 序列化外，进一步定位并清除了位于 System Prompt 约 3.2k tokens 处的 `formatFamiliarityMixForPrompt` 逐轮消息计数器（`交心/任务/中性`）及 `formatExpertiseLevelForPrompt` 触发信号计数，并在 `llm/index.ts` 补充脱敏前缀缓存诊断日志。

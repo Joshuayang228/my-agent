@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-03 路飞人设提示词去 AI 味与公共提示词约束修复：重写路飞 Role Pack（`protected.md`、`mutable.default.md`、`voice.md`、`manifest.json`、`profile.json`、`scenes/interact.md`、`scenes/execute.md`），去除重复的客服兜底句式、心理侧写读心腔、职场 PM 话术与深夜散文腔，回归直率干脆的 19 岁少年船长声口；修复 `prompts/compiler.ts` 中内心独白（`~>`）偶尔泄露「本轮不写」元提示与 `世界状态切片` 寒暄时反复报备当前日程的问题；在 `prompts/inner-thought.ts` 禁止「今天没什么大事，就是觉得挺好/真好」公式化治愈收尾。
+
 2026-12-03 质量验收工作台四大闭环升级：新增 `pass^k` 稳定性轮次选择（1/3/5 次）与多轮审卷切换胶囊；双报告对比视图默认优先对比整套报告（标注 `[整套]`/`[单题]` 并提供「含单题记录」切换）；左栏新增「分歧 N」人机校准筛选与「人机一致 X/Y」指标；支持质量页原地「+ 新建题」、自定义 JSON 题「编辑」与二次确认「删除」（新增 `debug:eval-unified-case-get` / `debug:eval-unified-case-delete` 四处同步）。
 
 2026-12-03 全应用主进程高风险确认与原生弹窗统一收口：新增主进程 `requestInAppConfirm` 桥接（`app:confirm-ready` / `app:confirm-request` / `app:confirm-response`）、Foundation 统一确认弹窗原语 `ConfirmDialog`（`ModalShell.tsx`）与全局根部 `<InAppConfirmHost />`，全面替换「启用完全访问」、保存/连接 MCP、高风险调试工具、质量验收费用确认及 MCP Elicitation 中的 `dialog.showMessageBox` 与 `window.prompt`，实现全仓零系统/浏览器原生警告与输入弹窗；主进程继续保有不可绕过的安全拦截权并兼容自动化测试 stub。

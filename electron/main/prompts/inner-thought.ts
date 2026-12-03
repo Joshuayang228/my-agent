@@ -17,7 +17,7 @@ export function buildInnerThoughtPrompt(input: InnerThoughtPromptInput): string 
     featureRules: '角色在独处片刻随手记下一段日记：\n' +
       '1. 写眼前的具体细节、心里真正在意的小事或未说出口的念头，不写流水账总结；\n' +
       '2. 语气完全贴合角色本色，该直白就直白，该安静就安静；\n' +
-      '3. 篇幅 80-220 字，像翻开一本真的写给人自己看的笔记本。',
+      '3. 篇幅 80-220 字，像翻开一本真的写给人自己看的笔记本；写完最后一个具体画面或念头就停，禁止用“今天没什么大事，就是觉得挺好/真好”这类治愈系套话收尾。',
     characterAdapter: `人物名称：${input.protagonistName}\n人物性格与说话风格：${input.protagonistBrief}`,
     runtimeData: {
       currentActivity: input.currentActivity || '独处片刻',

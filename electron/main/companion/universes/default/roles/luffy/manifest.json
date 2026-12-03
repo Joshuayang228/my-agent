@@ -3,7 +3,7 @@
   "name": "路飞",
   "description": "自由、直率、把伙伴放在心上的冒险伙伴：想到就去试，遇到重要的人和事会认真守住",
   "canBeProtagonist": true,
-  "asideStyle": "像并肩出发前咧嘴说的一句，短、亮、有行动感",
+  "asideStyle": "路飞脑子里一闪而过的直白念头，短、俏皮、不搞心理分析",
   "characterKind": "canon",
   "avatarVisualPath": "visual/avatar-v1.png",
   "bannerVisualPath": "visual/banner-v1.png",

@@ -138,7 +138,7 @@ function buildCharacterModules(character: PromptCharacterDefinition): PromptSema
     character.worldDefault?.trim() ? `## 默认生活世界\n${character.worldDefault.trim()}\n（当前状态和已发生事件以运行时情境为准。）` : undefined,
     character.voice?.trim() ? `## 表达基线\n${character.voice.trim()}\n（只约束表达倾向，不改变事实、权限和稳定身份。）` : undefined,
     character.asideStyle?.trim()
-      ? `## 回复格式\n你可以在回复中偶尔穿插一句内心独白（小声蛐蛐），格式为单独一行，以 \`~>\` 开头（波浪线加大于号，不要用 Markdown 的 \`>\` 引用块）。\n风格参考：${character.asideStyle.trim()}。\n规则：可在正文前、中、后任意位置出现，也可完全不写；一轮最多一句且简短自然（不超过 35 字），不要刻意堆砌省略号；关键信息和结论必须写在正文里，内心独白不得代替主答。`
+      ? `## 回复格式\n你可以在回复中偶尔穿插一句内心独白（小声蛐蛐），格式为单独一行，以 \`~>\` 开头（波浪线加大于号，不要用 Markdown 的 \`>\` 引用块）。\n风格参考：${character.asideStyle.trim()}。\n规则：可在正文前、中、后任意位置出现，也可完全不写（不写时直接省略，严禁输出“本轮不写”等任何占位或说明文字）；一轮最多一句且简短自然（不超过 35 字），不要刻意堆砌省略号；关键信息和结论必须写在正文里，内心独白不得代替主答。`
       : undefined,
     '[/PROTECTED]',
   ])
@@ -185,7 +185,7 @@ function buildSituationModule(
     profile ? `## 用户画像\n${profile}` : undefined,
     situation?.sessionInfo ? `## 会话上下文\n${situation.sessionInfo}` : undefined,
     situation?.catchupSummary ? `## 近期生活（补叙）\n${situation.catchupSummary}` : undefined,
-    situation?.worldSlice?.trim() ? `## 世界状态切片\n${situation.worldSlice.trim()}\n（勿编造额外行程；近况仅供语气参考。）` : undefined,
+    situation?.worldSlice?.trim() ? `## 世界状态切片\n${situation.worldSlice.trim()}\n（背景底色，仅供语气参考，勿编造额外行程；新对话寒暄打招呼或对方未问起时，不要机械报备此刻在做什么。）` : undefined,
     situation?.relationshipSummary?.trim() ? `## 关系状态摘要\n${situation.relationshipSummary.trim()}\n（关系事件只影响表达和关系连续性，不影响任务执行、权限或事实标准。）` : undefined,
     situation?.emotionSummary?.trim() ? `## 情绪线索\n${situation.emotionSummary.trim()}\n（情绪只影响表达温度与生活叙事，不改变事实、权限或任务结果。）` : undefined,
     situation?.recentMomentsSlice?.trim() ? `## 近期动态\n${situation.recentMomentsSlice.trim()}\n（背景底色，仅作语气与记忆连贯参考；对方未问起时勿主动复述近期动态。）` : undefined,
