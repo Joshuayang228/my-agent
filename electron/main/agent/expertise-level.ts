@@ -114,10 +114,17 @@ function pack(level: ExpertiseLevel, signals: string[]): ExpertiseLevelResult {
   }
 }
 
+/**
+ * 格式化用户专家度供 System Prompt 使用。
+ *
+ * 背景：该输出位于主对话 System Prompt 稳定层，若包含逐轮波动的触发信号计数（如 recent-expert:2 -> 3），
+ * 即使 level 未变也会击穿后续工具 Schema 与历史消息的 KV-Cache。
+ * 设计意图：仅输出最终分档（level）与行动指引；详细 signals 保留在结构体与日志中供排障。
+ * 关键约束：禁止把逐轮变动的计数型信号拼入 System Prompt。
+ */
 export function formatExpertiseLevelForPrompt(result: ExpertiseLevelResult): string {
   return [
     `用户专家度（解释粒度）：${result.level}`,
-    `触发信号：${result.signals.join(', ') || '无'}`,
     `行动指引：${result.guidance}`,
   ].join('\n')
 }

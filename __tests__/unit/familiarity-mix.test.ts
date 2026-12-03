@@ -54,9 +54,11 @@ describe('resolveFamiliarityMix', () => {
     expect(m.lean).toBe('bond-leaning')
   })
 
-  it('format 含 lean', () => {
-    const m = resolveFamiliarityMix(['修 bug', 'npm run test', '改代码'])
-    expect(formatFamiliarityMixForPrompt(m)).toContain('task-leaning')
+  it('format 含 lean 且不随原始消息计数变化（保护 KV-Cache 前缀）', () => {
+    const m1 = resolveFamiliarityMix(['修 bug', 'npm run test', '改代码'])
+    const m2 = resolveFamiliarityMix(['修 bug', 'npm run test', '改代码', '看看报错'])
+    expect(formatFamiliarityMixForPrompt(m1)).toContain('task-leaning')
+    expect(formatFamiliarityMixForPrompt(m1)).toBe(formatFamiliarityMixForPrompt(m2))
   })
 })
 

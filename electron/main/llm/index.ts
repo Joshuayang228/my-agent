@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type {
   ChatMessage,
   LLMConfig,
@@ -43,6 +44,111 @@ import { PROVIDER_PRESETS } from '../../../src/shared/provider-presets'
 import { skillAssetKey, toolAssetKey } from '../tools/asset-keys'
 
 const llmLog = createLogger('LLM')
+
+type MainCacheDiagnosticSnapshot = {
+  model: string
+  systemText: string
+  toolsJson: string
+  messages: Array<{ role: string; hash: string; chars: number }>
+}
+
+let lastMainCacheSnapshot: MainCacheDiagnosticSnapshot | null = null
+
+function shortSha256(text: string): string {
+  return createHash('sha256').update(text).digest('hex').slice(0, 12)
+}
+
+function firstDiffOffset(a: string, b: string): number {
+  const len = Math.min(a.length, b.length)
+  for (let i = 0; i < len; i++) {
+    if (a.charCodeAt(i) !== b.charCodeAt(i)) return i
+  }
+  return a.length === b.length ? -1 : len
+}
+
+function nearestHeadingBefore(text: string, offset: number): string | undefined {
+  if (offset < 0) return undefined
+  const slice = text.slice(0, offset)
+  const matches = slice.match(/^##\s+[^\n]+/gm)
+  return matches?.[matches.length - 1]?.slice(0, 60)
+}
+
+function logOpenAICachePrefixDiagnostic(input: {
+  caller?: SpanCaller
+  model: string
+  requestBody: Record<string, unknown>
+  usage: { promptTokens: number; completionTokens: number; cacheReadTokens?: number; cacheCreationTokens?: number }
+}): void {
+  if (input.caller !== 'main') return
+  const rawMessages = Array.isArray(input.requestBody.messages)
+    ? (input.requestBody.messages as Array<Record<string, unknown>>)
+    : []
+  const systemText = rawMessages[0]?.role === 'system' && typeof rawMessages[0].content === 'string'
+    ? rawMessages[0].content
+    : ''
+  const toolsJson = JSON.stringify(input.requestBody.tools ?? [])
+  const serializedMsgs = rawMessages.slice(1).map((m) => {
+    const raw = JSON.stringify(m)
+    return {
+      role: typeof m.role === 'string' ? m.role : 'unknown',
+      hash: shortSha256(raw),
+      chars: raw.length,
+    }
+  })
+
+  const prev = lastMainCacheSnapshot
+  const systemDiffAt = prev ? firstDiffOffset(prev.systemText, systemText) : -1
+  const toolsDiffAt = prev ? firstDiffOffset(prev.toolsJson, toolsJson) : -1
+  let firstDiffMsgIndex = -1
+  if (prev) {
+    const minLen = Math.min(prev.messages.length, serializedMsgs.length)
+    for (let i = 0; i < minLen; i++) {
+      if (prev.messages[i].hash !== serializedMsgs[i].hash) {
+        firstDiffMsgIndex = i + 1
+        break
+      }
+    }
+    if (firstDiffMsgIndex === -1 && prev.messages.length !== serializedMsgs.length) {
+      firstDiffMsgIndex = minLen + 1
+    }
+  }
+
+  const cacheReadTokens = input.usage.cacheReadTokens ?? 0
+  const cachePct = input.usage.promptTokens > 0
+    ? Math.round((cacheReadTokens / input.usage.promptTokens) * 100)
+    : 0
+
+  llmLog.info('OpenAI prompt cache diagnostic', {
+    model: input.model,
+    promptTokens: input.usage.promptTokens,
+    cacheReadTokens,
+    cachePct,
+    systemChars: systemText.length,
+    systemHash: shortSha256(systemText),
+    systemChanged: prev ? systemDiffAt >= 0 : false,
+    ...(systemDiffAt >= 0 ? {
+      systemFirstDiffChar: systemDiffAt,
+      systemDiffHeading: nearestHeadingBefore(systemText, systemDiffAt),
+    } : {}),
+    toolsCount: Array.isArray(input.requestBody.tools) ? input.requestBody.tools.length : 0,
+    toolsChars: toolsJson.length,
+    toolsHash: shortSha256(toolsJson),
+    toolsChanged: prev ? toolsDiffAt >= 0 : false,
+    ...(toolsDiffAt >= 0 ? { toolsFirstDiffChar: toolsDiffAt } : {}),
+    msgCount: rawMessages.length,
+    ...(firstDiffMsgIndex >= 0 ? {
+      firstDiffMsgIndex,
+      firstDiffMsgRole: serializedMsgs[firstDiffMsgIndex - 1]?.role,
+    } : {}),
+  })
+
+  lastMainCacheSnapshot = {
+    model: input.model,
+    systemText,
+    toolsJson,
+    messages: serializedMsgs,
+  }
+}
 
 /**
  * 携带 HTTP 状态码和服务端 retry-after 的 LLM 错误。
@@ -482,6 +588,7 @@ async function* streamChatSingle(
   // OpenAI 兼容格式（也覆盖 DeepSeek / Groq / OpenRouter 等）
   const stripImages = isVisionDenied(config) || !hasImages(messages)
 
+  let lastSentBody: Record<string, unknown> = {}
   const doFetch = async (strip: boolean) => {
     const request = buildOpenAIRequest({
       config,
@@ -490,6 +597,7 @@ async function* streamChatSingle(
       responseFormat,
       stripImages: strip,
     })
+    lastSentBody = request.body
     return fetch(request.url, {
       method: 'POST',
       headers: request.headers,
@@ -634,6 +742,12 @@ async function* streamChatSingle(
   }
 
   if (usage) {
+    logOpenAICachePrefixDiagnostic({
+      caller: options.caller,
+      model: config.model,
+      requestBody: lastSentBody,
+      usage,
+    })
     yield { type: 'usage', promptTokens: usage.promptTokens, completionTokens: usage.completionTokens }
   }
 

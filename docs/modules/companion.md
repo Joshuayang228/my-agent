@@ -1,6 +1,6 @@
 # 伙伴世界（Companion）
 
-2026-12-03 复核：主对话 Prompt 实施跨轮 KV-Cache 动静分离（`prompts/compiler.ts#buildTurnContextPrompt` + `prompts/registered-request.ts#compileMainSystem` / `compileAgentRequest` + `agent/loop.ts`）：`asideStyle` 永久保留在 `[PROTECTED]` 不再随冷却删改，`worldSlice` / `conversationImpulse` / `memories` / `replyStance` / `toneControl` 与旁白冷却指令剥离出 System Prompt 并附着到当轮最新 `user` 消息请求副本，同时移除 `composeFeaturePrompt('mainChat', ...)` 对 `situation` 的重复 JSON 序列化，同轮多步工具调用冻结 `turnTimeStr`，保障跨轮与同轮前缀缓存稳定命中；`moments.ts` 在 `projectMomentFromEvent` 注入 `parentSpanId` 使润色/生图/评论归属同一生活事件链路；新增 `app-icon-service.ts` 与 `companion_set_app_icon` 联动当前伙伴头像同步窗口、任务栏与系统托盘图标，不改变人物世界读写边界与事务契约。
+2026-12-03 复核：主对话 Prompt 实施跨轮 KV-Cache 动静分离（`prompts/compiler.ts#buildTurnContextPrompt` + `prompts/registered-request.ts#compileMainSystem` / `compileAgentRequest` + `agent/loop.ts`）：`asideStyle` 永久保留在 `[PROTECTED]` 不再随冷却删改，`worldSlice` / `conversationImpulse` / `memories` / `replyStance` / `toneControl` 与旁白冷却指令剥离出 System Prompt 并附着到当轮最新 `user` 消息请求副本，同时移除 `composeFeaturePrompt('mainChat', ...)` 对 `situation` 的重复 JSON 序列化与 `familiarity-mix.ts#formatFamiliarityMixForPrompt` 中逐轮递增的原始消息计数（`交心/任务/中性`），同轮多步工具调用冻结 `turnTimeStr`，保障跨轮与同轮前缀缓存稳定命中；`moments.ts` 在 `projectMomentFromEvent` 注入 `parentSpanId` 使润色/生图/评论归属同一生活事件链路；新增 `app-icon-service.ts` 与 `companion_set_app_icon` 联动当前伙伴头像同步窗口、任务栏与系统托盘图标，不改变人物世界读写边界与事务契约。
 
 命令领取确认保存后才执行。点赞、日记删除及朋友圈发布在本地事务中提交事实与成功回执，事务在写入前复核主角与运行所有者。
 

@@ -99,9 +99,17 @@ const LEAN_GUIDANCE: Record<FamiliarityLean, string> = {
   sparse: '近窗可分类样本少：勿从条数推断亲密度。',
 }
 
+/**
+ * 格式化熟悉度构成供 System Prompt 使用。
+ *
+ * 背景：该函数输出位于主对话 System Prompt 的「## 关系阶段」段落（约 3.2k tokens 处），位于全部 40+ 工具 Schema 之前。
+ * 设计意图：只输出稳定的倾向分档（mix.lean）与对应指引，不拼接逐轮递增的原始条数（交心/任务/中性），
+ * 避免每发一条消息计数器 +1 就击穿后续 System Prompt、全部工具 Schema 与对话历史的 KV-Cache。
+ * 关键约束：原始计数仍保留在 FamiliarityMixResult 供日志与判定使用，禁止重新拼入 Prompt 文本。
+ */
 export function formatFamiliarityMixForPrompt(mix: FamiliarityMixResult): string {
   return [
-    `熟悉度构成：${mix.lean}（交心=${mix.bond}，任务=${mix.task}，中性=${mix.neutral}）`,
+    `熟悉度构成：${mix.lean}`,
     `行动指引：${LEAN_GUIDANCE[mix.lean]}`,
   ].join('\n')
 }

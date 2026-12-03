@@ -2,7 +2,7 @@
 
 2026-12-03 全应用主进程高风险确认与原生弹窗统一收口：新增主进程 `requestInAppConfirm` 桥接（`app:confirm-ready` / `app:confirm-request` / `app:confirm-response`）、Foundation 统一确认弹窗原语 `ConfirmDialog`（`ModalShell.tsx`）与全局根部 `<InAppConfirmHost />`，全面替换「启用完全访问」、保存/连接 MCP、高风险调试工具、质量验收费用确认及 MCP Elicitation 中的 `dialog.showMessageBox` 与 `window.prompt`，实现全仓零系统/浏览器原生警告与输入弹窗；主进程继续保有不可绕过的安全拦截权并兼容自动化测试 stub。
 
-2026-12-03 修复 DeepSeek / OpenAI 兼容模型跨轮 Prompt 缓存率偏低问题：主对话 System Prompt 实施动静分离，`asideStyle` 永久保留在 `[PROTECTED]` 稳定前缀内不再因冷却删改，逐轮易变的世界体征（`worldSlice`）、表达冲动、向量召回记忆、回复立场、语气控制与旁白冷却统一经 `buildTurnContextPrompt` 附着至当轮最新用户消息请求副本（不写入历史）；同步移除 `mainChat` 中对 `situation` 的重复 JSON 序列化，并冻结同轮多步工具调用的 `turnTimeStr`，保障 `System Prompt + Tools + 历史对话` 跨轮前缀稳定命中缓存。
+2026-12-03 根治 DeepSeek / OpenAI 兼容模型跨轮 Prompt 缓存停在 ~19%（3.2k tokens）的根因：移除 `## 关系阶段`（`formatFamiliarityMixForPrompt`）中每轮递增的原始消息计数（`交心/任务/中性`）与 `formatExpertiseLevelForPrompt` 中的易变触发信号计数，消除 System Prompt 在 3.2k token 处的单字节漂移；同时在 `llm/index.ts` 增加脱敏的 OpenAI 前缀缓存诊断日志，保障 `System Prompt + 43 Tools + 历史对话` 跨轮命中率达到 95%+。
 
 2026-12-03 质量验收题库体验向整理与日常活人感回归题扩展：清理题名中的历史内部备注与硬编码角色名，将自定义回归题与日常活人感题置顶展示；新增 `U02~U05` 四道声明式 JSON 回归题（与 `U01` 成正反一对的主动聊书架/生活、情绪切干活、去 1/2/3 客服分点、闲聊不查户口不说教）；同步将对比视图右上角易与侧栏混淆的 `← 返回` 改为 `× 退出对比`，并在对话实录、判定依据与双报告对比卡片中直观呈现自然中文「AI 裁判评语」与「代码规则」区分。
 
