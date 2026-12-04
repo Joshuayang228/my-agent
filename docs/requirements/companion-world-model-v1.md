@@ -5,7 +5,7 @@
 > 当前目标（2026-09-30 修正版）：完成第一版人物世界的六面体验、可回放的数据链、真实生图资产链和生活切片详情；以 Alice 的图片、空间化和信息层级为参考，但由 My Agent 的产品目标、来源边界和真实数据决定最终形态。目标模式的完成条件不是“页面看起来存在”，而是 Playground 候选、真实后端、正式回流、文档和质量门禁全部收口。
 > 统一称呼：施工合同
 > 上位文档：[`companion-world-framework.md`](./companion-world-framework.md) · [`companion-tech-spec.md`](./companion-tech-spec.md)
-> 参考实现：本地 Alice 源码快照与 [`_reference/alice-persona-world-source-analysis.md`](../../_reference/alice-persona-world-source-analysis.md)
+> 参考实现：本地 Alice 源码快照与 `_reference/alice-persona-world-source-analysis.md`（本地参考目录，不入库）
 
 ## 1. 需求背景（Why）
 

@@ -1,3 +1,5 @@
+import os from 'node:os'
+import path from 'node:path'
 import { runLocalTransaction } from '../helpers/local-transaction'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import initSqlJs from 'sql.js'
@@ -100,7 +102,7 @@ describe('world records use the real asset persistence path', () => {
     for (const id of [foreign.id, bottom.id, 'missing']) expect(await createAsset({ roleId: 'lin', kind: 'wardrobe', name: '无效套装', payload: { recordType: 'outfit', slots: { ...slots, top: id } } })).toMatchObject({ ok: false })
     const outfit = await createAsset({ roleId: 'lin', kind: 'wardrobe', name: '套装', payload: { recordType: 'outfit', slots } })
     if (!outfit.ok) throw new Error(outfit.error)
-    const image = { id: 'a'.repeat(64), path: 'C:/images/image.png', mimeType: 'image/png' as const, width: 1, height: 1, byteLength: 1 }
+    const image = { id: 'a'.repeat(64), path: path.resolve(os.tmpdir(), 'images', 'image.png'), mimeType: 'image/png' as const, width: 1, height: 1, byteLength: 1 }
     expect(await attachWorldAssetImage(outfit.asset.id, image, { expectedRoleId: 'lin', expectedOutfitVersion: 1 })).toMatchObject({ ok: true })
     expect(await changeWardrobe({ roleId: 'lin', assetId: outfit.asset.id, expectedVersion: 0 })).toMatchObject({ ok: true, asset: { payload: { image, imageOutfitVersion: 1 } } })
     expect(await updateAsset(outfit.asset.id, { payload: { slots: { ...slots, top: nextTop.id } } })).toMatchObject({ ok: true, asset: { payload: { outfitVersion: 2 } } })

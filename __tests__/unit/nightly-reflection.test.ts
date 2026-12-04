@@ -77,14 +77,14 @@ describe('角色深夜反思与心灵领悟（Nightly Reflection & Epiphany）',
   })
 
   it('白天非深夜时段且未开启 force 时，不触发反思', async () => {
-    // 构造下午 14:30 的时间戳
-    const dayTime = new Date('2026-11-09T14:30:00+08:00').getTime()
+    // 构造本地时区下午 14:30 的时间戳（跨 UTC / +08:00 CI 环境一致）
+    const dayTime = new Date(2026, 10, 9, 14, 30, 0).getTime()
     const result = await checkAndTriggerNightlyReflection('luffy', dayTime, { force: false })
     expect(result).toBeNull()
   })
 
   it('深夜时段（23:30）触发深夜反思，并提炼心灵感悟沉淀至日记与长期记忆', async () => {
-    const nightTime = new Date('2026-11-09T23:30:00+08:00').getTime()
+    const nightTime = new Date(2026, 10, 9, 23, 30, 0).getTime()
     const result = await checkAndTriggerNightlyReflection('luffy', nightTime)
 
     expect(result).not.toBeNull()
@@ -120,7 +120,7 @@ describe('角色深夜反思与心灵领悟（Nightly Reflection & Epiphany）',
   })
 
   it('冷却门控有效：20 小时内再次触发时自动略过，除非 force 为 true', async () => {
-    const nightTime1 = new Date('2026-11-09T23:30:00+08:00').getTime()
+    const nightTime1 = new Date(2026, 10, 9, 23, 30, 0).getTime()
     const first = await checkAndTriggerNightlyReflection('luffy', nightTime1)
     expect(first).not.toBeNull()
 

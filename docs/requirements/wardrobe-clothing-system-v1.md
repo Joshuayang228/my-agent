@@ -4,7 +4,7 @@
 > 生命周期：已完成施工快照（冻结）；保留当时 Why/What/How 与施工时证据；当前能力事实源见伙伴模块卡 [docs/modules/companion.md](../modules/companion.md)、架构与质量总控，不再承担当前能力真相。
 > 创建日期：2026-10-01
 > 上位文档：[`companion-world-model-v1.md`](./companion-world-model-v1.md) · [`playground-world-living-dimensions-v1.md`](./playground-world-living-dimensions-v1.md)
-> 参考实现：本地 Alice 源码快照与 [`18-moments-social.md`](../../_reference/framework-harness/repos/alice-methodology/chapters/18-moments-social.md)
+> 参考实现：本地 Alice 源码快照与 `_reference/framework-harness/repos/alice-methodology/chapters/18-moments-social.md`（本地参考目录，不入库）
 
 ## 1. 需求背景（Why）
 

@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-04 GitHub Actions Linux CI 红灯清零：修复 `Docs quality` 中 2 份冻结合同指向 `.gitignore` 目录 `_reference/` 的外链改用纯代码文本；修复 `Asset registry quality` 在 `ubuntu-latest`（Linux + UTC）下的两处平台假设（`world-record-persistence.test.ts` 绝对路径改用 `path.resolve(os.tmpdir(), ...)`、`nightly-reflection.test.ts` 深夜时段构造改用本地时区 `new Date(2026, 10, 9, ...)`）。
+
 2026-12-04 后端 P1b 步级持久账本与崩溃恢复回归：新增 `__tests__/unit/agent-turn-step-ledger.test.ts`（2 项），验证多步任务中途重启后精确分类 `completed` / `retryable` / `needs_verification` / `aborted` 及多会话隔离恢复；配合 `database-persist`、`database-crash-and-backup`（含 v1→v30 升级前备份）、`agent-loop`（29/29）、双进程 `tsc`、`arch:check`、`assets:check`、`audit:fuzz` 与 `docs:validate` 全绿通过。
 
 2026-12-04 后端 P1 Tool Runtime 治理回归：新增 `__tests__/unit/tool-runtime-governance.test.ts`（5 项），覆盖 `normalizeToolOutput` 裸字符串失败归一化、`ToolRegistry` 7 类 `ToolErrorCode` 精确分类（含写操作中途取消 `unknown_outcome`）、`file_write` 结构化错误、`resolveRestrictedTarget` 默认拒明文 HTTP 与 `allowPlainHttp` 内网拦截，以及 `url_fetch` 消费 `ToolContext.signal` 取消透传；配合 `tool-registry`、`agent-host-builtin`、`agent-permission-isolation`（48/48）、`audit:ast`、双进程 `tsc`、`arch:check`、`assets:check` 与 `docs:validate` 全部通过。
