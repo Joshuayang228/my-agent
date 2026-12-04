@@ -326,9 +326,19 @@ export interface GeneratedImageReference {
 export type GeneratedImageReadResult = { ok: true; dataUrl: string; fileName: string } | { ok: false; error: string }
 export type GeneratedImageRevealResult = { ok: true } | { ok: false; error: string }
 
+export type ToolErrorCode =
+  | 'invalid_args'
+  | 'permission_denied'
+  | 'sandbox_blocked'
+  | 'execution_failed'
+  | 'timeout'
+  | 'cancelled'
+  | 'unknown_outcome'
+
 export interface ToolOutput {
   content: string
   isError?: boolean
+  errorCode?: ToolErrorCode
   generatedImages?: GeneratedImageReference[]
 }
 

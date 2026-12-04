@@ -2,6 +2,8 @@ import { buildTool } from '../builder'
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import { createLogger, hashForLog } from '../../utils/logger'
+import { createRestrictedFetch } from '../../utils/restricted-fetch'
+import { toolError, toolOk } from '../result'
 
 const log = createLogger('UrlFetch')
 
@@ -26,22 +28,32 @@ export const urlFetchTool = buildTool({
     required: ['url'],
   },
   metadata: { isReadOnly: true, isConcurrencySafe: true },
-  execute: async (args) => {
-    if (typeof args.url !== 'string' || !args.url.trim()) return '错误：必须提供 URL'
-    if (args.url.length > MAX_URL_LENGTH) return '错误：URL 过长'
+  execute: async (args, ctx) => {
+    if (typeof args.url !== 'string' || !args.url.trim()) return toolError('错误：必须提供 URL', 'invalid_args')
+    if (args.url.length > MAX_URL_LENGTH) return toolError('错误：URL 过长', 'invalid_args')
     const url = args.url
 
+    if (ctx?.signal?.aborted) {
+      return toolError('获取 URL 已取消。', 'cancelled')
+    }
+
     const validation = await validateFetchUrl(url)
-    if (!validation.ok) return `错误：${validation.reason}`
+    if (!validation.ok) return toolError(`错误：${validation.reason}`, 'permission_denied')
 
     log.info('Fetching URL', { urlHash: hashForLog(url) })
 
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS)
+    // 统一经由 restricted-fetch 固定 DNS 连接 IP、拒绝重定向与超限响应，并透传 ToolContext 取消信号
+    const fallbackController = new AbortController()
+    const signal = ctx?.signal ?? fallbackController.signal
+    const restrictedFetch = createRestrictedFetch(validation.url, signal, {
+      maxBytes: MAX_RESPONSE_BYTES,
+      timeoutMs: TIMEOUT_MS,
+      allowLocalOrigin: false,
+      allowPlainHttp: true,
+    })
+
     try {
-      const resp = await fetch(validation.url, {
-        signal: controller.signal,
-        redirect: 'manual',
+      const resp = await restrictedFetch(validation.url, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (compatible; MyAgent/1.0)',
           Accept: 'text/html,application/xhtml+xml,text/plain,application/json,*/*',
@@ -49,41 +61,45 @@ export const urlFetchTool = buildTool({
       })
 
       if (resp.status >= 300 && resp.status < 400) {
-        return '错误：为避免跳转到本地或内网地址，不跟随 URL 重定向'
+        return toolError('错误：为避免跳转到本地或内网地址，不跟随 URL 重定向', 'permission_denied')
       }
       if (!resp.ok) {
-        return `错误：HTTP ${resp.status} ${resp.statusText}`
+        return toolError(`错误：HTTP ${resp.status} ${resp.statusText}`, 'execution_failed')
       }
 
-      const contentLength = Number(resp.headers.get('content-length') || 0)
-      if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) {
-        return `错误：响应过大（>${MAX_RESPONSE_BYTES} 字节）`
-      }
-
-      const body = await readResponseBody(resp, MAX_RESPONSE_BYTES)
-      if (body.truncated) return `错误：响应过大（>${MAX_RESPONSE_BYTES} 字节）`
-
+      const bodyText = await resp.text()
       const contentType = resp.headers.get('content-type') || ''
       if (contentType.includes('application/json')) {
-        const jsonText = body.text.length > MAX_CONTENT_LENGTH
-          ? body.text.slice(0, MAX_CONTENT_LENGTH) + '\n\n[... 已截断]'
-          : body.text
-        return `${UNTRUSTED_WEB_NOTICE}\n\n${jsonText}`
+        const jsonText = bodyText.length > MAX_CONTENT_LENGTH
+          ? bodyText.slice(0, MAX_CONTENT_LENGTH) + '\n\n[... 已截断]'
+          : bodyText
+        return toolOk(`${UNTRUSTED_WEB_NOTICE}\n\n${jsonText}`)
       }
 
-      const text = stripHtml(body.text)
+      const text = stripHtml(bodyText)
       const pageText = text.length > MAX_CONTENT_LENGTH
         ? text.slice(0, MAX_CONTENT_LENGTH) + '\n\n[... 已截断]'
         : text || '（页面为空）'
-      return `${UNTRUSTED_WEB_NOTICE}\n\n${pageText}`
+      return toolOk(`${UNTRUSTED_WEB_NOTICE}\n\n${pageText}`)
     } catch (err) {
+      if (ctx?.signal?.aborted) {
+        return toolError('获取 URL 已取消。', 'cancelled')
+      }
+      const message = err instanceof Error ? err.message : ''
+      if (message.includes('timed out') || (err instanceof Error && err.name === 'TimeoutError')) {
+        return toolError('错误：获取 URL 超时', 'timeout')
+      }
+      if (message.includes('too large')) {
+        return toolError(`错误：响应过大（>${MAX_RESPONSE_BYTES} 字节）`, 'execution_failed')
+      }
+      if (message.includes('address rejected') || message.includes('URL rejected') || message.includes('response rejected')) {
+        return toolError('错误：出于安全原因，目标地址或重定向响应被网络边界拒绝', 'permission_denied')
+      }
       log.error('Fetch failed', {
         urlHash: hashForLog(url),
         errorType: err instanceof Error ? err.name : 'unknown',
       })
-      return '获取 URL 失败，请检查地址或网络连接'
-    } finally {
-      clearTimeout(timeout)
+      return toolError('获取 URL 失败，请检查地址或网络连接', 'execution_failed')
     }
   },
 })
@@ -189,34 +205,4 @@ function isBlockedHostname(hostname: string): boolean {
     || hostname === 'metadata'
     || hostname === 'instance-data.ec2.internal'
     || isBlockedAddress(hostname)
-}
-
-async function readResponseBody(
-  response: Response,
-  maxBytes: number,
-): Promise<{ text: string; truncated: boolean }> {
-  if (!response.body) {
-    const text = await response.text()
-    return { text: text.slice(0, maxBytes), truncated: new TextEncoder().encode(text).byteLength > maxBytes }
-  }
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  let text = ''
-  let total = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      total += value.byteLength
-      if (total > maxBytes) {
-        await reader.cancel()
-        return { text, truncated: true }
-      }
-      text += decoder.decode(value, { stream: true })
-    }
-    text += decoder.decode()
-    return { text, truncated: false }
-  } finally {
-    reader.releaseLock()
-  }
 }

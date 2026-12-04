@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-04 后端 P1 Tool Runtime 治理回归：新增 `__tests__/unit/tool-runtime-governance.test.ts`（5 项），覆盖 `normalizeToolOutput` 裸字符串失败归一化、`ToolRegistry` 7 类 `ToolErrorCode` 精确分类（含写操作中途取消 `unknown_outcome`）、`file_write` 结构化错误、`resolveRestrictedTarget` 默认拒明文 HTTP 与 `allowPlainHttp` 内网拦截，以及 `url_fetch` 消费 `ToolContext.signal` 取消透传；配合 `tool-registry`、`agent-host-builtin`、`agent-permission-isolation`（48/48）、`audit:ast`、双进程 `tsc`、`arch:check`、`assets:check` 与 `docs:validate` 全部通过。
+
 2026-12-04 原生 SQLite（`node:sqlite` + WAL）迁移与破坏性崩溃回归：新增 `__tests__/unit/database-crash-and-backup.test.ts`（5 项：生产 PRAGMA 基线、子进程写入中途 `SIGKILL` 强杀重启恢复与 `integrity_check`、损坏文件原样保留绝不重建空库且零句柄泄漏、WAL 活跃在线热备、Schema 升级前自动快照），同步更新 `database-transaction.test.ts`、`model-configuration-storage.test.ts`、`task-plan.test.ts`、`task-queue.test.ts` 与 `task-queue-recovery.test.ts` 为真实 SQLite 事务/触发器失败断言；全仓 318 个测试文件（2,079 项）、双进程 `tsc`、`npm run build`、`arch:check`、`assets:check`、`audit:fuzz` 与 `docs:validate` 全绿通过。
 
 2026-12-04 前端状态解耦与架构门禁验收：新增 `__tests__/unit/chat-turn-state-machine.test.ts`（含 200 轮 `fast-check` 乱序流式事件轰炸与跨会话隔离验证）与 `__tests__/unit/frontend-stores-lifecycle.test.ts`（统一重置原语与 `companion-ipc-bridge` 实时 `getState()` 防闭包过期），在 `__tests__/unit/architecture-boundaries.test.ts` 固化前端架构门禁（禁止 `stores/`、`services/` 反向依赖 `App.tsx`/页面组件，禁止 `App.tsx` 内联流式 reducer 或直连 `companion.on*` 订阅，锁定行数与 `electronAPI` 上限）；`eslint`（修改文件 0 错 0 告警）、`npm run build`、`arch:check`（17/17）、`assets:check`（134/134）、`audit:ast`、`docs:check` 与 Playwright `ui-concurrency-and-layout-sweep.test.ts` 全部通过。

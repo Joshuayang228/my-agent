@@ -1,5 +1,9 @@
 # 项目进度
 
+后端 P1 Tool Runtime 治理（统一错误协议与网络安全边界收敛，2026-12-04）：
+- **统一结构化工具结果协议**（[tool-runtime-governance-v1.md](./requirements/tool-runtime-governance-v1.md)）：`src/shared/types.ts` 新增 `ToolErrorCode`（`invalid_args` / `permission_denied` / `sandbox_blocked` / `execution_failed` / `timeout` / `cancelled` / `unknown_outcome`），新增 `electron/main/tools/result.ts`（`toolOk` / `toolError` / `normalizeToolOutput`），`tools/registry.ts` 出口统一归一化裸字符串失败并标注精确 `errorCode`，`file-write.ts` 与 `url-fetch.ts` 改为显式结构化错误返回。
+- **网络安全边界单一事实源**：`utils/restricted-fetch.ts` 增加受控 `allowPlainHttp?: boolean`（默认 `false`），`url-fetch.ts` 移除裸 `fetch()` 统一走 `createRestrictedFetch`（DNS 固定连接 IP 消除重绑定窗口、拒绝重定向与超限响应）并透传 `ToolContext.signal`。
+
 原生 SQLite（`node:sqlite` + WAL）底层引擎迁移与数据安全 Phase 1 落地（2026-12-04）：
 - **零第三方原生依赖切换至磁盘 WAL 引擎**（[native-sqlite-migration-v1.md](./requirements/native-sqlite-migration-v1.md)）：新增 `electron/main/storage/native-sqlite-adapter.ts` 封装 Electron 42 内置 `node:sqlite`（`DatabaseSync`，SQLite `3.53.3` + `WAL` + `synchronous=FULL` + `foreign_keys=ON` + `busy_timeout=5000`），平滑兼容全仓 600+ 处业务 SQL；`database.ts` 废除整库 `export()` 全量写盘 `persist()`，落地 Schema 升级前自动只读备份、启动 `quick_check` 损坏现场保护（绝不删库重建）、`backupDatabaseToFile` 一致性在线热备及 `closeDatabase` `wal_checkpoint(TRUNCATE)`；`vite.config.ts` 将 `node:sqlite` 纳入主进程 `external`。
 - **破坏性崩溃与全仓回归验证**：新增 `__tests__/unit/database-crash-and-backup.test.ts` 验证子进程写入中途 `SIGKILL` 强杀重启恢复、损坏文件保留现场与 WAL 活跃热备；全仓 318 个单测套件（2,079 项）、双进程 `tsc`、`npm run build` 全绿通过。

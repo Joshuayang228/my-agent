@@ -3,6 +3,7 @@ import { ToolMiddlewarePipeline, createDefaultPipeline, type ToolMiddlewareNext 
 import { createLogger } from '../utils/logger'
 import { checkFileToolPermission, consumeFilePermissionApproval, hasFilePermissionRules } from '../sandbox/file-tool-permission'
 import { resolveToolSandboxMode } from '../sandbox/effective-sandbox'
+import { normalizeToolOutput } from './result'
 import { shouldAutoApproveHeadlessTool } from './headless-policy'
 import { evaluateDomainToolManifestAccess } from '../agent-host/host'
 import { getExecutionSignal, runWithExecutionSignal } from '../utils/execution-cancellation'
@@ -145,7 +146,7 @@ export class ToolRegistry {
       return {
         callId: call.id,
         name: call.name,
-        content: `Error: Unknown tool "${call.name}"`,
+        content: `Error: Unknown tool "${call.name}"`, errorCode: 'invalid_args',
         isError: true,
       }
     }
@@ -158,19 +159,19 @@ export class ToolRegistry {
       return {
         callId: call.id,
         name: call.name,
-        content: '错误：工具参数不是有效 JSON。',
+        content: '错误：工具参数不是有效 JSON。', errorCode: 'invalid_args',
         isError: true,
       }
     }
 
     if (toolContext?.agentManifest?.permissionPolicyKey === 'unattended-readonly'
       && (tool.resolveMetadata || !shouldAutoApproveHeadlessTool(canonical, tool.metadata))) {
-      return { callId: call.id, name: canonical, isError: true, content: '当前后台执行只允许明确声明为只读的工具。' }
+      return { callId: call.id, name: canonical, isError: true, errorCode: 'permission_denied', content: '当前后台执行只允许明确声明为只读的工具。' }
     }
     if (toolContext?.agentManifest) {
       const domainAccess = evaluateDomainToolManifestAccess(canonical, toolContext.agentManifest)
       if (domainAccess.managed && !domainAccess.allowed) {
-        return { callId: call.id, name: canonical, isError: true, content: domainAccess.reason ?? '当前执行环境未授权该领域工具。' }
+        return { callId: call.id, name: canonical, isError: true, errorCode: 'permission_denied', content: domainAccess.reason ?? '当前执行环境未授权该领域工具。' }
       }
     }
     // 权限、并发和执行阶段共用同一个 fail-closed metadata 解析入口。
@@ -196,7 +197,7 @@ export class ToolRegistry {
       const permission = checkFileToolPermission(canonical, args, scopedToolContext, await resolveToolSandboxMode(scopedToolContext), call.id)
       if (permission?.allowed === false || (permission?.allowed === 'needs_approval'
         && !consumeFilePermissionApproval(toolContext?.filePermissionApprovals?.[call.id], permission))) {
-        return { callId: call.id, name: canonical, isError: true, content: permission.allowed === false
+        return { callId: call.id, name: canonical, isError: true, errorCode: 'permission_denied', content: permission.allowed === false
           ? '[权限已拒绝] 文件操作被当前规则或安全边界阻止。' : '[需要确认] 文件规则尚未获得有效确认，请重新发起确认。' }
       }
     }
@@ -208,10 +209,10 @@ export class ToolRegistry {
     const { tool, call, args, toolContext } = ctx
     const identity = { callId: call.id, name: call.name }
     const parent = getExecutionSignal(toolContext?.signal)
-    if (parent?.aborted) return { ...identity, isError: true, content: '工具调用已取消，未启动执行。' }
+    if (parent?.aborted) return { ...identity, isError: true, errorCode: 'cancelled', content: '工具调用已取消，未启动执行。' }
     const deadlineAt = tool.metadata.longRunning ? toolContext?.deadlineAt
       : Math.min(toolContext?.deadlineAt ?? Infinity, Date.now() + TOOL_TIMEOUT_MS)
-    if (deadlineAt !== undefined && deadlineAt <= Date.now()) return { ...identity, isError: true, content: '工具执行时间已到，未启动执行。' }
+    if (deadlineAt !== undefined && deadlineAt <= Date.now()) return { ...identity, isError: true, errorCode: 'timeout', content: '工具执行时间已到，未启动执行。' }
 
     // 超时只取消本次调用，不能取消其他并行工具或整个会话。
     // 长任务仍接受父操作取消，已交给外部系统的写入则必须核实实际结果。
@@ -230,12 +231,13 @@ export class ToolRegistry {
       const context = toolContext ? { ...toolContext, signal, deadlineAt } : undefined
       const output = await Promise.race([runWithExecutionSignal(signal, () => tool.execute(args, context)), cancelled])
       signal.throwIfAborted()
-      return { ...(typeof output === 'string' ? { content: output } : output), ...identity }
+      return { ...normalizeToolOutput(output), ...identity }
     } catch (error) {
       if (!signal.aborted) throw error
       const reason = signal.reason === timeoutError ? '工具执行超时。' : '工具调用已取消。'
       const outcome = tool.metadata.isReadOnly ? '' : '写入结果可能尚未确定，请先核实实际状态再决定是否重试。'
-      return { ...identity, isError: true, content: reason + outcome }
+      const errorCode = tool.metadata.isReadOnly ? (signal.reason === timeoutError ? 'timeout' : 'cancelled') : 'unknown_outcome'
+      return { ...identity, isError: true, errorCode, content: reason + outcome }
     } finally {
       clearTimeout(timer)
       parent?.removeEventListener('abort', abortFromParent)

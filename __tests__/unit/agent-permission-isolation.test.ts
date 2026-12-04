@@ -243,7 +243,12 @@ describe('P0: Agent 执行权限单源化与子 Agent 隔离反例回归', () =>
 
       const exists = await fs.access(outsideFile).then(() => true).catch(() => false)
       expect(exists).toBe(false)
-      expect(String(result)).toContain('SANDBOX BLOCKED')
+      const content = typeof result === 'string' ? result : result.content
+      expect(content).toContain('SANDBOX BLOCKED')
+      if (typeof result !== 'string') {
+        expect(result.isError).toBe(true)
+        expect(result.errorCode).toBe('sandbox_blocked')
+      }
     })
   })
 })

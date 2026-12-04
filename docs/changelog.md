@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-04 后端 P1 Tool Runtime 治理：新增 `ToolErrorCode` 与 `tools/result.ts`（`toolOk` / `toolError` / `normalizeToolOutput`），`ToolRegistry` 统一将工具参数错误、权限拒绝、沙箱拦截、超时、取消、未知副作用及历史裸字符串失败标注为结构化 `isError: true` + `errorCode`；`url-fetch.ts` 移除裸 `fetch()` 统一收敛至 `utils/restricted-fetch.ts`（DNS 固定 IP 连接 + 透传 `ToolContext.signal`）。
+
 2026-12-04 原生 SQLite（`node:sqlite` + WAL）存储引擎迁移与数据安全基线落地：新增 `native-sqlite-adapter.ts` 将主进程数据库从 `sql.js` WASM 内存库切换至 Electron 42 内置 `node:sqlite` 磁盘引擎（`WAL` + `synchronous=FULL` + `foreign_keys=ON` + `busy_timeout=5000`），彻底告别全量 `export()` 写盘；落地 Schema 升级前自动热备、启动损坏库保留现场绝不静默删库重建、`backupDatabaseToFile` 在线一致性热备（优先原生 `backup()`，回退 `VACUUM INTO`）与 Vite 主进程 `node:sqlite` external 配置。
 
 2026-12-04 前端状态解耦与 `App.tsx` 架构治理：引入 `zustand`，新增 `src/stores/{chat-turn-store,session-store,companion-store}.ts` 与 `src/services/{chat-send-service,companion-ipc-bridge}.ts`，将按 `sessionId` 隔离的流式回合状态机、发送与附件编排、会话统一重置及 10+ 条 `companion.on*` 全局监听迁出 `src/App.tsx`（3,097 → 2,636 行、`useState` 87 → 58、`electronAPI` 74 → 49），并在 `architecture-boundaries.test.ts` 固化前端架构防回流门禁。

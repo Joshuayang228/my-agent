@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createLogger, hashForLog } from '../../utils/logger'
 import { checkFileWriteSandbox, resolveToolFilePath } from '../../sandbox/file-path-guard'
 import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
+import { toolError, toolOk } from '../result'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
 import { PERMISSION_SANDBOX_ASSET_KEYS } from '../../sandbox/asset-keys'
 import type { ToolContext } from '../../../../src/shared/types'
@@ -41,10 +42,10 @@ export const fileWriteTool = buildTool({
     isDestructive: true,
   },
   execute: async (args, ctx?: ToolContext) => {
-    if (typeof args.path !== 'string' || !args.path.trim()) return '错误：必须提供文件路径'
-    if (args.path.length > MAX_PATH_LENGTH) return '错误：文件路径过长'
-    if (typeof args.content !== 'string' || args.content.length > MAX_CONTENT_LENGTH) return '错误：写入内容无效或超过 2MB'
-    if (args.append !== undefined && !['true', 'false', true, false].includes(args.append as never)) return '错误：append 参数无效'
+    if (typeof args.path !== 'string' || !args.path.trim()) return toolError('错误：必须提供文件路径', 'invalid_args')
+    if (args.path.length > MAX_PATH_LENGTH) return toolError('错误：文件路径过长', 'invalid_args')
+    if (typeof args.content !== 'string' || args.content.length > MAX_CONTENT_LENGTH) return toolError('错误：写入内容无效或超过 2MB', 'invalid_args')
+    if (args.append !== undefined && !['true', 'false', true, false].includes(args.append as never)) return toolError('错误：append 参数无效', 'invalid_args')
     const filePath = args.path
     const content = args.content
     const append = String(args.append || 'false').toLowerCase() === 'true'
@@ -60,7 +61,7 @@ export const fileWriteTool = buildTool({
     })
     if (blocked) {
       log.warn('File write blocked by sandbox', { pathHash: hashForLog(resolved), mode, workspaceRootHash: wsRoot ? hashForLog(wsRoot) : undefined })
-      return blocked
+      return toolError(blocked, 'sandbox_blocked')
     }
 
     log.info('Writing file', { pathHash: hashForLog(resolved), append, contentLength: content.length, effectiveSandbox: mode })
@@ -77,10 +78,13 @@ export const fileWriteTool = buildTool({
       }
 
       const stat = await fs.stat(resolved)
-      return `文件${append ? '追加' : '写入'}成功： ${resolved} (${stat.size} bytes)`
+      return toolOk(`文件${append ? '追加' : '写入'}成功： ${resolved} (${stat.size} bytes)`)
     } catch (err) {
+      if (ctx?.signal?.aborted) {
+        return toolError('写入文件已取消，结果可能尚未确定，请先核实文件状态。', 'unknown_outcome')
+      }
       log.error('Write failed', { pathHash: hashForLog(resolved), errorType: err instanceof Error ? err.name : 'unknown' })
-      return '写入文件失败，请检查路径权限或磁盘状态。'
+      return toolError('写入文件失败，请检查路径权限或磁盘状态。', 'execution_failed')
     }
   },
 })

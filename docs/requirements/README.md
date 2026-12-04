@@ -27,6 +27,8 @@
 
 ## 已完成施工快照（冻结）
 
+Tool Runtime 治理：[tool-runtime-governance-v1.md](./tool-runtime-governance-v1.md)，已统一工具结构化 `ToolErrorCode` / `normalizeToolOutput` 结果协议（`tools/result.ts` + `tools/registry.ts` + `file-write.ts` + `url-fetch.ts`），并将 `url-fetch.ts` 统一收敛至 `restricted-fetch.ts`（DNS 固定 IP 连接、支持受控 `allowPlainHttp`、透传 `ToolContext.signal`）。
+
 原生 SQLite（`node:sqlite`）迁移与数据安全：[native-sqlite-migration-v1.md](./native-sqlite-migration-v1.md)，已完成 Phase 1 底层引擎无缝切换：新增 `native-sqlite-adapter.ts` 兼容适配层，将 `database.ts` 从 `sql.js` 切换至 Electron 42 内置 `node:sqlite`（SQLite 3.53.3 + `WAL` + `synchronous=FULL` + `foreign_keys=ON` + `busy_timeout=5000`），废除全量 `export()` 写盘 `persist()`，落地升级前自动快照备份、损坏库保留现场绝不覆盖、在线热备 `backupDatabaseToFile` 及 Vite `node:sqlite` external 打包；通过 `SIGKILL` 强杀恢复测试、全量 318 个单元测试套件与生产构建验证。
 
 前端状态解耦与 `App.tsx` 架构治理：[frontend-state-architecture-v1.md](./frontend-state-architecture-v1.md)，已完成全三批收口：引入轻量 `zustand`，新增 `src/stores/{chat-turn-store,session-store,companion-store}.ts` 与 `src/services/{chat-send-service,companion-ipc-bridge}.ts`，将 Chat 流式状态机、`sendMessage` 编排、会话统一重置与 10+ 条 `companion.on*` 全局订阅迁出 `App.tsx`（3,097 → 2,636 行、`useState` 87 → 58、`electronAPI` 74 → 49），并在 `architecture-boundaries.test.ts` 固化前端架构防回流门禁；当前事实见 [系统架构](../architecture.md) 与 [质量总控](../quality.md)。

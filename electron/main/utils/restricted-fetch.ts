@@ -26,7 +26,14 @@ const LOCAL_DOMAIN_SUFFIXES = ['.local', '.localhost', '.internal', '.lan', '.ho
 const globalV6 = new BlockList()
 globalV6.addSubnet('2000::', 3, 'ipv6')
 const DEFAULT_MAX_BYTES = 1024 * 1024
-export interface RestrictedFetchOptions { maxBytes?: number; timeoutMs?: number; streaming?: boolean; allowLocalOrigin?: boolean }
+export interface RestrictedFetchOptions {
+  maxBytes?: number
+  timeoutMs?: number
+  streaming?: boolean
+  allowLocalOrigin?: boolean
+  /** 仅面向公网网页读取等明确允许明文 HTTP 的场景；默认 false（严格仅允许 HTTPS，或同源回环 HTTP） */
+  allowPlainHttp?: boolean
+}
 type DnsLookupFn = (hostname: string) => Promise<Array<{ address: string; family: number }>>
 
 function isPublicDomainForFakeIp(hostname: string): boolean {
@@ -58,12 +65,13 @@ export async function resolveRestrictedTarget(
   serverUrl: string,
   allowLocalOrigin = true,
   lookupFn: DnsLookupFn = hostname => lookup(hostname, { all: true, verbatim: true }),
+  allowPlainHttp = false,
 ): Promise<{ url: URL; address: string; family: number }> {
   const url = new URL(raw)
   const server = new URL(serverUrl)
   if (url.href.length > 8192 || url.username || url.password || url.hash) throw new Error('Restricted HTTP URL rejected')
   const local = allowLocalOrigin && isLoopbackUrl(server) && url.origin === server.origin
-  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) throw new Error('Restricted HTTP requires HTTPS')
+  if (url.protocol !== 'https:' && !((local || allowPlainHttp) && url.protocol === 'http:')) throw new Error('Restricted HTTP requires HTTPS')
   const hostname = url.hostname.replace(/^\[|\]$/g, '')
   const addresses = isIP(hostname) ? [{ address: hostname, family: isIP(hostname) }] : await lookupFn(hostname)
   const allowProxyFakeIp = isPublicDomainForFakeIp(hostname)
@@ -81,12 +89,12 @@ export async function resolveRestrictedTarget(
  * 约束：仅接受文本请求体；非流式响应同时限制总时长和字节数，流式调用方负责消费边界。
  */
 export function createRestrictedFetch(serverUrl: string, signal: AbortSignal, options: RestrictedFetchOptions = {}): RestrictedFetch {
-  const { maxBytes = DEFAULT_MAX_BYTES, timeoutMs = 15_000, streaming = false, allowLocalOrigin = true } = options
+  const { maxBytes = DEFAULT_MAX_BYTES, timeoutMs = 15_000, streaming = false, allowLocalOrigin = true, allowPlainHttp = false } = options
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 64 * 1024 * 1024 || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000) throw new Error('Invalid request limits')
   return async (input, init) => {
     signal.throwIfAborted()
     const bounded = AbortSignal.any([signal, ...(streaming ? [] : [AbortSignal.timeout(timeoutMs)]), ...(init?.signal ? [init.signal] : [])])
-    const target = await withRequestAbort(resolveRestrictedTarget(input, serverUrl, allowLocalOrigin), AbortSignal.any([bounded, AbortSignal.timeout(timeoutMs)]))
+    const target = await withRequestAbort(resolveRestrictedTarget(input, serverUrl, allowLocalOrigin, undefined, allowPlainHttp), AbortSignal.any([bounded, AbortSignal.timeout(timeoutMs)]))
     bounded.throwIfAborted()
     const body = init?.body
     let payload: string | Buffer | undefined
