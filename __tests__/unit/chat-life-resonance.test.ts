@@ -188,4 +188,27 @@ describe('会话到生活的因果反哺（Chat to Life Resonance）', () => {
     expect(absorbedList[0].targetName).toBe('章鱼烧')
     expect(absorbedList[0].absorbedAt).toBeTypeOf('number')
   })
+
+  it('拦截口语代称（那本怪物书 / 图鉴）与已有文化角书目简称（怪物图鉴），不重复建书且不误伤独立新书', async () => {
+    const { isVagueCultureTargetName, matchesExistingCultureTitle } = await import('../../electron/main/companion/life/chat-resonance')
+
+    // 1. 口语代称与泛指类别词必须拦截
+    expect(isVagueCultureTargetName('那本怪物书')).toBe(true)
+    expect(isVagueCultureTargetName('图鉴')).toBe(true)
+    expect(isVagueCultureTargetName('这本书')).toBe(true)
+    expect(isVagueCultureTargetName('那部电影')).toBe(true)
+    // 真实短书名不得误伤
+    expect(isVagueCultureTargetName('三体')).toBe(false)
+    expect(isVagueCultureTargetName('活着')).toBe(false)
+    expect(isVagueCultureTargetName('1984')).toBe(false)
+
+    // 2. 已有书架作品《伟大航路奇异生物与岛屿图鉴》的口语简称必须命中去重
+    const existing = ['伟大航路奇异生物与岛屿图鉴', '三体']
+    expect(matchesExistingCultureTitle('怪物图鉴', existing)).toBe('伟大航路奇异生物与岛屿图鉴')
+    expect(matchesExistingCultureTitle('岛屿图鉴', existing)).toBe('伟大航路奇异生物与岛屿图鉴')
+    expect(matchesExistingCultureTitle('《伟大航路奇异生物与岛屿图鉴》', existing)).toBe('伟大航路奇异生物与岛屿图鉴')
+    // 续集与完全不同的新书不得误伤
+    expect(matchesExistingCultureTitle('三体2', existing)).toBeNull()
+    expect(matchesExistingCultureTitle('小王子', existing)).toBeNull()
+  })
 })

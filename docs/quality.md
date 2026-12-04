@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-04 文化角聊天共鸣去重回归：`__tests__/unit/chat-life-resonance.test.ts` 新增回归覆盖口语代称拦截（`那本怪物书` / `图鉴` / `这本书`）与已有书目简称命中去重（`怪物图鉴` / `岛屿图鉴` → `伟大航路奇异生物与岛屿图鉴`），同时验证不误伤真实短书名与续集（`三体` / `三体2` / `小王子`）。
+
 2026-12-04 GitHub Actions Linux CI 红灯清零：修复 `Docs quality` 中 2 份冻结合同指向 `.gitignore` 目录 `_reference/` 的外链改用纯代码文本；修复 `Asset registry quality` 在 `ubuntu-latest`（Linux + UTC）下的两处平台假设（`world-record-persistence.test.ts` 绝对路径改用 `path.resolve(os.tmpdir(), ...)`、`nightly-reflection.test.ts` 深夜时段构造改用本地时区 `new Date(2026, 10, 9, ...)`）。
 
 2026-12-04 后端 P1b 步级持久账本与崩溃恢复回归：新增 `__tests__/unit/agent-turn-step-ledger.test.ts`（2 项），验证多步任务中途重启后精确分类 `completed` / `retryable` / `needs_verification` / `aborted` 及多会话隔离恢复；配合 `database-persist`、`database-crash-and-backup`（含 v1→v30 升级前备份）、`agent-loop`（29/29）、双进程 `tsc`、`arch:check`、`assets:check`、`audit:fuzz` 与 `docs:validate` 全绿通过。

@@ -31,7 +31,7 @@ import {
   compileChatResonanceRequest,
   compileCultureReviewRequest,
 } from '../../prompts/registered-request'
-import { createAsset, getAsset, updateAsset, ASSET_KIND_CULTURE } from './assets'
+import { createAsset, getAsset, listAssets, updateAsset, ASSET_KIND_CULTURE } from './assets'
 import { getMomentByEventId } from '../core/persistence/life-repository'
 import { appendCompanionDomainEvent } from '../core/events/domain-events'
 import { executeCompanionCommand } from '../core/commands/gateway'
@@ -167,6 +167,81 @@ function parseResonanceJson(raw: string): ParsedResonanceOutput | null {
   }
 }
 
+const VAGUE_DEMONSTRATIVE_RE = /^(?:这|那|某)(?:本|部|首|张|个|套|篇|册|卷|只|份)/
+const VAGUE_GENERIC_CULTURE_TITLES = new Set([
+  '书', '书籍', '本书', '新书', '旧书', '好书', '那本书', '这本书',
+  '图鉴', '画册', '漫画', '小说', '杂志', '日记', '笔记', '书架',
+  '电影', '影片', '片子', '动画', '番剧', '纪录片', '剧集',
+  '歌', '歌曲', '音乐', '专辑', '唱片', '曲子', '歌单',
+])
+
+/** 规范化文化作品名：去掉书名号、引号、空白与常见标点并小写化，便于跨口语/标点去重 */
+export function normalizeCultureTitle(raw: string): string {
+  return raw
+    .trim()
+    .replace(/[《》〈〉「」『』【】[\]()（）"'“”‘’·•\-—_:：,，.。!！?？\s]/g, '')
+    .toLowerCase()
+}
+
+/**
+ * 判断提取出的文化作品名是否只是口语代称或泛指类别词。
+ *
+ * 背景：用户与伙伴聊起正在读的书时常说“那本怪物书”“图鉴”“这本书”，小模型若直接提取，
+ * 会在文化角反复生成无意义的重复克隆书目。
+ * 设计意图：在写入资产前拦截指示代词开头与纯泛指类别词，只放行真正明确的作品名。
+ * 关键约束：仅针对 culture_wish 的 targetName，不误伤真实短书名（如《三体》《活着》《1984》）。
+ */
+export function isVagueCultureTargetName(raw: string): boolean {
+  const trimmed = raw.trim()
+  const norm = normalizeCultureTitle(trimmed)
+  if (!norm || norm.length < 2) return true
+  if (VAGUE_DEMONSTRATIVE_RE.test(norm)) return true
+  if (VAGUE_GENERIC_CULTURE_TITLES.has(norm)) return true
+  return false
+}
+
+/**
+ * 判断候选文化作品名是否指向角色文化角/书架已有的同一部作品。
+ * 覆盖：规范化精确匹配、子串简称（如“岛屿图鉴”∈“伟大航路奇异生物与岛屿图鉴”），
+ * 以及共享核心词且字符高重合的口语别名（如“怪物图鉴”vs“伟大航路奇异生物与岛屿图鉴”）。
+ */
+export function matchesExistingCultureTitle(candidate: string, existingTitles: string[]): string | null {
+  const normCand = normalizeCultureTitle(candidate)
+  if (!normCand) return null
+  for (const existing of existingTitles) {
+    const normExist = normalizeCultureTitle(existing)
+    if (!normExist) continue
+    if (normCand === normExist) return existing
+    const shorter = normCand.length <= normExist.length ? normCand : normExist
+    const longer = normCand.length <= normExist.length ? normExist : normCand
+    if (shorter.length >= 2 && longer.includes(shorter)) {
+      const trailingDiff = longer.slice(longer.indexOf(shorter) + shorter.length)
+      const isSequelSuffix = /^\d+$/.test(trailingDiff) || /^[上下中前后续第二三四五六七八九十]+部?$/.test(trailingDiff)
+      if (!isSequelSuffix) return existing
+    }
+    if (normCand.length >= 3 && normCand.length < normExist.length) {
+      let hasSharedBigram = false
+      for (let i = 0; i < normCand.length - 1; i++) {
+        if (normExist.includes(normCand.slice(i, i + 2))) {
+          hasSharedBigram = true
+          break
+        }
+      }
+      if (hasSharedBigram) {
+        const existChars = new Set(normExist)
+        let overlap = 0
+        for (const ch of normCand) {
+          if (existChars.has(ch)) overlap++
+        }
+        if (overlap / normCand.length >= 0.7) {
+          return existing
+        }
+      }
+    }
+  }
+  return null
+}
+
 export async function settleChatResonance(
   roleId: string,
   sessionId: string,
@@ -195,6 +270,15 @@ export async function settleChatResonance(
     if (!hasMeaningfulUserMsg) return { triggered: false }
 
     const pack = loadRolePack(roleId)
+    const [existingCultureAssets, existingBookshelfAssets] = await Promise.all([
+      listAssets(roleId, { kind: ASSET_KIND_CULTURE }).catch(() => []),
+      listAssets(roleId, { kind: 'bookshelf' }).catch(() => []),
+    ])
+    const existingCultureTitles = Array.from(new Set(
+      [...existingCultureAssets, ...existingBookshelfAssets]
+        .map((a) => a.name.trim())
+        .filter(Boolean),
+    ))
     const recentDialogue = recent
       .map((m) => `${m.role === 'user' ? '用户' : pack.name}：${m.content}`)
       .join('\n')
@@ -209,6 +293,7 @@ export async function settleChatResonance(
         protagonistName: pack.name,
         protagonistBrief: `${pack.description}\n${pack.voice ?? ''}`.slice(0, 500),
         recentDialogue: recentDialogue.slice(0, 2000),
+        existingCultureTitles: existingCultureTitles.slice(0, 30),
       }),
       caller: 'chat-resonance',
     })
@@ -218,6 +303,22 @@ export async function settleChatResonance(
       return { triggered: false }
     }
     const { kind, targetName } = parsed
+
+    if (kind === 'culture_wish') {
+      if (isVagueCultureTargetName(targetName)) {
+        log.info('Chat resonance dropped vague culture target name', { roleId, targetName })
+        return { triggered: false }
+      }
+      const matchedExisting = matchesExistingCultureTitle(targetName, existingCultureTitles)
+      if (matchedExisting) {
+        log.info('Chat resonance deduplicated against existing culture asset', {
+          roleId,
+          targetName,
+          matchedExisting,
+        })
+        return { triggered: false }
+      }
+    }
 
     await ensureResonanceTable()
     const result = await withCompanionUnitOfWork(async () => {
@@ -231,10 +332,19 @@ export async function settleChatResonance(
       // 查重：避免 7 天内重复记录同一实体心愿
       const sevenDaysAgo = Date.now() - 7 * 86400 * 1000
       const dupStmt = db.prepare(
-        'SELECT id FROM companion_life_resonances WHERE role_id = ? AND target_name = ? AND created_at > ?',
+        'SELECT target_name FROM companion_life_resonances WHERE role_id = ? AND created_at > ?',
       )
-      dupStmt.bind([roleId, targetName, sevenDaysAgo])
-      const isDup = dupStmt.step()
+      dupStmt.bind([roleId, sevenDaysAgo])
+      const recentTargets: string[] = []
+      while (dupStmt.step()) {
+        const row = dupStmt.getAsObject()
+        if (typeof row.target_name === 'string') recentTargets.push(row.target_name)
+      }
+      const normTarget = normalizeCultureTitle(targetName)
+      const isDup = recentTargets.some((existing) =>
+        normalizeCultureTitle(existing) === normTarget
+        || (kind === 'culture_wish' && matchesExistingCultureTitle(targetName, [existing]) !== null),
+      )
       dupStmt.free()
       if (isDup) {
         log.info('Chat resonance deduplicated', { roleId, targetName })

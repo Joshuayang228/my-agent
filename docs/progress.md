@@ -1,5 +1,8 @@
 # 项目进度
 
+修复文化角聊天共鸣重复创建克隆书目 Bug（2026-12-04）：
+- **`chat-resonance.ts` 双层防重与泛指代称拦截**：`prompts/chat-resonance.ts` 新增 `existingCultureTitles` 槽位与禁提取口语代称规则；`companion/life/chat-resonance.ts` 新增 `isVagueCultureTargetName` 与 `matchesExistingCultureTitle`，在提取文化心愿前注入角色已有文化角/书架作品名，并在落库前硬拦截指示代词/泛指类别词（如「那本怪物书」「图鉴」）及与已有书目高度重合的口语简称（如「怪物图鉴」vs「伟大航路奇异生物与岛屿图鉴」）。
+
 后端 P1b 步级持久 Turn Ledger 与崩溃恢复分类落地（2026-12-04）：
 - **Schema v30 `agent_turn_steps` 与步级落账**：依托原生 SQLite + WAL 增量提交，在 `database.ts` 新增 `v29 -> v30` 迁移创建 `agent_turn_steps` 表；`agent-turn-ledger.ts` 新增 `recordAgentTurnStep` / `updateAgentTurnStep` / `listAgentTurnSteps` / `getRecoverableTurnSummary`，并升级 `markInterruptedAgentTurns` 在重启时按只读性将中断步骤自动分类为 `retryable`（只读可安全重试）、`needs_verification`（写入副作用未知，禁止盲目重放）与 `aborted`（等待审批未启动）；`loop.ts` 与 `runtime.ts` 通过 `turnId` 贯通步级落账。
 

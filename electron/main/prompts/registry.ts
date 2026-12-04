@@ -228,6 +228,7 @@ const CORE_PROMPT_ASSETS: readonly (PromptAsset & { content?: string })[] = [
       { name: 'protagonistName', source: '当前主角 Role Pack', lifecycle: '每次会话结算' },
       { name: 'protagonistBrief', source: '当前主角公开简介', lifecycle: '每次会话结算' },
       { name: 'recentDialogue', source: '主会话近期对话记录', lifecycle: '每次会话结算' },
+      { name: 'existingCultureTitles', source: '当前主角文化角/书架已有作品名列表', lifecycle: '每次会话结算' },
     ],
   }),
   dynamicAsset({
