@@ -19,5 +19,6 @@ export function formatRelationSummary(edge: UniverseRelations['edges'][number]):
         clean(arc.growthSignal) ? `成长信号：${clean(arc.growthSignal)}` : '',
       ].filter(Boolean).join('；')
     : ''
-  return [note, arcText].filter(Boolean).join('；')
+  const normalizedNote = arcText ? note.replace(/[。；;]+$/, '') : note
+  return [normalizedNote, arcText].filter(Boolean).join('；')
 }

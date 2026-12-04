@@ -1,0 +1,14 @@
+id: no-falsy-zero-number-fallback-tsx
+language: TSX
+severity: warning
+message: "Number(x) || default 会把合法数值 0 当成假值吞掉，请改用 Number.isFinite() 判断。"
+files:
+  - src/**/*.tsx
+rule:
+  any:
+    - pattern: Number($X) || $FALLBACK
+    - pattern: parseFloat($X) || $FALLBACK
+  not:
+    any:
+      - pattern: Number($X) || 0
+      - pattern: parseFloat($X) || 0

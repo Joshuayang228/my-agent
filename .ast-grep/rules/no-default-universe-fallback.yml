@@ -1,0 +1,15 @@
+id: no-default-universe-fallback
+language: TypeScript
+severity: warning
+message: "避免在伙伴领域硬编码回退 'default' 宇宙，请优先使用 resolveRoleUniverseId(roleId)。"
+files:
+  - electron/main/companion/**/*.ts
+ignores:
+  - electron/main/companion/identity/loader.ts
+  - electron/main/companion/identity/universe*.ts
+  - electron/main/companion/core/persistence/**
+rule:
+  any:
+    - pattern: $EXPR ?? 'default'
+    - pattern: $EXPR || 'default'
+    - pattern: universeId = 'default'

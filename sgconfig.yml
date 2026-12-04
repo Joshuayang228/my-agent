@@ -1,0 +1,11 @@
+ruleDirs:
+  - .ast-grep/rules
+ignores:
+  - node_modules/**
+  - dist/**
+  - dist-electron/**
+  - _reference/**
+  - _archive/**
+  - __tests__/**
+  - evals/**
+  - scripts/**

@@ -11,7 +11,7 @@ import type { LLMConfig } from '../../../../src/shared/types'
 import { hasLLMAuthentication } from '../../../../src/shared/llm-connection-test'
 import { chatComplete } from '../../llm/index'
 import { createLogger } from '../../utils/logger'
-import { loadRolePack } from '../identity/loader'
+import { loadRolePack, resolveRoleUniverseId } from '../identity/loader'
 import { compileMomentRequest } from '../../prompts/registered-request'
 import type { CompanionEvent } from '../types'
 import { formatMomentText } from './moment-format'
@@ -75,12 +75,12 @@ export async function polishMomentTextViaLlm(
   const ruleText = formatMomentText(event, refs)
 
   try {
-    const pack = loadRolePack(event.roleId, opts.universeId ?? 'default')
+    const pack = loadRolePack(event.roleId, opts.universeId ?? resolveRoleUniverseId(event.roleId))
     const voiceHint = (pack.voice || pack.summary || '').slice(0, 160)
     const raw = await chatComplete({
       config: {
         ...opts.llmConfig,
-        maxTokens: opts.llmConfig.maxTokens ?? 120,
+        maxTokens: opts.llmConfig.maxTokens ?? 300,
         temperature: opts.llmConfig.temperature ?? 0.75,
       },
       request: compileMomentRequest(pack, {

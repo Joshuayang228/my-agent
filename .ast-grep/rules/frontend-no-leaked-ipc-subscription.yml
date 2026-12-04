@@ -1,0 +1,18 @@
+id: frontend-no-leaked-ipc-subscription
+language: TSX
+severity: warning
+message: "IPC 事件订阅（window.electronAPI.*.on*）未接住退订函数，组件卸载或重渲染时会造成重复监听与内存泄漏；请保存并在 useEffect 清理函数中调用。"
+files:
+  - src/**/*.tsx
+rule:
+  kind: expression_statement
+  has:
+    any:
+      - pattern: window.electronAPI.$NS.$ON($$$ARGS)
+      - pattern: window.electronAPI?.$NS?.$ON?.($$$ARGS)
+      - pattern: window.electronAPI.$NS.$ON?.($$$ARGS)
+      - pattern: window.electronAPI.$ON($$$ARGS)
+      - pattern: window.electronAPI?.$ON?.($$$ARGS)
+constraints:
+  ON:
+    regex: "^on[A-Z]"

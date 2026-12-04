@@ -1,5 +1,7 @@
 # 伙伴世界（Companion）
 
+2026-12-03 复核（五）：修复 `life/moment-interactions.ts` 随机 `coframe` 污染与 `cast/contacts.ts` 历史脏链接展示，确保通讯录「共同经历」仅归属真实提及或显式参与的伙伴；同步修复 `cast/relation-summary.ts` 的 `。；` 双标点。
+
 2026-12-03 复核（四）：在默认宇宙补齐乔巴、罗宾、弗兰奇、布鲁克、甚平 5 位草帽团配角的 Role Pack、时间线、关系边与 512×512 阳光甲板头像（`castIds` 共 9 位配角），通讯录、朋友圈互动与召唤会话零代码改动自动接管。
 
 2026-12-03 复核（三）：完成其余 11 份人物世界功能提示词与 4 位草帽团配角（索隆/娜美/乌索普/山治）Role Pack 的去 AI 味清理，消除单世界观硬编码、样板台词、重复 `voiceHint` 拼接与内部架构词外露；同步修正 `companion_change_wardrobe` 工具说明中 `companion_read_world` 的 `view` 参数名，不改变人物世界读写边界与事务契约。

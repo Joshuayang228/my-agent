@@ -33,7 +33,12 @@
     "docs:self-review:prompt": "node scripts/docs-review-prompt.mjs",
     "debug:inspect": "node scripts/debug-inspect.mjs",
     "eval:cli": "node scripts/eval-cli.mjs",
-    "eval:mcp": "node scripts/eval-mcp-server.mjs"
+    "eval:mcp": "node scripts/eval-mcp-server.mjs",
+    "audit:ast": "ast-grep scan",
+    "audit:fuzz": "vitest run __tests__/unit/property-invariants.test.ts __tests__/unit/sqlite-roundtrip-invariants.test.ts",
+    "audit:eslint": "eslint src electron/main",
+    "audit:deadcode": "knip",
+    "audit:all": "npm run audit:ast && npm run audit:fuzz && npm run arch:check"
   },
   "dependencies": {
     "@codemirror/lang-css": "^6.3.1",
@@ -76,6 +81,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@ast-grep/cli": "^0.51.3",
     "@electron/rebuild": "^4.2.1",
     "@playwright/test": "^1.60.0",
     "@tailwindcss/vite": "^4.3.0",
@@ -87,11 +93,16 @@
     "@vitejs/plugin-react": "^6.0.2",
     "electron": "^42.11.18",
     "electron-builder": "^26.18.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "fast-check": "^4.11.0",
+    "knip": "^6.50.0",
     "playwright": "^1.60.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "tailwindcss": "^4.3.0",
     "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
     "vite": "^8.3.8",
     "vite-plugin-electron": "^1.0.1",
     "vite-plugin-electron-renderer": "^1.0.0",

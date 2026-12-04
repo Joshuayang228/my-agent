@@ -153,14 +153,14 @@ export async function getOrCreateWorkspaceSession(
   })
 }
 
-/** 清空并重建特定主会话绑定的工作区会话 */
-export async function clearWorkspaceSession(parentSessionId: string): Promise<ChatSession> {
+/** 列出绑定到指定主会话的工作区会话 ID，供 IPC 先中止活跃流再删除 */
+export async function listWorkspaceSessionIds(parentSessionId: string): Promise<string[]> {
   const db = await getDatabase()
   const stmt = db.prepare(`
     SELECT id FROM sessions
     WHERE session_kind = 'workspace' AND parent_session_id = ?
   `)
-  const sessionIds = []
+  const sessionIds: string[] = []
   try {
     stmt.bind([parentSessionId])
     while (stmt.step()) {
@@ -170,6 +170,26 @@ export async function clearWorkspaceSession(parentSessionId: string): Promise<Ch
   } finally {
     stmt.free()
   }
+  return sessionIds
+}
+
+/** 查询单条消息所属的 session_id（用于删除前校验会话是否正在流式写入） */
+export async function getMessageSessionId(messageId: string): Promise<string | null> {
+  const db = await getDatabase()
+  const stmt = db.prepare('SELECT session_id FROM messages WHERE id = ? LIMIT 1')
+  try {
+    stmt.bind([messageId])
+    if (!stmt.step()) return null
+    const row = stmt.getAsObject()
+    return typeof row.session_id === 'string' ? row.session_id : null
+  } finally {
+    stmt.free()
+  }
+}
+
+/** 清空并重建特定主会话绑定的工作区会话 */
+export async function clearWorkspaceSession(parentSessionId: string): Promise<ChatSession> {
+  const sessionIds = await listWorkspaceSessionIds(parentSessionId)
 
   for (const id of sessionIds) {
     await deleteSession(id)
@@ -461,7 +481,14 @@ export async function forkSession(sourceSessionId: string, upToMessageId: string
   let order = 0
   while (msgStmt.step()) {
     const r = msgStmt.getAsObject() as Record<string, unknown>
-    const msgId = randomUUID()
+    // 保留受控压缩摘要的 ID 前缀，避免 fork 后的会话因 UUID 覆写导致下轮 rehydratePersistedContextMessage 无法识别
+    const origId = typeof r.id === 'string' ? r.id : ''
+    const compactPrefix = r.role === 'system'
+      ? (['context-summary', 'auto-compact-summary', 'context-file-restore'].find(
+          prefix => origId === prefix || origId.startsWith(`${prefix}-`),
+        ) ?? null)
+      : null
+    const msgId = compactPrefix ? `${compactPrefix}-${randomUUID()}` : randomUUID()
     db.run(`
       INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -500,7 +527,7 @@ export async function countUserMessagesForRoleSince(
     FROM messages m
     JOIN sessions s ON s.id = m.session_id
     WHERE s.role_id = ?
-      AND COALESCE(s.session_kind, 'main') != 'summon'
+      AND COALESCE(s.session_kind, 'main') NOT IN ('summon', 'workspace')
       AND m.role = 'user'
       AND m.created_at >= ?
   `)
@@ -523,7 +550,7 @@ export async function listRecentUserMessagesForRole(
     FROM messages m
     JOIN sessions s ON s.id = m.session_id
     WHERE s.role_id = ?
-      AND COALESCE(s.session_kind, 'main') != 'summon'
+      AND COALESCE(s.session_kind, 'main') NOT IN ('summon', 'workspace')
       AND m.role = 'user'
       AND m.created_at >= ?
     ORDER BY m.created_at DESC

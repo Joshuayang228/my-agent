@@ -23,6 +23,10 @@ interface ActiveChat {
 const activeChatSenders = new Map<string, ActiveChat>()
 const deletingSessions = new Map<string, { senderId: number; completed: Promise<void> }>()
 
+export function isChatSessionBusy(sessionId: string): boolean {
+  return activeChatSenders.has(sessionId) || deletingSessions.has(sessionId)
+}
+
 /**
  * 关闭侧聊时仍可能存在 Runtime 写盘与待确认工具。由主进程串行取消、等待、删除，
  * 不把 abort 回执或 done 事件误作收尾完成；删除期间拒绝新发送，失败后释放门禁以便重试。
@@ -95,7 +99,7 @@ export function registerChatIPC(toolRegistry: ToolRegistry): void {
     activeChatSenders.get(normalizedSessionId)?.cancel()
   })
 
-  handle('chat:compact', async (_event, sessionId: string) => {
+  handle('chat:compact', async (event, sessionId: string) => {
     if (typeof sessionId !== 'string' || sessionId.length === 0 || sessionId.length > MAX_CHAT_ID_LENGTH) {
       return { ok: false as const, error: '会话 ID 无效' }
     }
@@ -105,7 +109,20 @@ export function registerChatIPC(toolRegistry: ToolRegistry): void {
     if (activeChatSenders.has(sessionId)) {
       return { ok: false as const, error: '当前会话正在回复中，请完成后再压缩' }
     }
-    return runtime.compactSession(sessionId)
+    // 压缩期间登记进 activeChatSenders，防止与 session:delete / chat:send 并发写库
+    let resolveCompleted!: () => void
+    const completed = new Promise<void>((resolve) => { resolveCompleted = resolve })
+    activeChatSenders.set(sessionId, {
+      senderId: event.sender.id,
+      completed,
+      cancel: () => runtime.abort(sessionId),
+    })
+    try {
+      return await runtime.compactSession(sessionId)
+    } finally {
+      activeChatSenders.delete(sessionId)
+      resolveCompleted()
+    }
   })
 
   handle('chat:send', async (event, sessionId: string, userMessage: ChatMessage, rawContext?: unknown) => {

@@ -128,7 +128,7 @@ describe('注册编译请求的模型边界', () => {
     const history: ChatMessage[] = [message('system', DEFAULT_SYSTEM_PROMPT, 'system')]
     for (let i = 0; i < 40; i++) history.push(message(i % 2 ? 'assistant' : 'user', '对话内容'.repeat(500), `history-${i}`))
     const result = await compressContext(history, { maxTokens: 2000 })
-    expect(result.some(m => m.id === 'context-summary' || m.id === 'auto-compact-summary')).toBe(true)
+    expect(result.some(m => m.id.startsWith('context-summary') || m.id.startsWith('auto-compact-summary'))).toBe(true)
     expect(agentRequest(result).promptAssetKeys).toContain(PROMPT_KEYS.compactRestoreContext)
     expect(fetch).not.toHaveBeenCalled()
   })

@@ -13,7 +13,7 @@ import { hasLLMAuthentication } from '../../../../src/shared/llm-connection-test
 import { chatComplete } from '../../llm/index'
 import { createLogger } from '../../utils/logger'
 import { loadRoleLifePresets } from '../identity/life-presets'
-import { loadRolePack } from '../identity/loader'
+import { loadRolePack, resolveRoleUniverseId } from '../identity/loader'
 import { compileDayRequest } from '../../prompts/registered-request'
 import {
   formatRoleProfileForPrompt,
@@ -326,7 +326,7 @@ export async function generateDayScriptViaLlm(
 ): Promise<DayScriptPayload | null> {
   if (!hasLLMAuthentication(llmConfig)) return null
   try {
-    const pack = loadRolePack(roleId, opts?.universeId ?? 'default')
+    const pack = loadRolePack(roleId, opts?.universeId ?? resolveRoleUniverseId(roleId))
     const voiceHint = (pack.voice || pack.summary || pack.protected).slice(0, 280)
     const profileHint = pack.profile ? formatRoleProfileForPrompt(pack.profile).slice(0, 750) : ''
     const worldHint = pack.worldDefaults

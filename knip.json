@@ -1,0 +1,20 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "src/main.tsx",
+    "electron/main/index.ts",
+    "electron/preload/index.ts"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx}",
+    "electron/**/*.ts"
+  ],
+  "ignore": [
+    "_reference/**",
+    "_archive/**",
+    "dist/**",
+    "dist-electron/**",
+    "scripts/**",
+    "evals/**"
+  ]
+}

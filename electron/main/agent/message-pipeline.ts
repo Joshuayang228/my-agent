@@ -37,24 +37,15 @@ export function sanitizeToolCallPairs(messages: ChatMessage[]): ChatMessage[] {
           missingIds,
         })
 
-        const nextMessages = messages.slice(i + 1)
-        const existingToolResultIds = new Set(
-          nextMessages
-            .filter(m => m.role === 'tool' && m.toolCallId)
-            .map(m => m.toolCallId!),
-        )
-
         for (const callId of missingIds) {
-          if (!existingToolResultIds.has(callId)) {
-            const tc = msg.toolCalls.find(t => t.id === callId)
-            result.push({
-              id: `tool-patch-${callId}`,
-              role: 'tool',
-              content: `[工具执行被中断——${tc?.name ?? '未知工具'} 没有可用结果]`,
-              timestamp: msg.timestamp,
-              toolCallId: callId,
-            })
-          }
+          const tc = msg.toolCalls.find(t => t.id === callId)
+          result.push({
+            id: `tool-patch-${callId}`,
+            role: 'tool',
+            content: `[工具执行被中断——${tc?.name ?? '未知工具'} 没有可用结果]`,
+            timestamp: msg.timestamp,
+            toolCallId: callId,
+          })
         }
       }
     }
@@ -64,28 +55,33 @@ export function sanitizeToolCallPairs(messages: ChatMessage[]): ChatMessage[] {
 }
 
 /**
- * 移除孤儿 tool result — 没有对应 assistant toolCalls 的 tool 消息。
+ * 移除孤儿 tool result — 仅保留紧跟在包含对应 toolCall.id 的 assistant 消息之后、且带有有效 toolCallId 的 tool 消息。
  */
 export function removeOrphanToolResults(messages: ChatMessage[]): ChatMessage[] {
-  const validToolCallIds = new Set<string>()
+  const result: ChatMessage[] = []
+  let activeCallIds: Set<string> | null = null
 
   for (const msg of messages) {
-    if (msg.role === 'assistant' && msg.toolCalls) {
-      for (const tc of msg.toolCalls) {
-        validToolCallIds.add(tc.id)
-      }
+    if (msg.role === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0) {
+      activeCallIds = new Set(msg.toolCalls.map(tc => tc.id))
+      result.push(msg)
+      continue
     }
+
+    if (msg.role === 'tool') {
+      if (!msg.toolCallId || !activeCallIds || !activeCallIds.has(msg.toolCallId)) {
+        log.warn('Removing orphan tool result', { toolCallId: msg.toolCallId ?? '' })
+        continue
+      }
+      result.push(msg)
+      continue
+    }
+
+    activeCallIds = null
+    result.push(msg)
   }
 
-  return messages.filter(msg => {
-    if (msg.role === 'tool' && msg.toolCallId) {
-      if (!validToolCallIds.has(msg.toolCallId)) {
-        log.warn('Removing orphan tool result', { toolCallId: msg.toolCallId })
-        return false
-      }
-    }
-    return true
-  })
+  return result
 }
 
 /**
@@ -109,10 +105,12 @@ export function mergeConsecutiveRoles(messages: ChatMessage[]): ChatMessage[] {
       !prev.toolCalls?.length
     ) {
       log.debug('Merging consecutive messages', { role: curr.role, ids: [prev.id, curr.id] })
+      const mergedImages = [...(prev.images ?? []), ...(curr.images ?? [])]
       result[result.length - 1] = {
         ...prev,
         content: prev.content + '\n' + curr.content,
         timestamp: curr.timestamp,
+        ...(mergedImages.length > 0 ? { images: mergedImages } : {}),
       }
     } else {
       result.push(curr)

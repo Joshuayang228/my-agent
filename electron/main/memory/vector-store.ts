@@ -84,6 +84,7 @@ export interface VectorMemoryEntry {
   text: string
   category: 'conversation' | 'fact' | 'preference' | 'identity' | 'workflow' | 'voice'
   sessionId?: string
+  roleId?: string
   timestamp: number
 }
 
@@ -104,7 +105,7 @@ export async function addToVectorStore(
         metadata: {
           ...getEmbeddingMetadata(config, embedding),
           id: entry.id, text: entry.text, category: entry.category,
-          sessionId: entry.sessionId ?? '', timestamp: entry.timestamp,
+          sessionId: entry.sessionId ?? '', roleId: entry.roleId ?? '', timestamp: entry.timestamp,
         },
       }
       if (entry.category === 'conversation') await idx.upsertItem({ ...item, id: entry.id })
@@ -220,9 +221,9 @@ export interface VectorSearchResult {
 export async function searchVectorStore(
   query: string,
   config: LLMConfig,
-  options: { topK?: number; minScore?: number; category?: string } = {},
+  options: { topK?: number; minScore?: number; category?: string; roleId?: string } = {},
 ): Promise<VectorSearchResult[]> {
-  const { topK = DEFAULT_VECTOR_RECALL_TOP_K, minScore = DEFAULT_VECTOR_RECALL_MIN_SCORE, category } = options
+  const { topK = DEFAULT_VECTOR_RECALL_TOP_K, minScore = DEFAULT_VECTOR_RECALL_MIN_SCORE, category, roleId } = options
   try {
     const idx = await getIndex()
     if (!await idx.isIndexCreated()) return []
@@ -233,6 +234,13 @@ export async function searchVectorStore(
     return results
       .filter(r => r.score >= minScore)
       .filter(r => !category || (r.item.metadata as any).category === category)
+      // 按 roleId 隔离对话向量，避免切角后召回其他角色的对话片段；非对话类全局记忆不受影响。
+      .filter(r => {
+        if (!roleId) return true
+        const meta = r.item.metadata as any
+        if (meta.category !== 'conversation') return true
+        return meta.roleId === roleId
+      })
       .map(r => {
         const meta = r.item.metadata as any
         return {

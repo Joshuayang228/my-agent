@@ -14,6 +14,7 @@ export async function getContactsForRole(roleId: string, universeId = 'default')
   const resolvedUniverseId = universeId?.trim() || 'default'
   const cast = listRelatedCast(roleId, universeId)
   const ids = new Set(cast.map(person => person.id))
+  const nameById = new Map(cast.map(person => [person.id, person.name]))
   const relations = loadRelations(universeId).edges.flatMap(edge => {
     const personId = edge.from === roleId ? edge.to : edge.to === roleId ? edge.from : null
     return personId && ids.has(personId) ? [{ ownerRoleId: roleId, personId, relationType: edge.type, summary: formatRelationSummary(edge) }] : []
@@ -23,14 +24,33 @@ export async function getContactsForRole(roleId: string, universeId = 'default')
   for (const event of events) {
     if (event.roleId !== roleId || event.status !== 'published') continue
     const links = await listEventLinks(roleId, event.id)
-    const participants = new Set(links.filter(link => link.roleId === roleId && link.eventId === event.id
-      && ((link.targetType === 'cast' && link.relation === 'coframe') || (link.targetType === 'person' && link.relation === 'participant'))
-      && ids.has(link.targetId)).map(link => link.targetId))
-    if (!participants.size) continue
     const moment = await getMomentByEventId(roleId, event.id)
     const story = typeof event.payload.story === 'string' ? event.payload.story : moment?.roleId === roleId ? moment.text : typeof event.payload.activity === 'string' ? event.payload.activity : ''
     if (!story.trim()) continue
     const title = typeof event.payload.title === 'string' ? event.payload.title : typeof event.payload.activity === 'string' ? event.payload.activity : '共同经历'
+    const explicitParticipantIds = new Set(
+      Array.isArray(event.payload.participantIds)
+        ? event.payload.participantIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+        : [],
+    )
+    const mentionHaystack = [
+      title,
+      story,
+      typeof event.payload.activity === 'string' ? event.payload.activity : '',
+      typeof event.payload.location === 'string' ? event.payload.location : '',
+    ].join(' ')
+    // 背景：历史版本曾用 hash 随机写入未提及配角的 coframe 链接；读取时校验真实提及或显式 participantIds，防止独自动态污染通讯录共同经历。
+    const participants = new Set(links.filter(link => {
+      if (link.roleId !== roleId || link.eventId !== event.id || !ids.has(link.targetId)) return false
+      if (link.targetType === 'person' && link.relation === 'participant') return true
+      if (link.targetType === 'cast' && link.relation === 'coframe') {
+        if (explicitParticipantIds.has(link.targetId)) return true
+        const castName = nameById.get(link.targetId)
+        return Boolean(castName && mentionHaystack.includes(castName))
+      }
+      return false
+    }).map(link => link.targetId))
+    if (!participants.size) continue
     const references: CompanionContactExperience['references'] = []
     if (moment?.roleId === roleId) references.push({ kind: 'moment', targetId: moment.id })
     for (const link of links) {

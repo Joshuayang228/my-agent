@@ -15,7 +15,7 @@ import {
 } from '../../storage/session-store'
 import { createLogger } from '../../utils/logger'
 import { taskQueue } from '../../services/task-queue'
-import { loadRolePack } from '../identity/loader'
+import { loadRolePack, resolveRoleUniverseId } from '../identity/loader'
 import { compileReflectionRequest } from '../../prompts/registered-request'
 import { recordAndBroadcastMilestone } from './milestones'
 import { getMutable, setMutable } from './mutable-store'
@@ -71,7 +71,7 @@ async function runReflectionCore(
   opts?: { force?: boolean; now?: number; universeId?: string },
 ): Promise<ReflectionResult> {
   const now = opts?.now ?? Date.now()
-  const universeId = opts?.universeId ?? 'default'
+  const universeId = opts?.universeId ?? resolveRoleUniverseId(roleId)
   const recordRun = (changed: boolean, summary: string) =>
     withCompanionUnitOfWork(() => recordReflectionRun(roleId, { at: now, changed, summary }))
   const gate = await shouldReflectNow(roleId, { now, force: opts?.force })

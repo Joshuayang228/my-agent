@@ -19,8 +19,9 @@ import { chatComplete } from '../../llm/index'
 import type { GeneratedImageBytes, ImageAspectRatio } from '../../llm/image-generation'
 import { compileImageDirectorRequest } from '../../prompts/registered-request'
 import { createLogger } from '../../utils/logger'
-import { loadRolePack, loadRoleReferenceImages, resolveRoleAssetFilePath } from '../identity/loader'
+import { loadRolePack, loadRoleReferenceImages, resolveRoleAssetFilePath, resolveRoleUniverseId } from '../identity/loader'
 import { formatRoleAppearanceForImagePrompt } from '../identity/profile'
+import { buildRosterLines } from '../cast/roster'
 import { listAssets } from './assets'
 
 const log = createLogger('ImageGenPrep')
@@ -102,9 +103,10 @@ export const IMAGE_CATEGORY_CONFIG: Readonly<Record<CompanionImageCategory, {
 /**
  * 根据动态正文轻量推断最合适的配图构图分类。
  */
-export function inferMomentImageCategory(text: string): CompanionImageCategory {
+export function inferMomentImageCategory(text: string, castNames: readonly string[] = []): CompanionImageCategory {
   const t = text.trim()
-  if (/(索隆|娜美|乌索普|山治|伙伴|大家|一起|宴会|干杯|打赌)/.test(t)) return 'hangout'
+  const mentionsCast = castNames.some((name) => name.trim().length > 0 && t.includes(name.trim()))
+  if (mentionsCast || /(伙伴|大家|一起|宴会|干杯|打赌)/.test(t)) return 'hangout'
   if (/(烤肉|炒饭|早饭|午饭|晚饭|拉面|美食|甜瓜|料理|肉排|咖啡|茶)/.test(t) && !/(我|吹风|甲板|自拍)/.test(t)) return 'food'
   if (/(日落|日出|晚霞|星空|海平线|云团|海浪|风景|暴雨|彩虹)/.test(t) && !/(我|笑|抢|吃|吹风)/.test(t)) return 'scenery'
   if (/(礼物|信物|送|收到)/.test(t)) return 'gift'
@@ -233,8 +235,14 @@ export async function directCompanionImagePrompt(params: {
 export async function prepareCompanionImageGen(
   input: PrepareCompanionImageGenInput,
 ): Promise<PreparedCompanionImageGen> {
-  const universeId = input.universeId ?? 'default'
-  const category = input.category ?? inferMomentImageCategory(input.description)
+  const universeId = input.universeId ?? resolveRoleUniverseId(input.roleId)
+  let castNames: string[] = []
+  try {
+    castNames = buildRosterLines(input.roleId, universeId).map((r) => r.otherName)
+  } catch {
+    castNames = []
+  }
+  const category = input.category ?? inferMomentImageCategory(input.description, castNames)
   const cfg = IMAGE_CATEGORY_CONFIG[category]
   let aspectRatio = input.aspectRatio ?? cfg.aspectRatio
   const useCharacterRef = input.forceCharacterRef ?? cfg.includeCharacterRef

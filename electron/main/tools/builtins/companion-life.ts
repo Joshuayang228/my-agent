@@ -16,7 +16,7 @@ import { loadAuxLLMConfig } from '../../llm/aux-config'
 import { chatComplete } from '../../llm/index'
 import { compileCultureReviewRequest, compileMaterialObservationRequest } from '../../prompts/registered-request'
 import { hasLLMAuthentication } from '../../../../src/shared/llm-connection-test'
-import { loadRolePack } from '../../companion/identity/loader'
+import { loadRolePack, resolveRoleUniverseId } from '../../companion/identity/loader'
 import { recordMaterialObservationAttempt } from '../../companion/life/material-observation-store'
 import { executeCompanionCommand } from '../../companion/core/commands/gateway'
 
@@ -70,20 +70,27 @@ export const companionReadWorldTool = buildTool({
               text: String(item.text ?? '').slice(0, 280),
               createdAt: item.createdAt,
             }))
-          const castComments = parseCastInteractions(row.meta || {}).map((item, idx) => ({
-            id: `cast:${row.id}:${idx}`,
-            actorName: item.castName,
-            actorType: 'cast' as const,
-            replyToActorName: null,
-            text: (item.text || '赞').slice(0, 280),
-            createdAt: row.publishedAt,
-          }))
+          const parsedCast = parseCastInteractions(row.meta || {})
+          const castComments = parsedCast
+            .filter((item) => item.kind === 'comment')
+            .map((item, idx) => ({
+              id: `cast:${row.id}:${idx}`,
+              actorName: item.castName,
+              actorType: 'cast' as const,
+              replyToActorName: null,
+              text: String(item.text || '').slice(0, 280),
+              createdAt: row.publishedAt,
+            }))
+          const coframedCast = parsedCast
+            .filter((item) => item.kind === 'coframe')
+            .map((item) => item.castName)
           return {
             id: row.id,
             text: row.text.slice(0, 2000),
             publishedAt: row.publishedAt,
             likeCount: likes.length,
             likedByUser: likes.some((item) => item.actorType === 'user'),
+            ...(coframedCast.length > 0 ? { coframedCast } : {}),
             comments: [...castComments, ...userAndProtagonistComments].slice(-20),
           }
         })
@@ -149,7 +156,7 @@ export const companionReadWorldTool = buildTool({
         })
       },
       contacts: async () => {
-        const contacts = await getContactsForRole(roleId)
+        const contacts = await getContactsForRole(roleId, resolveRoleUniverseId(roleId))
         return JSON.stringify({
           roleId,
           people: contacts.people.map((person) => ({

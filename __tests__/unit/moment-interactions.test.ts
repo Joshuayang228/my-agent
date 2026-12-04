@@ -119,21 +119,35 @@ describe('deriveCastInteractions', () => {
     }
   })
 
-  it('路飞的千里阳光号伙伴事件可以进入卡司互动投影', () => {
+  it('路飞的千里阳光号伙伴事件可以进入卡司互动投影，且未提及具体伙伴时不乱造 coframe', () => {
+    const strawHatIds = ['zoro', 'nami', 'usopp', 'sanji', 'chopper', 'robin', 'franky', 'brook', 'jinbe']
     let hits = 0
     for (let i = 0; i < 40; i++) {
       const got = deriveCastInteractions(evt({
         id: `luffy-deck-${i}`,
         roleId: 'luffy',
         scheduledAt: 2000 + i,
-        payload: { location: '千里阳光号 · 共享甲板', activity: '和伙伴一起准备早餐', theme: '和伙伴一起出发' },
+        payload: { location: '千里阳光号 · 共享甲板', activity: '在甲板上吹风看海', theme: '出海日常' },
       }))
       if (got.length) {
         hits += 1
-        expect(got.every(item => ['zoro', 'nami', 'usopp', 'sanji'].includes(item.castId))).toBe(true)
+        expect(got.every(item => strawHatIds.includes(item.castId))).toBe(true)
+        // 未提及任何具体人名时，绝不派生 coframe 污染配角共同经历
+        expect(got.some(item => item.kind === 'coframe')).toBe(false)
       }
     }
     expect(hits).toBeGreaterThan(0)
+  })
+
+  it('事件正文或地点明确提到某位伙伴时，仅对该伙伴派生 coframe', () => {
+    const got = deriveCastInteractions(evt({
+      id: 'luffy-sanji-kitchen',
+      roleId: 'luffy',
+      scheduledAt: 3000,
+      payload: { location: '山治的厨房餐厅', activity: '冲进厨房抢山治刚烤好的带骨肉', theme: '抢早饭' },
+    }))
+    const coframes = got.filter(item => item.kind === 'coframe')
+    expect(coframes).toEqual([{ kind: 'coframe', castId: 'sanji', castName: '山治' }])
   })
 
   it('hashSeed 稳定', () => {

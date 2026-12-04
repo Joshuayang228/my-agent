@@ -261,7 +261,8 @@ export class TaskQueueManager {
     this.stopped = true
     for (const timer of this.retryTimers.values()) clearTimeout(timer)
     this.retryTimers.clear()
-    while (this.running) await new Promise<void>(resolve => setTimeout(resolve, 20))
+    const deadline = Date.now() + 5_000
+    while (this.running && Date.now() < deadline) await new Promise<void>(resolve => setTimeout(resolve, 20))
     await this.mutationTail
   }
 

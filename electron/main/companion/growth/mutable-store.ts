@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto'
 import { getDatabase, persist } from '../../storage/database'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
-import { loadRolePack } from '../identity/loader'
+import { loadRolePack, resolveRoleUniverseId } from '../identity/loader'
 import { createLogger } from '../../utils/logger'
 import {
   validateMutableCandidate,
@@ -87,7 +87,7 @@ export async function setMutable(
   opts?: SetMutableOpts,
 ): Promise<SetMutableResult> {
   await ensureTables()
-  const universeId = opts?.universeId ?? 'default'
+  const universeId = opts?.universeId ?? resolveRoleUniverseId(roleId)
   const pack = loadRolePack(roleId, universeId)
   const current = await getMutable(roleId, universeId)
 

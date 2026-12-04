@@ -1,0 +1,8 @@
+id: frontend-no-dangerously-set-inner-html
+language: TSX
+severity: warning
+message: "Electron 渲染层使用 dangerouslySetInnerHTML 存在 XSS 风险，请确认输入经过严格消毒或改用安全组件渲染。"
+files:
+  - src/**/*.tsx
+rule:
+  pattern: dangerouslySetInnerHTML={$$$VAL}

@@ -78,7 +78,12 @@ export async function maybeExtractProfile(
     const recentMessages = allMessages.slice(-PROFILE_EXTRACTION_MAX_RECENT_MESSAGES)
 
 
-    const existingMemories = await listMemories()
+    const targetRoleId = opts?.roleId?.trim() || ''
+    const allExistingMemories = await listMemories()
+    // feedback 按 roleId 独立分桶：既不把其他角色的 feedback 泄露给提取 Prompt，也不跨角色误判重复。
+    const existingMemories = allExistingMemories.filter((memory) => (
+      memory.category !== 'feedback' || (memory.roleId || '') === targetRoleId
+    ))
     const existingFacts = existingMemories
       .filter((memory) => !detectSensitiveKinds(memory.content).includes('credentials'))
       .map((memory) => memory.content)

@@ -31,22 +31,32 @@ function emitFileChanged(filePath: string, mtimeMs: number): void {
 function watchProjectFile(filePath: string): void {
   const existing = watchedFiles.get(filePath)
   if (existing) { existing.refCount += 1; return }
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const entry: { watcher: fs.FSWatcher; refCount: number; timer?: ReturnType<typeof setTimeout> } = {
+    watcher: undefined as unknown as fs.FSWatcher,
+    refCount: 1,
+  }
   const watcher = fs.watch(filePath, { persistent: false }, () => {
-    clearTimeout(timer)
-    timer = setTimeout(() => {
+    if (entry.timer) clearTimeout(entry.timer)
+    entry.timer = setTimeout(() => {
       try { emitFileChanged(filePath, fs.statSync(filePath).mtimeMs) } catch { /* 文件正在替换或已删除，下一次读取会给出友好错误 */ }
     }, 80)
   })
-  watchedFiles.set(filePath, { watcher, refCount: 1 })
+  watcher.on('error', () => {
+    if (entry.timer) clearTimeout(entry.timer)
+    try { watcher.close() } catch { /* ignore */ }
+    if (watchedFiles.get(filePath) === entry) watchedFiles.delete(filePath)
+  })
+  entry.watcher = watcher
+  watchedFiles.set(filePath, entry)
 }
 
 function unwatchProjectFile(filePath: string): void {
-  const current = watchedFiles.get(filePath)
+  const current = watchedFiles.get(filePath) as { watcher: fs.FSWatcher; refCount: number; timer?: ReturnType<typeof setTimeout> } | undefined
   if (!current) return
   current.refCount -= 1
   if (current.refCount > 0) return
-  current.watcher.close()
+  if (current.timer) clearTimeout(current.timer)
+  try { current.watcher.close() } catch { /* ignore */ }
   watchedFiles.delete(filePath)
 }
 
@@ -476,7 +486,12 @@ export function registerProjectIPC(): void {
 
   registerSecureIpcHandler('project:unwatchFile', async (_event, filePath: string) => {
     const resolvedFile = await resolveCurrentProjectFile(filePath)
-    if (resolvedFile) unwatchProjectFile(resolvedFile)
+    if (resolvedFile) {
+      unwatchProjectFile(resolvedFile)
+    } else if (typeof filePath === 'string' && filePath.trim()) {
+      // 文件已被删除或已切换项目时，仍按规范路径清理既有 watcher，防止句柄泄漏
+      unwatchProjectFile(path.resolve(filePath))
+    }
     return { ok: true as const }
   })
 

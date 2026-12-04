@@ -394,8 +394,12 @@ function readZipEntries(buffer: Buffer, pathFilter: (entryName: string) => boole
   const totalEntries = buffer.readUInt16LE(eocdOffset + 10)
   const cdOffset = buffer.readUInt32LE(eocdOffset + 16)
   let ptr = cdOffset
+  const MAX_ZIP_MATCHED_ENTRIES = 200
+  const MAX_ZIP_TOTAL_BYTES = 16 * 1024 * 1024
+  let totalDecompressedBytes = 0
 
   for (let idx = 0; idx < totalEntries && ptr + 46 <= buffer.length; idx++) {
+    if (results.size >= MAX_ZIP_MATCHED_ENTRIES || totalDecompressedBytes >= MAX_ZIP_TOTAL_BYTES) break
     if (buffer.readUInt32LE(ptr) !== 0x02014b50) break
     const method = buffer.readUInt16LE(ptr + 10)
     const compressedSize = buffer.readUInt32LE(ptr + 20)
@@ -409,6 +413,7 @@ function readZipEntries(buffer: Buffer, pathFilter: (entryName: string) => boole
 
     if (!pathFilter(entryName)) continue
     if (uncompressedSize > MAX_ZIP_ENTRY_BYTES || compressedSize > MAX_ZIP_ENTRY_BYTES) continue
+    if (totalDecompressedBytes + uncompressedSize > MAX_ZIP_TOTAL_BYTES) break
     if (localHeaderOffset + 30 > buffer.length || buffer.readUInt32LE(localHeaderOffset) !== 0x04034b50) continue
 
     const localNameLen = buffer.readUInt16LE(localHeaderOffset + 26)
@@ -420,9 +425,13 @@ function readZipEntries(buffer: Buffer, pathFilter: (entryName: string) => boole
     const slice = buffer.subarray(dataStart, dataEnd)
     try {
       if (method === 0) {
+        totalDecompressedBytes += slice.length
         results.set(entryName, slice.toString('utf-8'))
       } else if (method === 8) {
-        const inflated = zlib.inflateRawSync(slice, { maxOutputLength: MAX_ZIP_ENTRY_BYTES })
+        const remainingBudget = Math.min(MAX_ZIP_ENTRY_BYTES, MAX_ZIP_TOTAL_BYTES - totalDecompressedBytes)
+        if (remainingBudget <= 0) break
+        const inflated = zlib.inflateRawSync(slice, { maxOutputLength: remainingBudget })
+        totalDecompressedBytes += inflated.length
         results.set(entryName, inflated.toString('utf-8'))
       }
     } catch {

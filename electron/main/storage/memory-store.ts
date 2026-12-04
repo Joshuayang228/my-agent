@@ -179,7 +179,7 @@ export function writeMemoryToDatabase(db: Database, category: MemoryCategory, co
     while (statement.step()) existing.push(rowToEntry(statement.getAsObject()))
   } finally { statement.free() }
   const pool = category === 'feedback' && roleId
-    ? existing.filter((m) => (m.roleId || '') === roleId || !(m.roleId))
+    ? existing.filter((m) => (m.roleId || '') === roleId)
     : existing
   const dup = pool.find(m => memoryTextSimilarity(m.content, content) >= MEMORY_SEMANTIC_DEDUP_THRESHOLD)
   if (dup) {

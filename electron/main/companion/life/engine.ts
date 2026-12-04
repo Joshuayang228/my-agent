@@ -197,7 +197,7 @@ export async function tickActiveRole(now: number, binding?: { roleId: string; un
         universeId,
       })
       signal?.throwIfAborted()
-      const published = await publishAndProjectDue(roleId, now, span.id)
+      const published = await publishAndProjectDue(roleId, now, span.id, universeId)
       signal?.throwIfAborted()
       // M23-G2：用最近 published 事件刷新短期情境（居所/时区保持稳定）
       await refreshSituationFromLife(roleId, now)

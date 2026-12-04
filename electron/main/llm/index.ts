@@ -649,16 +649,19 @@ async function* streamChatSingle(
 
   while (true) {
     const { done, value } = await reader.read()
-    if (done) break
-
-    buffer += decoder.decode(value, { stream: true })
+    if (done) {
+      // flush 尾包与 UTF-8 多字节残留，防止无结尾换行符的最后一行（如 usage/finish_reason）被静默丢弃
+      buffer += decoder.decode()
+    } else {
+      buffer += decoder.decode(value, { stream: true })
+    }
     const lines = buffer.split('\n')
-    buffer = lines.pop() || ''
+    buffer = done ? '' : (lines.pop() || '')
 
     for (const line of lines) {
       const trimmed = line.trim()
-      if (!trimmed || !trimmed.startsWith('data: ')) continue
-      const data = trimmed.slice(6)
+      if (!trimmed || !trimmed.startsWith('data:')) continue
+      const data = trimmed.slice(5).trimStart()
       if (data === '[DONE]') continue
 
       let parsed: Record<string, unknown>
@@ -730,15 +733,26 @@ async function* streamChatSingle(
             toolCallsAcc.set(index, { id, name, arguments: argChunk })
             yield { type: 'tool_call_delta', index, id: id || undefined, name: name || undefined, argumentsDelta: argChunk }
           } else {
+            const idChunk = (tcDelta.id as string) || ''
+            const nameChunk = (fn?.name as string) || ''
             const argChunk = (fn?.arguments as string) || ''
-            if (argChunk) {
-              existing.arguments += argChunk
-              yield { type: 'tool_call_delta', index, argumentsDelta: argChunk }
+            if (idChunk && !existing.id) existing.id = idChunk
+            if (nameChunk && !existing.name) existing.name = nameChunk
+            if (argChunk) existing.arguments += argChunk
+            if (idChunk || nameChunk || argChunk) {
+              yield {
+                type: 'tool_call_delta',
+                index,
+                ...(idChunk ? { id: idChunk } : {}),
+                ...(nameChunk ? { name: nameChunk } : {}),
+                argumentsDelta: argChunk,
+              }
             }
           }
         }
       }
     }
+    if (done) break
   }
 
   if (usage) {
@@ -814,16 +828,19 @@ async function* streamChatAnthropic(
 
   while (true) {
     const { done, value } = await reader.read()
-    if (done) break
-
-    buffer += decoder.decode(value, { stream: true })
+    if (done) {
+      // flush 尾包与 UTF-8 多字节残留，防止无结尾换行符的最后一行（如 usage/finish_reason）被静默丢弃
+      buffer += decoder.decode()
+    } else {
+      buffer += decoder.decode(value, { stream: true })
+    }
     const lines = buffer.split('\n')
-    buffer = lines.pop() || ''
+    buffer = done ? '' : (lines.pop() || '')
 
     for (const line of lines) {
       const trimmed = line.trim()
-      if (!trimmed || !trimmed.startsWith('data: ')) continue
-      const data = trimmed.slice(6)
+      if (!trimmed || !trimmed.startsWith('data:')) continue
+      const data = trimmed.slice(5).trimStart()
 
       let parsed: Record<string, unknown>
       try {
@@ -838,12 +855,15 @@ async function* streamChatAnthropic(
         const contentBlock = parsed.content_block as Record<string, unknown>
         if (contentBlock?.type === 'tool_use') {
           const idx = String(parsed.index)
+          const initialArgs = contentBlock.input && typeof contentBlock.input === 'object' && Object.keys(contentBlock.input as Record<string, unknown>).length > 0
+            ? JSON.stringify(contentBlock.input)
+            : ''
           toolCallsAcc.set(idx, {
             id: contentBlock.id as string,
             name: contentBlock.name as string,
-            arguments: '',
+            arguments: initialArgs,
           })
-          yield { type: 'tool_call_delta', index: Number(idx), id: contentBlock.id as string, name: contentBlock.name as string, argumentsDelta: '' }
+          yield { type: 'tool_call_delta', index: Number(idx), id: contentBlock.id as string, name: contentBlock.name as string, argumentsDelta: initialArgs }
         }
       }
 
@@ -903,6 +923,7 @@ async function* streamChatAnthropic(
         }
       }
     }
+    if (done) break
   }
 
   if (usage) {
@@ -918,7 +939,7 @@ async function* streamChatAnthropic(
   const toolCalls: ToolCall[] = Array.from(toolCallsAcc.values()).map(tc => ({
     id: tc.id,
     name: tc.name,
-    arguments: tc.arguments,
+    arguments: tc.arguments || '{}',
   }))
   stopReason ??= toolCalls.length > 0 ? 'tool_calls' : contentAcc ? 'stop' : 'unknown'
 
@@ -1063,16 +1084,19 @@ async function* streamChatGemini(
 
   while (true) {
     const { done, value } = await reader.read()
-    if (done) break
-
-    buffer += decoder.decode(value, { stream: true })
+    if (done) {
+      // flush 尾包与 UTF-8 多字节残留，防止无结尾换行符的最后一行（如 usage/finish_reason）被静默丢弃
+      buffer += decoder.decode()
+    } else {
+      buffer += decoder.decode(value, { stream: true })
+    }
     const lines = buffer.split('\n')
-    buffer = lines.pop() || ''
+    buffer = done ? '' : (lines.pop() || '')
 
     for (const line of lines) {
       const trimmed = line.trim()
-      if (!trimmed || !trimmed.startsWith('data: ')) continue
-      const data = trimmed.slice(6)
+      if (!trimmed || !trimmed.startsWith('data:')) continue
+      const data = trimmed.slice(5).trimStart()
 
       let parsed: Record<string, unknown>
       try {
@@ -1125,6 +1149,7 @@ async function* streamChatGemini(
         }
       }
     }
+    if (done) break
   }
 
   if (usage) {
@@ -1134,7 +1159,7 @@ async function* streamChatGemini(
   const toolCalls: ToolCall[] = Array.from(toolCallsAcc.values()).map(tc => ({
     id: tc.id,
     name: tc.name,
-    arguments: tc.arguments,
+    arguments: tc.arguments || '{}',
   }))
   stopReason ??= toolCalls.length > 0 ? 'tool_calls' : contentAcc ? 'stop' : 'unknown'
 

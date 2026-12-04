@@ -138,9 +138,9 @@ async function createWindow() {
   })
 
   if (VITE_DEV_SERVER_URL) {
-    win.loadURL(VITE_DEV_SERVER_URL)
+    void win.loadURL(VITE_DEV_SERVER_URL).catch(err => log.warn('Window loadURL failed', { error: String(err) }))
   } else {
-    win.loadFile(indexHtml)
+    void win.loadFile(indexHtml).catch(err => log.warn('Window loadFile failed', { error: String(err) }))
   }
 
   currentWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
@@ -279,7 +279,7 @@ function createTray() {
 
 function showWindow() {
   if (!win || win.isDestroyed()) {
-    createWindow()
+    void createWindow().catch(err => log.warn('Recreate window failed', { error: String(err) }))
     return
   }
   if (!windowReady) return
@@ -445,7 +445,9 @@ app.whenReady().then(async () => {
   initSkillSystem(toolRegistry).then(() => {
     syncAgentHostSkills(getLoadedSkills())
   }).catch(err => log.warn('Skill init failed', { error: String(err) }))
-  restoreMcpConnections().then(() => mark('mcp_ready'))
+  restoreMcpConnections()
+    .then(() => mark('mcp_ready'))
+    .catch(err => log.warn('MCP restore failed', { error: String(err) }))
   initScheduler().catch(err => log.warn('Scheduler init failed', { error: String(err) }))
 
   // 加载持久审批记录（sandbox approval-store）
@@ -470,26 +472,38 @@ app.whenReady().then(async () => {
   startLifeTicker()
 
   if (!VITE_DEV_SERVER_URL) {
-    setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 3000)
+    setTimeout(() => { void autoUpdater.checkForUpdates().catch(() => {}) }, 3000)
   }
+}).catch(err => {
+  log.error('App bootstrap failed', { error: String(err) })
 })
 
 app.on('before-quit', () => {
   isQuitting = true
 })
 
-app.on('will-quit', async () => {
-  // 背景：Electron 不等待异步退出监听器；意图：在首个 await 前排空有界证据队列。
-  // 约束：退出期间尚未结束的任务保留未知结果，下次启动恢复为中断，不伪造成功。
+let quitCleanupStarted = false
+app.on('will-quit', (event) => {
+  if (quitCleanupStarted) return
+  quitCleanupStarted = true
+  // 背景：Electron 不会 await 异步 will-quit 回调，直接 async 会导致 runtime.shutdown()/closeDatabase() 未跑完就被杀进程。
+  // 设计意图：首次触发时 event.preventDefault()，同步排空证据队列与调度器后异步收尾再调用 app.quit()。
+  event.preventDefault()
   stopDiagnosticHistory()
   stopProactiveEvidence()
   memoryIndexSync?.stop()
   globalShortcut.unregisterAll()
   shutdownScheduler()
   stopLifeTicker()
-  await runtime.shutdown()
-  await mcpManager.disconnectAll().catch(() => {})
-  closeDatabase()
+  void (async () => {
+    try {
+      await runtime.shutdown()
+      await mcpManager.disconnectAll().catch(() => {})
+    } finally {
+      closeDatabase()
+      app.quit()
+    }
+  })()
 })
 
 app.on('window-all-closed', () => {

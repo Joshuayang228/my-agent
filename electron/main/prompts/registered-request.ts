@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { buildMomentCommentPrompt, type MomentCommentInput } from './moment-comment'
 import { buildMaterialObservationPrompt } from './material-observation'
 import { buildMomentReplyPrompt, type MomentReplyInput } from './moment-reply'
@@ -167,9 +168,32 @@ export function compileEvalSystem(text: string): RegisteredSystemPrompt {
   return signSystem(text, [PROMPT_KEYS.evalInput], 'eval')
 }
 
-/** 背景：压缩追加系统消息；意图：上下文管理器签发真实包装并保持消息身份；约束：复制对象或修改正文会失去证明，压缩元数据允许后续补齐。 */
+const PERSISTED_CONTEXT_MESSAGE_PREFIXES = ['context-summary', 'auto-compact-summary', 'context-file-restore'] as const
+
+/** 提取受控压缩上下文消息 ID 前缀；兼容历史无后缀 ID 与新版带 UUID 后缀的全局唯一 ID。 */
+export function extractPersistedContextPrefix(id: string): string | null {
+  for (const prefix of PERSISTED_CONTEXT_MESSAGE_PREFIXES) {
+    if (id === prefix || id.startsWith(`${prefix}-`)) return prefix
+  }
+  return null
+}
+
+/**
+ * 背景：手动 /compact 将压缩摘要（role: 'system'）落盘 SQLite 后，下一轮从库反序列化出的对象不在内存 WeakMap 中，
+ *       直接进入 compileAgentRequest 会被当成未登记系统指令拒发，导致会话永久不可用。
+ * 设计意图：仅在主进程从自有 SQLite 读回受控压缩摘要 ID 时重新绑定 contextProofs；外部伪造或改写正文仍由 compileAgentRequest 拦截。
+ */
+export function rehydratePersistedContextMessage(message: ChatMessage): ChatMessage {
+  if (message.role !== 'system' || !extractPersistedContextPrefix(message.id)) return message
+  const hydrated: ChatMessage = { ...message }
+  contextProofs.set(hydrated, hydrated.content)
+  return hydrated
+}
+
+/** 背景：压缩追加系统消息；意图：上下文管理器签发真实包装并保持消息身份，且生成全局唯一 ID 避免跨会话或二次压缩触发 SQLite messages.id 主键冲突；约束：复制对象或修改正文会失去证明，压缩元数据允许后续补齐。 */
 export function compileContextMessage(kind: 'summary' | 'auto-summary' | 'files', data: string): ChatMessage {
-  const id = kind === 'summary' ? 'context-summary' : kind === 'auto-summary' ? 'auto-compact-summary' : 'context-file-restore'
+  const prefix = kind === 'summary' ? 'context-summary' : kind === 'auto-summary' ? 'auto-compact-summary' : 'context-file-restore'
+  const id = `${prefix}-${randomUUID()}`
   const content = kind === 'summary' ? data : kind === 'auto-summary' ? buildCompactSummaryPrompt(data) : buildFileRestorePrompt(data)
   const message: ChatMessage = { id, role: 'system', content, timestamp: Date.now() }
   contextProofs.set(message, content)

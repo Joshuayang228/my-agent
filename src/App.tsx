@@ -449,6 +449,7 @@ function App() {
   const [companionBanner, setCompanionBanner] = useState<string | null>(null)
   const [roleAvatars, setRoleAvatars] = useState<Record<string, string>>({})
   const [roleBanners, setRoleBanners] = useState<Record<string, string>>({})
+  const [protagonistList, setProtagonistList] = useState<Array<{ id: string; name: string }>>([])
   const [chatBackdropEnabled, setChatBackdropEnabled] = useState(true)
   const [chatBackdropOpacity, setChatBackdropOpacity] = useState(12)
 
@@ -641,8 +642,8 @@ function App() {
 
   useEffect(() => {
     if (!window.electronAPI) return
-    loadSessions()
-    window.electronAPI.settings.get().then((s) => {
+    void loadSessions().catch(() => {})
+    void window.electronAPI.settings.get().then((s) => {
       setCurrentModel(s.llmEffectiveModel || '')
       setActiveAppShortcuts(parseCustomShortcuts(s.customShortcuts))
       if (s.executionMode) setApprovalMode(s.executionMode as ChatApprovalMode)
@@ -659,8 +660,8 @@ function App() {
           errorType: error instanceof Error ? error.name : 'unknown',
         })
       }
-    })
-    window.electronAPI.companion.getActive().then((p) => {
+    }).catch(() => {})
+    void window.electronAPI.companion.getActive().then((p) => {
       if (p?.name) setCurrentPersonaName(p.name)
       if (p?.description) setCompanionBlurb(p.description)
       setCompanionStatusSummary(p?.statusSummary)
@@ -675,8 +676,8 @@ function App() {
         if (p.id) setRoleBanners(prev => ({ ...prev, [p.id]: p.bannerDataUrl! }))
       }
       setCompanionFirstContact(p?.firstContact ? { openingLine: p.firstContact.openingLine, quote: p.firstContact.quote } : undefined)
-    })
-    window.electronAPI.companion.listProtagonists().then((list) => {
+    }).catch(() => {})
+    void window.electronAPI.companion.listProtagonists().then((list) => {
       const map: Record<string, string> = {}
       const avatars: Record<string, string> = {}
       const banners: Record<string, string> = {}
@@ -686,6 +687,7 @@ function App() {
         if (p.bannerDataUrl) banners[p.id] = p.bannerDataUrl
       }
       setProtagonistNames((prev) => ({ ...prev, ...map }))
+      setProtagonistList(list.map((p) => ({ id: p.id, name: p.name })))
       setRoleAvatars((prev) => ({ ...prev, ...avatars }))
       setRoleBanners((prev) => ({ ...prev, ...banners }))
     })
@@ -701,9 +703,9 @@ function App() {
       }
       setProtagonistNames((prev) => ({ ...prev, ...map }))
     }).catch(() => { /* 旧 preload 无 getRoster */ })
-    window.electronAPI.project.get().then((p) => {
+    void window.electronAPI.project.get().then((p) => {
       if (p) setCurrentProject(p)
-    })
+    }).catch(() => {})
     const unsub = window.electronAPI.companion.onRoleChanged?.((payload) => {
       void window.electronAPI.companion.getActive().then((p) => {
         if (p?.name) setCurrentPersonaName(p.name)
@@ -730,11 +732,11 @@ function App() {
     const unsubVisuals = window.electronAPI.companion.onVisualsUpdated?.((visuals) => {
       if (visuals.avatarDataUrl) {
         setRoleAvatars((prev) => ({ ...prev, [visuals.roleId]: visuals.avatarDataUrl! }))
-        if (visuals.roleId === activeRoleId) setCompanionAvatar(visuals.avatarDataUrl)
+        if (visuals.roleId === activeRoleIdRef.current) setCompanionAvatar(visuals.avatarDataUrl)
       }
       if (visuals.bannerDataUrl) {
         setRoleBanners((prev) => ({ ...prev, [visuals.roleId]: visuals.bannerDataUrl! }))
-        if (visuals.roleId === activeRoleId) setCompanionBanner(visuals.bannerDataUrl)
+        if (visuals.roleId === activeRoleIdRef.current) setCompanionBanner(visuals.bannerDataUrl)
       }
     })
     const unsubMilestone = window.electronAPI.companion.onMilestone?.((payload) => {
@@ -802,9 +804,9 @@ function App() {
             }
           },
         })
-        if (payload.sessionId && activeSessionId === payload.sessionId) {
+        if (payload.sessionId && activeSessionIdRef.current === payload.sessionId) {
           void window.electronAPI.session.get(payload.sessionId).then((s) => {
-            if (s) setMessages(s.messages)
+            if (s && activeSessionIdRef.current === payload.sessionId) setMessages(s.messages)
           })
         }
       }
@@ -820,9 +822,9 @@ function App() {
           },
         })
       }
-      if (payload.sessionId && activeSessionId === payload.sessionId) {
+      if (payload.sessionId && activeSessionIdRef.current === payload.sessionId) {
         void window.electronAPI.session.get(payload.sessionId).then((s) => {
-          if (s) setMessages(s.messages)
+          if (s && activeSessionIdRef.current === payload.sessionId) setMessages(s.messages)
         })
       }
     })
@@ -895,7 +897,7 @@ function App() {
     setToolCollapse({})
 
     const session = await window.electronAPI.session.get(sessionId)
-    if (session) {
+    if (session && activeSessionIdRef.current === sessionId) {
       setMessages(session.messages)
     }
   }
@@ -953,24 +955,24 @@ function App() {
     settingsReturnView.current = 'chat'
     setSettingsEntry('default')
     if (window.electronAPI) {
-      window.electronAPI.companion.getActive().then((p) => {
+      void window.electronAPI.companion.getActive().then((p) => {
         if (p?.name) setCurrentPersonaName(p.name)
         if (p?.description) setCompanionBlurb(p.description)
         setCompanionStatusSummary(p?.statusSummary)
         setCompanionStatusMetrics(p?.statusMetrics)
         if (p?.id) setActiveRoleId(p.id)
         setCompanionFirstContact(p?.firstContact ? { openingLine: p.firstContact.openingLine, quote: p.firstContact.quote } : undefined)
-      })
-      window.electronAPI.companion.listProtagonists().then((list) => {
+      }).catch(() => {})
+      void window.electronAPI.companion.listProtagonists().then((list) => {
         const map: Record<string, string> = {}
         for (const p of list) map[p.id] = p.name
         setProtagonistNames(map)
-      })
-      window.electronAPI.settings.get().then((s) => {
+      }).catch(() => {})
+      void window.electronAPI.settings.get().then((s) => {
         setCurrentModel(s.llmEffectiveModel || '')
         if (s.executionMode) setApprovalMode(s.executionMode as ChatApprovalMode)
         setDeveloperMode(import.meta.env.MODE === 'ui-e2e' || s.developerMode === 'true')
-      })
+      }).catch(() => {})
     }
   }, [])
 
@@ -1431,7 +1433,7 @@ function App() {
     }
     if (attachedFiles.length > 0) {
       const fileContext = attachedFiles.map(f => `--- 附件: ${f.name} ---\n${f.content}`).join('\n\n')
-      fullContent = text ? `${text}\n\n${fileContext}` : fileContext
+      fullContent = fullContent ? `${fullContent}\n\n${fileContext}` : fileContext
       setAttachedFiles([])
     }
 
@@ -1524,20 +1526,23 @@ function App() {
     } finally {
       cleanup()
       cleanupConfirm()
+      setBgStreamingSessionId((prev) => (prev === sid ? null : prev))
       if (streamingSessionRef.current === sid) {
         setIsStreaming(false)
         streamingSessionRef.current = null
-        setBgStreamingSessionId(null)
       }
       void loadSessions()
     }
   }
 
+  const sendMessageRef = useRef(sendMessage)
+  sendMessageRef.current = sendMessage
+
   useEffect(() => {
     if (isStreaming || manualAbortRef.current || queuedMessages.length === 0) return
     const [next, ...rest] = queuedMessages
     setQueuedMessages(rest)
-    void sendMessage(next.text)
+    void sendMessageRef.current(next.text)
   }, [isStreaming, queuedMessages])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -1548,7 +1553,7 @@ function App() {
       : !e.shiftKey
     if (shouldSend) {
       e.preventDefault()
-      sendMessage()
+      void sendMessage()
     }
   }
 
@@ -1663,7 +1668,7 @@ function App() {
     const trimmed = messages.slice(0, idx)
     setEditingMsgId(null)
     setMessages(trimmed)
-    sendMessage(editingContent.trim())
+    await sendMessage(editingContent.trim())
   }
 
   const regenerateLastResponse = async () => {
@@ -1674,7 +1679,7 @@ function App() {
     const lastUserMsg = [...previousMessages].reverse().find(m => m.role === 'user')
     if (!lastUserMsg) return
     setMessages(previousMessages)
-    sendMessage(lastUserMsg.content)
+    await sendMessage(lastUserMsg.content)
   }
 
   const copyToClipboard = async (text: string, msgId: string) => {
@@ -1857,7 +1862,7 @@ function App() {
               const hasNonImage = Array.from(files).some(f => !f.type.startsWith('image/'))
               if (hasNonImage) {
                 e.preventDefault()
-                handleFileAttach(Array.from(files).filter(f => !f.type.startsWith('image/')))
+                void handleFileAttach(Array.from(files).filter(f => !f.type.startsWith('image/')))
               }
             }
           },
@@ -2153,7 +2158,7 @@ function App() {
   return (
     <>
     <div aria-hidden="true" className="theme-reveal-aura" />
-    <div className="app-shell relative flex h-screen select-none" style={{ display: standaloneView ? 'none' : undefined, background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
+    <div className="app-shell relative flex h-screen" style={{ display: standaloneView ? 'none' : undefined, background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
       {/* 全宽固定氛围底图：Chat 与人物世界共享左侧栏强磨砂透色；人物世界右侧保持不透明底色防与头图重影 */}
       {chatBackdropEnabled && (activeView === 'chat' || isWorldView(activeView)) ? (
         <CompanionSceneBackdrop roleId={activeRoleId} bannerSrc={roleBanners[activeRoleId] ?? companionBanner} opacity={chatBackdropOpacity} />
@@ -2167,6 +2172,28 @@ function App() {
       <NavigationRail
         personaName={currentPersonaName}
         avatarSrc={roleAvatars[activeRoleId] ?? companionAvatar}
+        activeRoleId={activeRoleId}
+        statusSummary={companionStatusSummary}
+        statusMetrics={companionStatusMetrics}
+        protagonists={protagonistList.map((role) => ({
+          id: role.id,
+          name: role.name,
+          avatarSrc: roleAvatars[role.id] ?? null,
+        }))}
+        onSwitchRole={(roleId) => {
+          void window.electronAPI?.companion.requestSwitch(roleId).then((res) => {
+            if (!res) return
+            if (res.ok) {
+              if (res.reacquaint?.toast) toast(res.reacquaint.toast, 'info')
+            } else if (res.code === 'SESSION_ACTIVE') {
+              toast('当前正在回复中，请稍后再切换伙伴', 'info')
+            } else if (res.code !== 'ALREADY_ACTIVE') {
+              toast('切换伙伴失败，请稍后重试', 'error')
+            }
+          }).catch(() => {
+            toast('切换伙伴失败，请稍后重试', 'error')
+          })
+        }}
         activeView={activeView}
         activeWorldTab={worldTab}
         worldShortcuts={railWorldShortcuts}
@@ -2294,9 +2321,9 @@ function App() {
           >
             {[
               { label: '重命名', action: () => { const s = sessions.find(s => s.id === contextMenu.sessionId); if (s) { setRenamingId(s.id); setRenameValue(s.title) }; setContextMenu(null) } },
-              { label: pinnedIds.includes(contextMenu.sessionId) ? '取消置顶' : '置顶', action: () => { togglePin(contextMenu.sessionId); setContextMenu(null) } },
-              { label: '重新生成标题', action: () => { regenerateTitle(contextMenu.sessionId); setContextMenu(null) } },
-              { label: '删除', action: () => { deleteSession(contextMenu.sessionId); setContextMenu(null) }, danger: true },
+              { label: pinnedIds.includes(contextMenu.sessionId) ? '取消置顶' : '置顶', action: () => { void togglePin(contextMenu.sessionId); setContextMenu(null) } },
+              { label: '重新生成标题', action: () => { void regenerateTitle(contextMenu.sessionId); setContextMenu(null) } },
+              { label: '删除', action: () => { void deleteSession(contextMenu.sessionId); setContextMenu(null) }, danger: true },
             ].map((item) => (
               <FloatingMenuItem
                 key={item.label}
@@ -2479,7 +2506,7 @@ function App() {
             ) : activeView === 'scheduler' ? (
               <SchedulerPanel />
             ) : (
-              <div className="flex-1 overflow-y-auto scrollbar-thin">
+              <div className="scrollbar-hover flex-1 overflow-y-auto">
                 {activeView === 'skills' && (
                   <SkillsPanel visible={true} />
                 )}
@@ -2524,11 +2551,11 @@ function App() {
           ref={chatContainerRef}
           data-testid="chat-messages"
           onScroll={handleChatScroll}
-          className={`scrollbar-thin scrollbar-stable relative flex-1 select-text overflow-y-auto ${dragOver ? 'ring-2 ring-inset ring-[var(--accent)]' : ''}`}
+          className={`scrollbar-hover scrollbar-stable relative flex-1 select-text overflow-y-auto ${dragOver ? 'ring-2 ring-inset ring-[var(--accent)]' : ''}`}
           style={dragOver ? { ['--tw-ring-color' as string]: 'var(--accent)' } as React.CSSProperties : {}}
           onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
           onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => { e.preventDefault(); setDragOver(false); if (e.dataTransfer.files.length) handleFileAttach(e.dataTransfer.files) }}
+          onDrop={(e) => { e.preventDefault(); setDragOver(false); if (e.dataTransfer.files.length) void handleFileAttach(e.dataTransfer.files) }}
         >
           <div className={`relative z-[1] flex min-h-full flex-col ${LAYOUT_CLASSES.gutter} ${LAYOUT_CLASSES.block}`}>
           <div className="mx-auto flex min-h-full w-full flex-1 flex-col" style={{ maxWidth: 'var(--layout-width)' }} data-testid="chat-content">
@@ -2729,7 +2756,7 @@ function App() {
                                 }
                                 if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && editingContent.trim()) {
                                   e.preventDefault()
-                                  submitEditedMessage(msg.id)
+                                  void submitEditedMessage(msg.id)
                                 }
                               }}
                               className="max-h-48 w-full resize-none overflow-y-auto px-0.5 py-0.5 text-[13px] leading-6"
@@ -2998,7 +3025,7 @@ function App() {
       {/* Memory / Skills / Debug / Playground 均为主区域全页视图 */}
     </div>
 
-      {standaloneView && <div className="app-shell view-transition flex h-screen min-w-0 select-none" style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
+      {standaloneView && <div className="app-shell view-transition flex h-screen min-w-0" style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
         {activeView === 'debug' ? <DevPanel eventLog={eventLog} initialPage={debugInitialPage} initialCallId={debugInitialCallId} onClose={() => { setDebugInitialPage('overview'); setDebugInitialCallId(undefined); setActiveView('chat') }} /> : activeView === 'settings' ? <div className="flex h-full w-full min-h-0 min-w-0 flex-1 flex-col">
           <SettingsPanel
             initialEntry={settingsEntry}

@@ -1,6 +1,6 @@
 import type { ToolDefinition } from '../../../../src/shared/types'
 import { getSession } from '../../storage/session-store'
-import { loadRelations } from '../identity/loader'
+import { loadRelations, resolveRoleUniverseId } from '../identity/loader'
 import { executeCompanionCommand } from '../core/commands/gateway'
 import { createCompanionLifeEvent } from './life-event'
 import { projectMomentFromEvent } from '../life/moments'
@@ -24,7 +24,7 @@ type RelationPhase = (typeof RELATION_PHASES)[number]
 function relationParticipants(roleId: string, raw: unknown): string[] | null {
   if (!Array.isArray(raw)) return []
   if (raw.length > 4 || raw.some(id => typeof id !== 'string' || !/^[a-z0-9_-]{1,64}$/i.test(id))) return null
-  const known = new Set(loadRelations().edges.flatMap(edge => edge.from === roleId ? [edge.to] : edge.to === roleId ? [edge.from] : []))
+  const known = new Set(loadRelations(resolveRoleUniverseId(roleId)).edges.flatMap(edge => edge.from === roleId ? [edge.to] : edge.to === roleId ? [edge.from] : []))
   const ids = [...new Set(raw)] as string[]
   return ids.every(id => known.has(id)) ? ids : null
 }

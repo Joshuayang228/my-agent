@@ -164,6 +164,9 @@ export async function runSubAgent(
   let content = ''
   const toolsUsed: string[] = []
   let iterations = 0
+  let hadError = false
+  let lastErrorMessage = ''
+  let terminalReason: string | undefined
 
   try {
     const stream = agentLoop(
@@ -190,8 +193,47 @@ export async function runSubAgent(
         iterations++
       }
       if (ev.type === 'error') {
+        hadError = true
+        lastErrorMessage = ev.message
         log.warn('SubAgent error', { errorType: 'agent_event', errorLength: ev.message.length })
         if (!content) content = `SubAgent error: ${ev.message}`
+      }
+      if (ev.type === 'done') {
+        terminalReason = ev.reason
+      }
+    }
+
+    // 背景：agentLoop 遇到 LLM 错误、中止或超限时会 yield error / done(reason !== 'completed') 后正常结束流而非抛异常。
+    // 设计意图：只有无 error 事件且终态为 completed（或未显式报告非完成态）时才判定成功并注册续跑实例。
+    // 关键约束：失败/中止的 SubAgent 不得写入 subAgentRegistry，避免 continue_task 续跑残缺状态。
+    const failed = hadError || (terminalReason !== undefined && terminalReason !== 'completed')
+    if (failed) {
+      const reason = terminalReason && terminalReason !== 'completed' ? terminalReason : 'error'
+      log.warn('SubAgent ended unsuccessfully', {
+        reason,
+        hadError,
+        duration: Date.now() - startTime,
+        contentLength: content.length,
+        toolsUsed,
+        iterations,
+      })
+      subSpan.setAttributes({ iterations, toolsUsed: toolsUsed.join(','), contentLength: content.length, terminalReason: reason })
+      if (getSubAgentRoleAsset(config.role)) {
+        void recordAssetUsage({
+          assetKey: `subagent-role:${config.role}`,
+          relation: 'used', usageKind: 'subagent-role', spanId: subSpan.id,
+          parentSpanId: config.parentSpanId, sessionId: config.toolContext?.sessionId,
+          interactionSpanId: subSpan.id, status: 'error',
+          metadata: { role: config.role, iterations, toolsUsed, reason },
+        })
+      }
+      subSpan.end('error', reason)
+      return {
+        success: false,
+        content: content || lastErrorMessage || `子 Agent 未正常完成（${reason}）`,
+        toolsUsed,
+        iterations,
+        agentId: '',
       }
     }
 

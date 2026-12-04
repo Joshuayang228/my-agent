@@ -36,7 +36,7 @@ function parseHunkHeader(line: string): HunkHeader | null {
 }
 
 function parseUnifiedDiff(patch: string): { targetFile: string | null; hunks: PatchHunk[] } {
-  const lines = patch.split('\n')
+  const lines = patch.replace(/\r\n/g, '\n').split('\n')
   const targetFile = resolvePatchTarget(patch)
   const hunks: PatchHunk[] = []
   let currentHunk: PatchHunk | null = null
@@ -66,7 +66,8 @@ function parseUnifiedDiff(patch: string): { targetFile: string | null; hunks: Pa
 }
 
 function applyHunks(original: string, hunks: PatchHunk[]): { result: string; applied: number; failed: number } {
-  const originalLines = original.split('\n')
+  const eol = original.includes('\r\n') ? '\r\n' : '\n'
+  const originalLines = original.replace(/\r\n/g, '\n').split('\n')
   let offset = 0
   let applied = 0
   let failed = 0
@@ -74,12 +75,14 @@ function applyHunks(original: string, hunks: PatchHunk[]): { result: string; app
   for (const hunk of hunks) {
     const startIdx = hunk.header.oldStart - 1 + offset
 
+    // 空字符串 '' 代表空上下文行，统一按 ' ' 上下文语义保留，避免匹配与输出丢失空行
     const contextLines = hunk.lines
-      .filter(l => l.startsWith(' ') || l.startsWith('-'))
-      .map(l => l.slice(1))
+      .filter(l => l.startsWith(' ') || l.startsWith('-') || l === '')
+      .map(l => (l === '' ? '' : l.slice(1)))
 
     let matchIdx = -1
-    for (let fuzzy = 0; fuzzy <= 3; fuzzy++) {
+    // fuzzy 0..6 覆盖完整偏移序列：0, +1, -1, +2, -2, +3, -3（与描述中的 ±3 行一致）
+    for (let fuzzy = 0; fuzzy <= 6; fuzzy++) {
       const tryIdx = startIdx + (fuzzy === 0 ? 0 : (fuzzy % 2 === 1 ? Math.ceil(fuzzy / 2) : -Math.ceil(fuzzy / 2)))
       if (tryIdx < 0 || tryIdx >= originalLines.length) continue
 
@@ -103,17 +106,17 @@ function applyHunks(original: string, hunks: PatchHunk[]): { result: string; app
       continue
     }
 
-    const removeCount = hunk.lines.filter(l => l.startsWith('-') || l.startsWith(' ')).length
+    const removeCount = hunk.lines.filter(l => l.startsWith('-') || l.startsWith(' ') || l === '').length
     const newLines = hunk.lines
-      .filter(l => l.startsWith('+') || l.startsWith(' '))
-      .map(l => l.slice(1))
+      .filter(l => l.startsWith('+') || l.startsWith(' ') || l === '')
+      .map(l => (l === '' ? '' : l.slice(1)))
 
     originalLines.splice(matchIdx, removeCount, ...newLines)
     offset += newLines.length - removeCount
     applied++
   }
 
-  return { result: originalLines.join('\n'), applied, failed }
+  return { result: originalLines.join(eol), applied, failed }
 }
 
 export const applyPatchTool = buildTool({
@@ -164,6 +167,9 @@ export const applyPatchTool = buildTool({
 
     let original: string
     try {
+      const stat = await fs.stat(resolved)
+      if (!stat.isFile()) return '错误：目标路径不是普通文件'
+      if (stat.size > 5 * 1024 * 1024) return '错误：目标文件超过 5MB，不适合使用 apply_patch'
       original = await fs.readFile(resolved, 'utf-8')
     } catch (err) {
       log.warn('Patch target read failed', { pathHash: hashForLog(resolved), errorType: err instanceof Error ? err.name : 'unknown' })

@@ -76,7 +76,7 @@ export function SideChatPanel({ parentSessionId, projectPath, workspaceFocus, pr
 
         cleanup = window.electronAPI.chat.onEvent((event) => {
           const streamEvent = event as AgentStreamEvent & { sessionId?: string }
-          if (disposed || streamEvent.sessionId !== session.id) return
+          if (disposed || streamEvent.sessionId !== sessionRef.current) return
           setMessages(current => streamEvent.type === 'tool_end'
             ? appendToolResultMessage(current, streamEvent)
             : applyContentEvent(current, streamEvent, { genId: () => crypto.randomUUID(), citations: [] }) ?? current)
@@ -90,7 +90,7 @@ export function SideChatPanel({ parentSessionId, projectPath, workspaceFocus, pr
         })
 
         const cleanupConfirm = window.electronAPI.chat.onConfirmRequest((data) => {
-          if (!disposed && data.sessionId === session.id) setConfirmRequest({ requestId: data.requestId, name: data.name, args: data.args })
+          if (!disposed && data.sessionId === sessionRef.current) setConfirmRequest({ requestId: data.requestId, name: data.name, args: data.args })
         })
         const eventCleanup = cleanup
         cleanup = () => { eventCleanup?.(); cleanupConfirm() }

@@ -53,7 +53,7 @@ export function buildOpenAICompatibleMessages(
         apiMsg.tool_calls = msg.toolCalls.map((tc) => ({
           id: tc.id,
           type: 'function',
-          function: { name: tc.name, arguments: tc.arguments },
+          function: { name: tc.name, arguments: tc.arguments || '{}' },
         }))
       }
       result.push(apiMsg)

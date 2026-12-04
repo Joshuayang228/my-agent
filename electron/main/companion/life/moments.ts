@@ -23,6 +23,7 @@ import {
   MOMENT_USER_ACTOR_NAME,
   describeMomentSocial,
   normalizeMomentCommentText,
+  parseCastInteractions,
   type MomentSocialView,
   type MomentUserInteraction,
 } from '../../../../src/shared/moment-user-interactions'
@@ -386,8 +387,8 @@ async function canAutomaticallyPost(roleId: string, now: number, candidate: Comp
 }
 
 /** tick 推进到期生活事件，朋友圈由同一自动策略选择分享。 */
-export async function publishAndProjectDue(roleId: string, now: number, parentSpanId?: string): Promise<number> {
-  return publishAndProjectRange(roleId, 0, now, { preferLlm: true, parentSpanId, automatic: true })
+export async function publishAndProjectDue(roleId: string, now: number, parentSpanId?: string, universeId?: string): Promise<number> {
+  return publishAndProjectRange(roleId, 0, now, { preferLlm: true, parentSpanId, automatic: true, universeId: universeId ?? resolveRoleUniverseId(roleId) })
 }
 
 export async function listMomentsForRole(
@@ -667,19 +668,22 @@ function isTrivialPlaceholderComment(text: string): boolean {
  * 设计意图：只有当配角真实在当前花名册中，且用户正在回复该配角或在评论中明确提到其姓名时，才放行配角以「回复 @我」身份落库。
  * 关键约束：不阻断主角（protagonist）回复用户；配角越位截胡时静默跳过，不伪造回复。
  */
-function isAuthorizedCastResponder(
+function resolveAuthorizedResponder(
   decision: AutonomousReplyDecision,
   roster: Array<{ otherId: string; otherName: string }>,
   replyToActorName: string | null | undefined,
   commentText: string,
-): boolean {
-  if (decision.actorType !== 'cast') return true
+): { responderId: string; responderName: string } | null {
+  if (decision.actorType !== 'cast') {
+    return { responderId: decision.responderId, responderName: decision.responderName }
+  }
   const matched = roster.find((r) => r.otherId === decision.responderId || r.otherName === decision.responderName)
-  if (!matched) return false
+  if (!matched) return null
   const target = (replyToActorName ?? '').trim()
-  if (target && target === matched.otherName) return true
-  if (commentText.includes(matched.otherName)) return true
-  return false
+  if ((target && target === matched.otherName) || commentText.includes(matched.otherName)) {
+    return { responderId: matched.otherId, responderName: matched.otherName }
+  }
+  return null
 }
 
 export async function addMomentCommentForRole(
@@ -719,11 +723,15 @@ export async function addMomentCommentForRole(
 
       const priorRows = await store.listMomentUserInteractions(roleId)
       const thisMomentRows = priorRows.filter((r) => r.momentId === id && r.kind === 'comment')
-      const recentComments = thisMomentRows.map((r) => {
+      const castCommentLines = parseCastInteractions(moment.meta || {})
+        .filter((item) => item.kind === 'comment' && Boolean(item.text))
+        .map((item) => `${item.castName}：${item.text}`)
+      const interactionCommentLines = thisMomentRows.map((r) => {
         const actor = r.actorName || (r.actorType === 'protagonist' ? pack.name : MOMENT_USER_ACTOR_NAME)
         const target = r.replyToActorName ? ` 回复 @${r.replyToActorName}` : ''
         return `${actor}${target}：${r.text}`
-      }).slice(-8).join('\n')
+      })
+      const recentComments = [...castCommentLines, ...interactionCommentLines].slice(-8).join('\n')
 
       const raw = await chatComplete({
         config,
@@ -744,13 +752,16 @@ export async function addMomentCommentForRole(
 
       command?.signal?.throwIfAborted()
       const decision = parseAutonomousReply(raw, roleId, pack.name)
-      if (decision && decision.shouldReply && isAuthorizedCastResponder(decision, roster, opts?.replyToActorName, normalized.text)) {
+      const authorized = decision && decision.shouldReply
+        ? resolveAuthorizedResponder(decision, roster, opts?.replyToActorName, normalized.text)
+        : null
+      if (decision && authorized) {
         const reply: MomentReply = {
           roleId,
           momentId: id,
           parentInteractionId: inserted.id,
-          responderId: decision.responderId,
-          responderName: decision.responderName,
+          responderId: authorized.responderId,
+          responderName: authorized.responderName,
           actorType: decision.actorType,
           reply: decision.reply,
           occurredAt: Date.now(),

@@ -19,11 +19,22 @@ function getRagIndexPath(): string {
   return indexPath
 }
 
+let ragIndexInitPromise: Promise<LocalIndex> | null = null
+
 async function getIndex(): Promise<LocalIndex> {
   if (ragIndex) return ragIndex
-  ragIndex = new LocalIndex(getRagIndexPath())
-  if (!await ragIndex.isIndexCreated()) await ragIndex.createIndex()
-  return ragIndex
+  if (ragIndexInitPromise) return ragIndexInitPromise
+  ragIndexInitPromise = (async () => {
+    const idx = new LocalIndex(getRagIndexPath())
+    if (!await idx.isIndexCreated()) await idx.createIndex()
+    ragIndex = idx
+    return idx
+  })()
+  try {
+    return await ragIndexInitPromise
+  } finally {
+    ragIndexInitPromise = null
+  }
 }
 
 export interface RagDocument {
@@ -41,15 +52,28 @@ export const MAX_RAG_CHUNKS = 200
 
 export function chunkText(text: string): string[] {
   const chunks: string[] = []
-  const paragraphs = text.split(/\n{2,}/)
-  let current = ''
+  // 先将超长段落按 CHUNK_SIZE 滑窗切分，避免单换行日志/JSON 产出巨型分块导致 Embedding 失败
+  const rawParagraphs = text.split(/\n{2,}/)
+  const paragraphs: string[] = []
+  for (const p of rawParagraphs) {
+    if (p.length <= CHUNK_SIZE) {
+      paragraphs.push(p)
+    } else {
+      const step = Math.max(1, CHUNK_SIZE - CHUNK_OVERLAP)
+      for (let pos = 0; pos < p.length; pos += step) {
+        paragraphs.push(p.slice(pos, pos + CHUNK_SIZE))
+        if (pos + CHUNK_SIZE >= p.length) break
+      }
+    }
+  }
 
+  let current = ''
   for (const para of paragraphs) {
     if ((current + '\n\n' + para).length > CHUNK_SIZE && current.length > 0) {
       chunks.push(current.trim())
-      const words = current.split(/\s+/)
-      const overlapWords = words.slice(-Math.ceil(CHUNK_OVERLAP / 5))
-      current = overlapWords.join(' ') + '\n\n' + para
+      // 按字符数截取尾部 overlap，兼容无空格的中文文本避免整段重复复制
+      const overlap = current.slice(-CHUNK_OVERLAP).trimStart()
+      current = overlap ? overlap + '\n\n' + para : para
     } else {
       current = current ? current + '\n\n' + para : para
     }
@@ -97,6 +121,10 @@ export async function ingestDocument(filePath: string, config: LLMConfig): Promi
     } catch (err) {
       log.warn(`Failed to embed chunk ${i}/${chunks.length}`, { error: String(err) })
     }
+  }
+
+  if (chunks.length > 0 && ingested === 0) {
+    throw new Error('RAG 文档向量化失败（0 个分块成功写入），请检查 Embedding 模型配置后重试')
   }
 
   const db = await getDatabase()

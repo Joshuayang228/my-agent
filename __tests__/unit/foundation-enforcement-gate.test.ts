@@ -608,7 +608,7 @@ describe('Foundation 布局与控件复用自动门禁', () => {
 
       const cssSource = readFileSync(resolve('src/index.css'), 'utf8')
       expect(cssSource).toContain('.chat-composer-card:focus-within')
-      expect(cssSource).toContain('var(--text-muted) 14%')
+      expect(cssSource).toMatch(/var\(--text-muted\)\s+(?:14%|var\(--sb-alpha\))/)
 
       const workspaceToolMenuSource = readFileSync(resolve('src/components/foundation/WorkspaceToolMenu.tsx'), 'utf8')
       const popoverSurfaceSource = readFileSync(resolve('src/components/foundation/PopoverSurface.tsx'), 'utf8')

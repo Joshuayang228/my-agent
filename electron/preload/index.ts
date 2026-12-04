@@ -211,7 +211,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       roleId: string,
       body: string,
       summary?: string,
-    ): Promise<{ ok: true; version: number } | { ok: false; error: string }> =>
+    ): Promise<{ ok: true; version: number } | { ok: false; error: string; code?: string }> =>
       ipcRenderer.invoke('companion:set-mutable', roleId, body, summary),
     listMutableVersions: (roleId: string) =>
       ipcRenderer.invoke('companion:list-mutable-versions', roleId),
@@ -951,6 +951,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
             httpOk: boolean
             error?: string
           }
+          note: string
         }
       | { ok: false; error: string; model?: string; baseUrl?: string }
     > => ipcRenderer.invoke('debug:model-probe-thinking'),

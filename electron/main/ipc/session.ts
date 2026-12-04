@@ -4,7 +4,7 @@ import { shell } from 'electron'
 import { hasLLMAuthentication } from '../../../src/shared/llm-connection-test'
 import * as store from '../storage/session-store'
 import { createLogger } from '../utils/logger'
-import { deleteChatSession } from './chat'
+import { deleteChatSession, isChatSessionBusy } from './chat'
 import { loadGeneratedImageFile, readGeneratedImage } from '../storage/generated-images'
 
 const log = createLogger('SessionIPC')
@@ -40,9 +40,18 @@ export function registerSessionIPC(): void {
     handle('session:createWorkspace', async () => store.createSession(undefined, { title: '工作区对话', sessionKind: 'workspace' }))
   handle('session:getOrCreateWorkspace', async (_event, parentSessionId: unknown) =>
     store.getOrCreateWorkspaceSession(validId(parentSessionId) ? parentSessionId : undefined))
-  handle('session:clearWorkspace', async (_event, parentSessionId: unknown) => {
+  handle('session:clearWorkspace', async (event, parentSessionId: unknown) => {
     if (!validId(parentSessionId)) throw new Error('主会话 ID 无效')
-    return store.clearWorkspaceSession(parentSessionId)
+    // 先通过 deleteChatSession 串行中止并等待活跃侧聊流结束，防止边删库边落盘
+    const existingIds = await store.listWorkspaceSessionIds(parentSessionId)
+    for (const wsId of existingIds) {
+      await deleteChatSession(wsId, event.sender.id, () => store.deleteSession(wsId))
+    }
+    return store.createSession(undefined, {
+      title: '工作区对话',
+      sessionKind: 'workspace',
+      parentSessionId,
+    })
   })
 
   handle('session:get', async (_event, sessionId: unknown) =>
@@ -72,6 +81,10 @@ export function registerSessionIPC(): void {
 
   handle('message:delete', async (_event, messageId: unknown) => {
     if (!validId(messageId)) throw new Error('消息 ID 无效')
+    const ownerSessionId = await store.getMessageSessionId(messageId)
+    if (ownerSessionId && isChatSessionBusy(ownerSessionId)) {
+      throw new Error('该会话正在处理中，请等待完成后再删除消息')
+    }
     return store.deleteMessage(messageId)
   })
 

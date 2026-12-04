@@ -83,6 +83,11 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onOpenExternal, 
     onDirtyChange?.(false)
   }, [filePath, sheets])
 
+  const mtimeRef = useRef(mtimeMs)
+  useEffect(() => {
+    mtimeRef.current = mtimeMs
+  }, [filePath, mtimeMs])
+
   const saveEdits = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
     if (!editsRef.current.length) return { ok: true }
     if (savingRef.current || !activeSheetRef.current) return { ok: false, error: '正在保存中，请稍候' }
@@ -91,7 +96,7 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onOpenExternal, 
     try {
       const result = await window.electronAPI?.project.saveSpreadsheetCells({
         filePath,
-        expectedMtimeMs: mtimeMs,
+        expectedMtimeMs: mtimeRef.current,
         edits: editsRef.current,
       })
       if (!result || !result.ok) {
@@ -99,6 +104,7 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onOpenExternal, 
         setSaveError(msg)
         return { ok: false, error: msg }
       }
+      if (typeof result.mtimeMs === 'number') mtimeRef.current = result.mtimeMs
       setLocalSheets(result.sheets)
       setEdits([])
       setEditing(null)
@@ -111,7 +117,7 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onOpenExternal, 
     } finally {
       setSaving(false)
     }
-  }, [filePath, mtimeMs, onDirtyChange])
+  }, [filePath, onDirtyChange])
 
   useEffect(() => {
     onRegisterSaveHandler?.(saveEdits)

@@ -22,7 +22,7 @@ import { recordAssetUsage, recordAssetUsages } from '../utils/asset-usage'
 import { toolAssetKey } from '../tools/asset-keys'
 import { PERMISSION_SANDBOX_ASSET_KEYS } from '../sandbox/asset-keys'
 import { resolveEffectiveSandbox } from '../sandbox/effective-sandbox'
-import { compressContext, emergencyTruncate, estimateRequestTokens, DEFAULT_MAX_TOKENS } from './context-manager'
+import { compressContext, emergencyTruncate, estimateRequestTokens, getEffectiveContextWindow, L1_THRESHOLD } from './context-manager'
 import { sanitizeMessages } from './message-pipeline'
 import { compileAgentRequest, compileDefaultSystem, readRegisteredSystemText } from '../prompts/registered-request'
 
@@ -107,18 +107,19 @@ function isMaxOutputError(err: unknown): boolean {
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)) }
 
-/** 从 shell_exec 的工具结果里识别被沙箱拦截的命令（G2 命令拒绝追踪） */
-const SANDBOX_BLOCK_MARKER = '[SANDBOX BLOCKED]'
+/** 从 shell_exec / 路径守卫的工具结果里识别被沙箱拦截的命令（G2 命令拒绝追踪） */
+const SANDBOX_BLOCK_MARKERS = ['[SANDBOX BLOCKED]', '[沙箱已阻止]']
 function extractBlockedCommand(
   call: ToolCall,
   result: ToolResult,
   parsedArgs: Map<string, Record<string, unknown>>,
 ): { command: string; reason: string } | null {
-  if (!result.isError || !result.content.includes(SANDBOX_BLOCK_MARKER)) return null
+  const matchedMarker = SANDBOX_BLOCK_MARKERS.find(marker => result.content.includes(marker))
+  if (!matchedMarker) return null
   const command = (parsedArgs.get(call.id)?.command as string) || call.name
   // 提取标记之后的原因文字（首行），去掉后续说明段落
   const reason = result.content
-    .slice(result.content.indexOf(SANDBOX_BLOCK_MARKER) + SANDBOX_BLOCK_MARKER.length)
+    .slice(result.content.indexOf(matchedMarker) + matchedMarker.length)
     .split('\n')[0]
     .trim() || 'blocked by sandbox'
   return { command: command.slice(0, 120), reason }
@@ -240,14 +241,15 @@ export async function* agentLoop(
     }
 
     // ── 上下文压缩（每次迭代前检查，带熔断器） ──
+    const effectiveMaxTokens = getEffectiveContextWindow(config.model, config.modelContextWindow)
+    const tokensBeforeCompact = state.lastPromptTokens === undefined
+      ? estimateRequestTokens(state.messages, effectiveTools)
+      : Math.max(state.lastPromptTokens, estimateRequestTokens(state.messages, effectiveTools))
     if (state.consecutiveCompactFailures >= MAX_CONSECUTIVE_COMPACT_FAILURES) {
       // A3: 熔断后不能什么都不做（下一轮会因超限崩溃），降级为紧急截断
-      const tokens = state.lastPromptTokens === undefined
-        ? estimateRequestTokens(state.messages, effectiveTools)
-        : Math.max(state.lastPromptTokens, estimateRequestTokens(state.messages, effectiveTools))
-      if (tokens > DEFAULT_MAX_TOKENS * 0.9) {
+      if (tokensBeforeCompact > effectiveMaxTokens * 0.9) {
         const before = state.messages.length
-        const truncated = emergencyTruncate(state.messages, DEFAULT_MAX_TOKENS * 0.5)
+        const truncated = emergencyTruncate(state.messages, effectiveMaxTokens * 0.5)
         state.messages.length = 0
         state.messages.push(...truncated)
         log.warn('Compact circuit breaker tripped — emergency truncation applied', {
@@ -263,6 +265,7 @@ export async function* agentLoop(
       }
     } else {
       const beforeCount = state.messages.length
+      const needsCompression = tokensBeforeCompact > effectiveMaxTokens * L1_THRESHOLD
       const compressed = await compressContext(state.messages, {
         lastActualPromptTokens: state.lastPromptTokens,
         llmConfig: config,
@@ -275,7 +278,7 @@ export async function* agentLoop(
           afterMessages: compressed.length,
         })
         state.messages.length = 0
-        state.messages.push(...compressed)
+        state.messages.push(...sanitizeMessages(compressed))
         state.consecutiveCompactFailures = 0
         compressSpan.end('ok')
         // M4 compactMetadata 可观测事件：压缩成功后找到元数据消息，yield 给渲染层
@@ -291,7 +294,8 @@ export async function* agentLoop(
             usedLLM: cm.usedLLM,
           }
         }
-      } else {
+      } else if (needsCompression) {
+        // 仅当确实超过压缩阈值却未能缩减消息时才计入熔断，避免正常短对话 3 轮后误熔断。
         state.consecutiveCompactFailures++
         if (state.consecutiveCompactFailures >= MAX_CONSECUTIVE_COMPACT_FAILURES) {
           const compressSpan = startSpan('compress', 'compact', 'compress', state.interactionSpanId, {
@@ -418,12 +422,14 @@ export async function* agentLoop(
           log.warn('413 detected — triggering reactive compact')
           state.hasAttemptedReactiveCompact = true
           const emergencyCompressed = await compressContext(state.messages, {
+            lastActualPromptTokens: state.lastPromptTokens,
             llmConfig: config,
+            tools: effectiveTools,
             querySource: 'main',
           })
           if (emergencyCompressed.length < state.messages.length) {
             state.messages.length = 0
-            state.messages.push(...emergencyCompressed)
+            state.messages.push(...sanitizeMessages(emergencyCompressed))
             log.info('Reactive compact done, retrying LLM', { newMessageCount: state.messages.length })
             state.transition = { reason: 'reactive_compact_retry' }
             lastErr = null
@@ -433,7 +439,7 @@ export async function* agentLoop(
           // C1: 压缩没缩小消息 —— 用 emergencyTruncate 逐级硬截断作为 413 的最后逃生舱，
           // 而非直接放弃。对照 CC truncateHeadForPTLRetry 的渐进删除逻辑。
           log.warn('Reactive compact did not shrink — falling back to emergency truncation')
-          const truncated = emergencyTruncate(state.messages, DEFAULT_MAX_TOKENS * 0.5)
+          const truncated = emergencyTruncate(state.messages, effectiveMaxTokens * 0.5)
           if (truncated.length < state.messages.length) {
             state.messages.length = 0
             state.messages.push(...truncated)
@@ -504,12 +510,13 @@ export async function* agentLoop(
           recoveryAttempt: state.maxOutputRecoveryCount,
           contentLength: content?.length ?? 0,
         })
+        // 若截断时伴随未完成的 toolCalls，不能直接将其推入历史再接 user 恢复消息（缺配对 tool 结果会触发 API 400）；
+        // 剥离残缺 toolCalls，保留已有正文或简短占位提示模型拆分/重试。
         state.messages.push({
           id: `assistant-${state.turnCount}`,
           role: 'assistant',
-          content: content || '',
+          content: content?.trim() ? content : '[上次工具调用因输出上限被截断，尚未执行]',
           timestamp: Date.now(),
-          toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
         })
         state.messages.push({
           id: `user-recovery-${state.turnCount}`,

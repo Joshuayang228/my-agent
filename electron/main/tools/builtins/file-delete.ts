@@ -3,7 +3,7 @@
  *
  * 设计原则（对齐 lingxi audit_lite.py + Anthropic 安全准则）：
  * 1. 所有删除操作默认走回收站（trash），可恢复
- * 2. 仅白名单路径允许永久删除（临时文件、node_modules、.git、缓存等）
+ * 2. 仅白名单路径允许永久删除（临时文件、node_modules、构建产物、缓存等；.git 永不允许删除）
  * 3. 删除前统一经过有效沙箱与工作区路径守卫，用户确认不能绕过路径边界
  * 4. 运行时审计：记录删除操作日志（谁、何时、删了什么、是否可恢复）
  */
@@ -86,7 +86,7 @@ export function isBypassImmuneDeleteTarget(filePath: string, workspaceRoot?: str
 
 export const fileDeleteTool = buildTool({
   name: 'file_delete',
-  description: "通过移动到系统回收站，安全删除文件或目录。\n\n主要特性：\n- 默认安全：除非路径命中白名单，否则所有删除都会进入回收站并可恢复\n- 白名单路径：沙箱允许时，临时文件、构建产物和缓存可永久删除，例如 node_modules、.git、__pycache__、tmp、dist、build、.cache\n- 审计记录：所有删除操作都会记录，供安全复查\n\n适用场景：\n- 删除已废弃的文件或目录\n- 清理生成文件\n- 用户确认后删除其创建的内容\n\n不适用场景：\n- 文件以后可能仍有用，应改为归档而不是删除\n- 清理大型目录，可使用 shell_exec 配合精确模式提高效率\n\n安全规则：\n- workspace-write 只允许删除当前工作区内且不含受保护段的路径；read-only 一律阻止删除\n- 非白名单路径进入回收站，用户可恢复\n- 白名单中的构建产物等路径在沙箱允许时永久删除；受保护路径仍需 full-access\n- 操作会记录时间和恢复状态。",
+  description: "通过移动到系统回收站，安全删除文件或目录。\n\n主要特性：\n- 默认安全：除非路径命中白名单，否则所有删除都会进入回收站并可恢复\n- 白名单路径：沙箱允许时，临时文件、构建产物和缓存可永久删除，例如 node_modules、__pycache__、tmp、dist、build、.cache\n- 审计记录：所有删除操作都会记录，供安全复查\n\n适用场景：\n- 删除已废弃的文件或目录\n- 清理生成文件\n- 用户确认后删除其创建的内容\n\n不适用场景：\n- 文件以后可能仍有用，应改为归档而不是删除\n- 清理大型目录，可使用 shell_exec 配合精确模式提高效率\n\n安全规则：\n- workspace-write 只允许删除当前工作区内且不含受保护段的路径；read-only 一律阻止删除\n- 任何模式下均禁止删除文件系统根、当前工作区根或 .git 目录\n- 非白名单路径进入回收站，用户可恢复\n- 白名单中的构建产物等路径在沙箱允许时永久删除；受保护路径仍需 full-access\n- 操作会记录时间和恢复状态。",
   parameters: {
     type: 'object',
     properties: {

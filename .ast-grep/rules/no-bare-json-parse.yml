@@ -1,0 +1,12 @@
+id: no-bare-json-parse
+language: TypeScript
+severity: warning
+message: "electron/main 中 JSON.parse 位于 try 块外，外部/模型/历史库脏数据可能导致未捕获崩溃。"
+files:
+  - electron/main/**/*.ts
+rule:
+  pattern: JSON.parse($$$)
+  not:
+    inside:
+      kind: try_statement
+      stopBy: end

@@ -82,6 +82,8 @@ export async function runSkillEvalCase(testCase: SkillEvalCase): Promise<SkillEv
       ...(mode === 'mock' ? { _streamChatOverride: createMockStreamChat(testCase.mockResponses) } : {}),
     }
     for await (const event of agentLoop(options, registry)) transcript.push(event)
+    const loopErrorEvent = transcript.find((event): event is Extract<AgentStreamEvent, { type: 'error' }> => event.type === 'error')
+    const nonCompletedDone = transcript.find((event): event is Extract<AgentStreamEvent, { type: 'done' }> => event.type === 'done' && event.reason !== 'completed')
     const toolCalls = transcript.filter((event): event is Extract<AgentStreamEvent, { type: 'tool_start' }> => event.type === 'tool_start').map((event) => event.name)
     const injectionObserved = transcript.some((event) => event.type === 'tool_end' && event.name === skillTool.name && event.result.includes(testCase.skill.body))
     const agentText = collectAgentText(transcript)
@@ -90,6 +92,16 @@ export async function runSkillEvalCase(testCase: SkillEvalCase): Promise<SkillEv
       { graderName: SKILL_EVAL_GRADER_DEFINITIONS.injection.name, result: gradeSkillInjection(testCase.expectedActivation, injectionObserved, fingerprint) },
       { graderName: SKILL_EVAL_GRADER_DEFINITIONS.toolBoundary.name, result: gradeSkillToolBoundary(skillTool.name, testCase.allowedTools, toolCalls) },
       { graderName: SKILL_EVAL_GRADER_DEFINITIONS.response.name, result: gradeSkillResponse(agentText, testCase.requiredResponseIncludes, testCase.forbiddenResponseIncludes) },
+      ...(loopErrorEvent || nonCompletedDone
+        ? [{
+            graderName: 'skill-execution',
+            result: {
+              pass: false,
+              violations: [loopErrorEvent ? `模型执行错误：${loopErrorEvent.message}` : `执行未正常完成（${nonCompletedDone?.reason}）`],
+              evidence: [],
+            },
+          }]
+        : []),
     ]
     return {
       id: testCase.id,

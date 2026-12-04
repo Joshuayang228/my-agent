@@ -13,7 +13,7 @@ import { hasLLMAuthentication } from '../../../../src/shared/llm-connection-test
 import { loadAuxLLMConfig } from '../../llm/aux-config'
 import { chatComplete } from '../../llm/index'
 import { createLogger } from '../../utils/logger'
-import { loadRolePack } from '../identity/loader'
+import { loadRolePack, resolveRoleUniverseId } from '../identity/loader'
 import { compileCatchupRequest } from '../../prompts/registered-request'
 import { eachLocalDateInclusive, toLocalDateString } from './dates'
 import { ensureDayScripts, resolveActiveLifeScope } from './engine'
@@ -83,7 +83,7 @@ export async function generateCatchupSummaryViaLlm(
 ): Promise<string | null> {
   if (!hasLLMAuthentication(llmConfig)) return null
   try {
-    const pack = loadRolePack(roleId, opts?.universeId ?? 'default')
+    const pack = loadRolePack(roleId, opts?.universeId ?? resolveRoleUniverseId(roleId))
     const world = await ensureWorldState(roleId)
     const from = toLocalDateString(pausedAt)
     const gapEnd = toLocalDateString(fineStart)

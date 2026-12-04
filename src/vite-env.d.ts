@@ -79,6 +79,7 @@ interface SessionSummary {
   createdAt: number
   updatedAt: number
   messageCount: number
+  roleId?: string
 }
 
 declare global {
@@ -148,8 +149,8 @@ declare global {
       updater: {
         check: () => Promise<{ available: boolean; version?: string }>
         download: () => Promise<void>
-        install: () => void
-        onAvailable: (cb: (info: { version: string }) => void) => () => void
+        install: () => Promise<void>
+        onAvailable: (cb: (info: { version: string; releaseNotes?: string }) => void) => () => void
         onProgress: (cb: (info: { percent: number }) => void) => () => void
         onDownloaded: (cb: (info: { version: string }) => void) => () => void
       }

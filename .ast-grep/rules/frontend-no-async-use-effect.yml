@@ -1,0 +1,11 @@
+id: frontend-no-async-use-effect
+language: TSX
+severity: error
+message: "useEffect 回调不能是 async 函数（返回 Promise 会破坏 React 清理函数契约）；请在内部定义 async 函数并调用。"
+files:
+  - src/**/*.tsx
+rule:
+  any:
+    - pattern: useEffect(async ($$$ARGS) => $BODY, $$$DEPS)
+    - pattern: useEffect(async function $NAME($$$ARGS) $BODY, $$$DEPS)
+    - pattern: useLayoutEffect(async ($$$ARGS) => $BODY, $$$DEPS)

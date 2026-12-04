@@ -120,7 +120,13 @@ export class ProactiveEvidenceStore {
     if (q.date) { conditions.push('local_day=?'); values.push(q.date) }
     if (q.recordId) { conditions.push('id=?'); values.push(q.recordId) }
     if (q.cursor) {
-      const cursor = z.object({ scope: z.string(), at: timestamp, id }).strict().parse(JSON.parse(Buffer.from(q.cursor, 'base64url').toString()))
+      let decoded: unknown
+      try {
+        decoded = JSON.parse(Buffer.from(q.cursor, 'base64url').toString())
+      } catch {
+        throw new Error('问候游标格式无效')
+      }
+      const cursor = z.object({ scope: z.string(), at: timestamp, id }).strict().parse(decoded)
       if (cursor.scope !== scope) throw new Error('问候游标范围不一致')
       conditions.push('(occurred_at<? OR (occurred_at=? AND id<?))'); values.push(cursor.at, cursor.at, cursor.id)
     }

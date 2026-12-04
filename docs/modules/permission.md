@@ -1,5 +1,7 @@
 # 权限（permission）
 
+2026-12-03 复核（二）：`file-read.ts` 对 >256KB 大文件在显式提供 `line_start`/`line_end` 时改为受 `MAX_RESULT_CHARS` 限制的流式逐行读取（仍先经 `checkFileReadSandbox` 沙箱守卫）；`file-delete.ts` 清理注释与工具描述中误列于永久删除白名单的 `.git`，与 `isBypassImmuneDeleteTarget` 永久禁止删除 `.git` 的实现保持一致。
+
 2026-12-03 复核：新增内置工具 `companion_set_app_icon` 已纳入 `DOMAIN_TOOL_POLICIES` 双端门禁；`shell-exec.ts` 保持既有工作区边界与取消信号契约。
 
 文件变更在发出操作前复核本次工具取消信号。Shell 与 MCP 接收同一信号，已经发出的外部写入需要通过实际状态确认。

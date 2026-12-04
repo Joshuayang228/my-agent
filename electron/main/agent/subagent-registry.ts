@@ -71,6 +71,8 @@ export interface ContinueResult {
   iterations: number
 }
 
+const runningAgentIds = new Set<string>()
+
 /**
  * 对已有子 Agent 追加一条消息并续跑（Coordinator continue / CC SendMessage）。
  * 复用实例的 messages 历史、工具集、执行模式——子 Agent 带着之前的上下文继续。
@@ -84,8 +86,13 @@ export async function continueSubAgent(
   if (!inst) {
     return { success: false, content: `[错误] 未找到子 Agent“${agentId}”。它可能已过期，或所在会话已经结束。`, toolsUsed: [], iterations: 0 }
   }
+  if (runningAgentIds.has(agentId)) {
+    return { success: false, content: `[错误] 子 Agent“${agentId}”正在执行中，请等待本轮完成后再继续。`, toolsUsed: [], iterations: 0 }
+  }
 
-  // 追加用户新消息到已有历史
+  runningAgentIds.add(agentId)
+  const prevLen = inst.messages.length
+  // 追加用户新消息到已有历史（失败或非正常结束时回滚，避免留下悬空 user 消息）
   inst.messages.push({ id: `cont-user-${Date.now()}`, role: 'user', content: message, timestamp: Date.now() })
 
   const subSpan = startSpan('subagent_continue', 'subagent', 'subagent', inst.parentSpanId, {
@@ -99,6 +106,9 @@ export async function continueSubAgent(
   let content = ''
   const toolsUsed: string[] = []
   let iterations = 0
+  let hadError = false
+  let lastErrorMessage = ''
+  let terminalReason: string | undefined
 
   try {
     const stream = agentLoop(
@@ -120,8 +130,28 @@ export async function continueSubAgent(
       if (ev.type === 'text') content += ev.content
       if (ev.type === 'tool_start') { toolsUsed.push(ev.name); iterations++ }
       if (ev.type === 'error') {
+        hadError = true
+        lastErrorMessage = ev.message
         log.warn('Sub-agent continue error', { agentId, errorType: 'agent_event', errorLength: ev.message.length })
         if (!content) content = `SubAgent error: ${ev.message}`
+      }
+      if (ev.type === 'done') {
+        terminalReason = ev.reason
+      }
+    }
+
+    const failed = hadError || (terminalReason !== undefined && terminalReason !== 'completed')
+    if (failed) {
+      const reason = terminalReason && terminalReason !== 'completed' ? terminalReason : 'error'
+      inst.messages.length = prevLen
+      subSpan.setAttributes({ iterations, toolsUsed: toolsUsed.join(','), contentLength: content.length, terminalReason: reason })
+      subSpan.end('error', reason)
+      log.warn('Sub-agent continue ended unsuccessfully', { agentId, reason, iterations })
+      return {
+        success: false,
+        content: content || lastErrorMessage || `子 Agent 未正常完成（${reason}）`,
+        toolsUsed,
+        iterations,
       }
     }
 
@@ -134,6 +164,7 @@ export async function continueSubAgent(
     log.info('Sub-agent continued', { agentId, iterations, contentLength: content.length })
     return { success: true, content, toolsUsed, iterations }
   } catch (err) {
+    inst.messages.length = prevLen
     const errMsg = err instanceof Error ? err.message : String(err)
     log.error('Sub-agent continue failed', {
       agentId,
@@ -142,6 +173,8 @@ export async function continueSubAgent(
     })
     subSpan.end('error', err instanceof Error ? err.name : 'unknown')
     return { success: false, content: '子 Agent 继续执行失败，请检查配置或稍后重试。', toolsUsed, iterations }
+  } finally {
+    runningAgentIds.delete(agentId)
   }
 }
 

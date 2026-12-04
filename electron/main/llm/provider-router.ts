@@ -46,6 +46,101 @@ export function detectProvider(config: LLMConfig): Exclude<LLMProvider, 'auto'> 
   return provider
 }
 
+function safeParseToolArgs(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return raw as Record<string, unknown>
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>
+      }
+    } catch {
+      return {}
+    }
+  }
+  return {}
+}
+
+function parseDataUrl(url: string): { mimeType: string; data: string } | null {
+  const match = /^data:([^;]+);base64,(.+)$/.exec(url)
+  if (!match) return null
+  return { mimeType: match[1], data: match[2] }
+}
+
+function convertContentForAnthropic(content: unknown): unknown {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return content ?? ''
+  return content.map(part => {
+    if (!part || typeof part !== 'object') return part
+    const p = part as Record<string, unknown>
+    if (p.type === 'text') {
+      return { type: 'text', text: String(p.text ?? '') }
+    }
+    if (p.type === 'image_url') {
+      const imgUrl = (p.image_url as Record<string, unknown> | undefined)?.url
+      if (typeof imgUrl === 'string') {
+        const parsed = parseDataUrl(imgUrl)
+        if (parsed) {
+          return {
+            type: 'image',
+            source: { type: 'base64', media_type: parsed.mimeType, data: parsed.data },
+          }
+        }
+        return {
+          type: 'image',
+          source: { type: 'url', url: imgUrl },
+        }
+      }
+    }
+    return p
+  })
+}
+
+function convertContentToGeminiParts(content: unknown): Array<Record<string, unknown>> {
+  if (typeof content === 'string') {
+    return content ? [{ text: content }] : []
+  }
+  if (!Array.isArray(content)) return []
+  const parts: Array<Record<string, unknown>> = []
+  for (const part of content) {
+    if (!part || typeof part !== 'object') continue
+    const p = part as Record<string, unknown>
+    if (p.type === 'text' && typeof p.text === 'string') {
+      parts.push({ text: p.text })
+    } else if (p.type === 'image_url') {
+      const imgUrl = (p.image_url as Record<string, unknown> | undefined)?.url
+      if (typeof imgUrl === 'string') {
+        const parsed = parseDataUrl(imgUrl)
+        if (parsed) {
+          parts.push({ inlineData: { mimeType: parsed.mimeType, data: parsed.data } })
+        }
+      }
+    }
+  }
+  return parts
+}
+
+function toAnthropicBlocks(content: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(content)) return content as Array<Record<string, unknown>>
+  if (typeof content === 'string' && content) return [{ type: 'text', text: content }]
+  return []
+}
+
+function pushAnthropicMessage(
+  apiMessages: Array<Record<string, unknown>>,
+  role: 'user' | 'assistant',
+  content: unknown,
+): void {
+  const last = apiMessages[apiMessages.length - 1]
+  if (last && last.role === role) {
+    last.content = [...toAnthropicBlocks(last.content), ...toAnthropicBlocks(content)]
+    return
+  }
+  apiMessages.push({ role, content })
+}
+
 /**
  * 构建 Anthropic Messages API 请求体
  */
@@ -59,31 +154,56 @@ export function buildAnthropicBody(
   const systemMessages = messages.filter(m => m.role === 'system')
   const nonSystemMessages = messages.filter(m => m.role !== 'system')
 
-  const apiMessages = nonSystemMessages.map(m => {
+  // 背景：Anthropic Messages API 要求 user/assistant 严格交替、首条必须为 user，且 tool_result 必须放在 user 消息内。
+  // 设计意图：统一合并任意连续同角色消息（含 tool→tool、tool→user、连续 user/assistant），并把 OpenAI image_url 转为 Anthropic image block。
+  // 关键约束：tool_use.input 必须是合法 JSON 对象，解析失败时安全降级为 {} 避免整次请求崩溃。
+  const apiMessages: Array<Record<string, unknown>> = []
+
+  for (const m of nonSystemMessages) {
     if (m.role === 'assistant' && m.tool_calls) {
-      const toolUse = (m.tool_calls as Array<Record<string, unknown>>).map(tc => ({
-        type: 'tool_use',
-        id: (tc as Record<string, unknown>).id,
-        name: ((tc as Record<string, unknown>).function as Record<string, string>)?.name,
-        input: JSON.parse(((tc as Record<string, unknown>).function as Record<string, string>)?.arguments || '{}'),
-      }))
+      const toolUse = (m.tool_calls as Array<Record<string, unknown>>).map(tc => {
+        const fn = tc.function as Record<string, string> | undefined
+        return {
+          type: 'tool_use',
+          id: tc.id,
+          name: fn?.name,
+          input: safeParseToolArgs(fn?.arguments),
+        }
+      })
       const content: unknown[] = []
-      if (m.content) content.push({ type: 'text', text: m.content })
-      content.push(...toolUse)
-      return { role: 'assistant', content }
-    }
-    if (m.role === 'tool') {
-      return {
-        role: 'user',
-        content: [{
-          type: 'tool_result',
-          tool_use_id: m.tool_call_id,
-          content: m.content,
-        }],
+      if (typeof m.content === 'string' && m.content) {
+        content.push({ type: 'text', text: m.content })
+      } else if (Array.isArray(m.content)) {
+        const converted = convertContentForAnthropic(m.content)
+        if (Array.isArray(converted)) content.push(...converted)
       }
+      content.push(...toolUse)
+      pushAnthropicMessage(apiMessages, 'assistant', content)
+      continue
     }
-    return m
-  })
+
+    if (m.role === 'tool') {
+      const toolResultBlock = {
+        type: 'tool_result',
+        tool_use_id: m.tool_call_id,
+        content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''),
+      }
+      pushAnthropicMessage(apiMessages, 'user', [toolResultBlock])
+      continue
+    }
+
+    const role = m.role === 'assistant' ? 'assistant' : 'user'
+    const converted = convertContentForAnthropic(m.content)
+    if (role === 'assistant' && (converted === '' || (Array.isArray(converted) && converted.length === 0))) {
+      continue
+    }
+    pushAnthropicMessage(apiMessages, role, converted)
+  }
+
+  if (apiMessages.length > 0 && apiMessages[0].role === 'assistant') {
+    const protocolPlaceholder = '.'
+    apiMessages.unshift({ role: 'user', content: protocolPlaceholder })
+  }
 
   const body: Record<string, unknown> = {
     model: config.model,
@@ -149,12 +269,62 @@ export function buildGeminiBody(
     .map(m => m.content as string)
     .join('\n\n')
 
-  const contents = messages
-    .filter(m => m.role !== 'system')
-    .map(m => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content as string }],
-    }))
+  // 背景：Gemini API 要求工具调用使用 functionCall/functionResponse parts，图片使用 inlineData，且并行工具响应需合并在同一 user turn。
+  // 设计意图：遍历非 system 消息时同步建立 tool_call_id -> function name 映射，正确翻译 assistant.tool_calls、role='tool' 与多模态 image_url。
+  // 关键约束：每个 content 的 parts 不能为空数组，否则 Gemini 会返回 400。
+  const toolCallNameById = new Map<string, string>()
+  const contents: Array<{ role: string; parts: Array<Record<string, unknown>> }> = []
+  const pushGeminiContent = (role: 'user' | 'model', parts: Array<Record<string, unknown>>) => {
+    const safeParts = parts.length > 0 ? parts : [{ text: '' }]
+    const last = contents[contents.length - 1]
+    if (last && last.role === role) {
+      last.parts.push(...safeParts)
+    } else {
+      contents.push({ role, parts: safeParts })
+    }
+  }
+
+  for (const m of messages) {
+    if (m.role === 'system') continue
+
+    if (m.role === 'assistant') {
+      const parts = convertContentToGeminiParts(m.content)
+      if (Array.isArray(m.tool_calls)) {
+        for (const tc of m.tool_calls as Array<Record<string, unknown>>) {
+          const fn = tc.function as Record<string, unknown> | undefined
+          const name = typeof fn?.name === 'string' ? fn.name : ''
+          if (tc.id && name) toolCallNameById.set(String(tc.id), name)
+          parts.push({
+            functionCall: {
+              name,
+              args: safeParseToolArgs(fn?.arguments),
+            },
+          })
+        }
+      }
+      pushGeminiContent('model', parts)
+      continue
+    }
+
+    if (m.role === 'tool') {
+      const toolName =
+        (m.tool_call_id ? toolCallNameById.get(String(m.tool_call_id)) : undefined) ||
+        (typeof m.name === 'string' && m.name ? m.name : 'tool')
+      const responsePart = {
+        functionResponse: {
+          name: toolName,
+          response: {
+            result: typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''),
+          },
+        },
+      }
+      pushGeminiContent('user', [responsePart])
+      continue
+    }
+
+    const parts = convertContentToGeminiParts(m.content)
+    pushGeminiContent('user', parts)
+  }
 
   const generationConfig: Record<string, unknown> = {
     ...(config.temperature !== undefined ? { temperature: config.temperature } : {}),

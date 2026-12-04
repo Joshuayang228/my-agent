@@ -93,6 +93,8 @@ export function registerBrowserIPC(): void {
 
     const controller = new AbortController()
     const key = requestKey(event.sender.id, rawRequestId)
+    // 同 requestId 覆盖前先中止旧请求，防止旧连接泄漏且无法取消
+    activeRequests.get(key)?.abort()
     activeRequests.set(key, controller)
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
     try {
@@ -107,21 +109,27 @@ export function registerBrowserIPC(): void {
           },
         })
         if (response.status < 300 || response.status >= 400) break
-        if (redirectCount === MAX_REDIRECTS) return { ok: false, error: '网页跳转次数过多，已停止加载' }
         const location = response.headers.get('location')
+        // 释放重定向响应体，避免连接池句柄悬挂
+        void response.body?.cancel().catch(() => {})
+        if (redirectCount === MAX_REDIRECTS) return { ok: false, error: '网页跳转次数过多，已停止加载' }
         if (!location) return { ok: false, error: '网页跳转地址缺失，无法加载' }
         const redirectUrl = new URL(location, validation.url).toString()
         validation = await validateFetchUrl(redirectUrl)
         if (!validation.ok) return { ok: false, error: `网页跳转被安全策略拦截：${validation.reason}` }
       }
       if (!response) return { ok: false, error: '网页加载失败，请重试' }
-      if (!response.ok) return { ok: false, error: `网页暂时无法打开（HTTP ${response.status}）` }
-      const body = await readBody(response)
-      if (body == null) return { ok: false, error: '网页内容过大，无法在工作区显示' }
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => {})
+        return { ok: false, error: `网页暂时无法打开（HTTP ${response.status}）` }
+      }
       const contentType = response.headers.get('content-type') || ''
       if (!contentType.includes('text/html') && !contentType.includes('application/xhtml+xml') && !contentType.includes('text/plain')) {
+        void response.body?.cancel().catch(() => {})
         return { ok: false, error: '该地址不是可预览的网页文档' }
       }
+      const body = await readBody(response)
+      if (body == null) return { ok: false, error: '网页内容过大，无法在工作区显示' }
       return { ok: true, url: validation.url, contentType, body }
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') return { ok: false, error: '网页加载已取消' }

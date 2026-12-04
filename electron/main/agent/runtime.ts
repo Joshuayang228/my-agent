@@ -18,7 +18,7 @@ import { hasLLMAuthentication } from '../../../src/shared/llm-connection-test'
 import { agentLoop } from './loop'
 import { characterDefinitionFromRolePack } from '../prompts/compiler'
 import { buildSummonContextPrompt, buildActiveSkillPrompt } from '../prompts/runtime-context'
-import { compileMainSystem } from '../prompts/registered-request'
+import { compileMainSystem, rehydratePersistedContextMessage } from '../prompts/registered-request'
 import { loadConversationAssemblyInput, createConversationApplicationContext, attachConversationPromptContext, buildConversationContextEvidence, resolveConversationRelationshipHints, commitConversationCompletion, settleConversationCompletion, assertConversationSessionRole, resolveConversationCastPresence, formatConversationSummonScene, getConversationDelegationHint, registerConversationStreamingProbe } from './conversation-application-service'
 import { getAgentHostContext, getHostConversationPolicy, loadHostConversationManifest, registerAgentHostTools, resolveAgentHostModel } from '../agent-host/host'
 import { AgentHostScopedToolCatalog } from '../agent-host/scoped-catalog'
@@ -217,7 +217,7 @@ class AgentRuntime {
       await store.saveMessage(sessionId, userMessage)
     }
     const session = await store.getSession(sessionId)
-    const messages = session?.messages ?? [userMessage]
+    const messages = (session?.messages ?? [userMessage]).map(rehydratePersistedContextMessage)
     const lastUserMsg = userMessage.role === 'user'
       ? userMessage
       : messages.filter(m => m.role === 'user').at(-1)
@@ -313,10 +313,10 @@ class AgentRuntime {
         sessionKind: sessionMeta?.sessionKind || 'main',
       })
 
-      const { text: vectorContext, citations: memoryCitations } = isWorkspace
+      const { text: vectorContext, citations: memoryCitations } = (isWorkspace || isSummon)
         ? { text: undefined, citations: [] }
-        : await this.safeVectorSearch(lastUserMsg?.content, llmConfig)
-      if (!isWorkspace && memoryCitations.length > 0) {
+        : await this.safeVectorSearch(lastUserMsg?.content, llmConfig, assembleRoleId)
+      if (!isWorkspace && !isSummon && memoryCitations.length > 0) {
         yield { type: 'memory_citations', items: memoryCitations, sessionId }
       }
 
@@ -633,6 +633,7 @@ class AgentRuntime {
             auxConfig,
             {
               roleId: assembleRoleId,
+              embeddingConfig: llmConfig,
             },
           )
         }
@@ -698,10 +699,11 @@ class AgentRuntime {
   private async safeVectorSearch(
     query: string | undefined,
     llmConfig: LLMConfig,
+    roleId?: string,
   ): Promise<{ text?: string; citations: MemoryCitation[] }> {
     if (!query) return { citations: [] }
     try {
-      const results = await searchVectorStore(query, llmConfig, { topK: 5, minScore: 0.6 })
+      const results = await searchVectorStore(query, llmConfig, { topK: 5, minScore: 0.6, roleId })
       void recordAssetUsage({
         assetKey: MEMORY_STRATEGY_ASSET_KEYS.vectorRecall,
         relation: 'used',
@@ -739,7 +741,7 @@ class AgentRuntime {
     reply: ChatMessage,
     lastUserMsg: ChatMessage | undefined,
     llmConfig: LLMConfig,
-    companion?: { roleId: string },
+    companion?: { roleId: string; embeddingConfig?: LLMConfig },
   ): Promise<void> {
     const checkpoint = completedTurnCheckpoint(reply, lastUserMsg)
     await taskQueue.enqueue(sessionId, 'profile-extract', async () => {
@@ -758,13 +760,15 @@ class AgentRuntime {
     }, checkpoint)
 
     if (lastUserMsg?.content && lastUserMsg.content.length > 20) {
+      const embeddingConfig = companion?.embeddingConfig ?? llmConfig
       await taskQueue.enqueue(sessionId, 'vector-index-user', () => addToVectorStore({
         id: conversationIndexId(sessionId, lastUserMsg.id),
         text: lastUserMsg.content.slice(0, 500),
         category: 'conversation',
         sessionId,
+        roleId: companion?.roleId,
         timestamp: lastUserMsg.timestamp,
-      }, llmConfig, { retryOnFailure: true }), checkpoint)
+      }, embeddingConfig, { retryOnFailure: true }), checkpoint)
     }
 
     // G1 自我强化循环修复：不再把 assistant 原始回复写入向量库。
@@ -1056,41 +1060,47 @@ class AgentRuntime {
     if (this.activeControllers.has(sessionId)) {
       return { ok: false, error: '当前会话正在回复中，请完成后再压缩' }
     }
-    const session = await store.getSession(sessionId)
-    if (!session) {
-      return { ok: false, error: '未找到当前会话' }
-    }
-    if (session.messages.length < 4) {
-      return { ok: false, error: '当前对话较短，暂无需压缩' }
-    }
-    const preTokens = estimateTokens(session.messages)
-    const hostPolicy = getHostConversationPolicy(false)
-    const llmConfig = await this.getLLMConfig(hostPolicy.modelPolicyKey)
-    const targetBudget = Math.max(800, Math.floor(preTokens * 0.45))
-    const compressed = await compressContext(session.messages, {
-      llmConfig: hasLLMAuthentication(llmConfig) ? llmConfig : undefined,
-      maxTokens: targetBudget,
-      querySource: 'main',
-    })
-    const postTokens = estimateTokens(compressed)
-    if (compressed.length === session.messages.length && postTokens >= preTokens) {
+    const compactController = new AbortController()
+    this.activeControllers.set(sessionId, compactController)
+    try {
+      const session = await store.getSession(sessionId)
+      if (!session) {
+        return { ok: false, error: '未找到当前会话' }
+      }
+      if (session.messages.length < 4) {
+        return { ok: false, error: '当前对话较短，暂无需压缩' }
+      }
+      const preTokens = estimateTokens(session.messages)
+      const hostPolicy = getHostConversationPolicy(false)
+      const llmConfig = await this.getLLMConfig(hostPolicy.modelPolicyKey)
+      const targetBudget = Math.max(800, Math.floor(preTokens * 0.45))
+      const compressed = await compressContext(session.messages, {
+        llmConfig: hasLLMAuthentication(llmConfig) ? llmConfig : undefined,
+        maxTokens: targetBudget,
+        querySource: 'main',
+      })
+      const postTokens = estimateTokens(compressed)
+      if (compressed.length === session.messages.length && postTokens >= preTokens) {
+        return {
+          ok: false,
+          error: '当前上下文已经足够精简，无需进一步压缩',
+          preTokens,
+          postTokens,
+          beforeCount: session.messages.length,
+          afterCount: compressed.length,
+        }
+      }
+      await store.replaceSessionMessages(sessionId, compressed)
       return {
-        ok: false,
-        error: '当前上下文已经足够精简，无需进一步压缩',
+        ok: true,
         preTokens,
         postTokens,
         beforeCount: session.messages.length,
         afterCount: compressed.length,
+        messages: compressed,
       }
-    }
-    await store.replaceSessionMessages(sessionId, compressed)
-    return {
-      ok: true,
-      preTokens,
-      postTokens,
-      beforeCount: session.messages.length,
-      afterCount: compressed.length,
-      messages: compressed,
+    } finally {
+      this.activeControllers.delete(sessionId)
     }
   }
 
@@ -1128,14 +1138,15 @@ function registerTaskRecoveryHandlers(): void {
     const session = await store.getSession(task.sessionId)
     const user = session && resolveCompletedTurn(session, task.checkpoint)?.user
     if (!user || user.content.length <= 20) return null
-    const llmConfig = await runtime.getAuxLLMConfig()
+    const embeddingConfig = await runtime.getLLMConfig('main')
     return async () => addToVectorStore({
       id: conversationIndexId(task.sessionId, user.id),
       text: user.content.slice(0, 500),
       category: 'conversation',
       sessionId: task.sessionId,
+      roleId: session.roleId,
       timestamp: user.timestamp,
-    }, llmConfig, { retryOnFailure: true })
+    }, embeddingConfig, { retryOnFailure: true })
   })
 
   taskQueue.registerRecoveryHandler('persona-reflection', async task => {

@@ -7,6 +7,7 @@
  *       互动是投影附属，不是独立事件行。
  */
 
+import { resolveRoleUniverseId } from '../identity/loader'
 import { buildRosterLines, type RosterLine } from '../cast/roster'
 import type { CompanionEvent } from '../types'
 
@@ -18,15 +19,15 @@ const SOCIAL_LOC = /咖啡|街道|公园|户外|路上|合租|甲板|广场|集�
 const SOCIAL_ACT = /约|朋友|见面|午饭|出门|逛街|聚|伙伴|一起|分享|航行/
 
 const COMMENT_BY_TYPE: Record<string, string[]> = {
-  colleague: ['工位见～', '辛苦啦', '下次一起午饭？'],
-  friend: ['哈哈哈', '下次叫上我', '看起来很开心嘛'],
-  family: ['注意休息', '想你了', '记得吃饭'],
-  mentor: ['不错', '有进步', '慢慢来'],
-  rival: ['还行吧', '下次见真章', '哼'],
-  acquaintance: ['路过点个赞', '巧了', '下次再见'],
+  colleague: ['辛苦啦', '回头见', '下次一起吃饭？'],
+  friend: ['哈哈', '下次叫上我', '看着不错嘛'],
+  family: ['注意休息', '记得按时吃饭', '别太累了'],
+  mentor: ['不错', '有长进', '慢慢来'],
+  rival: ['还行吧', '下次再比过', '哼'],
+  acquaintance: ['挺好的', '巧了', '回头见'],
 }
 
-const COMMENT_DEFAULT = ['赞一个', '看起来不错', '收到～']
+const COMMENT_DEFAULT = ['不错', '挺有意思的', '看着挺好']
 
 function hashSeed(eventId: string, scheduledAt: number): number {
   let h = scheduledAt >>> 0
@@ -59,9 +60,25 @@ export interface DeriveCastInteractionsOpts {
   roster?: RosterLine[]
 }
 
+function findMentionedCast(event: CompanionEvent, roster: RosterLine[]): RosterLine[] {
+  const p = event.payload
+  const haystack = [p.title, p.activity, p.story, p.location, p.theme]
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .join(' ')
+  const explicitIds = new Set(
+    Array.isArray(p.participantIds)
+      ? p.participantIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+      : [],
+  )
+  return roster.filter(item => explicitIds.has(item.otherId) || (item.otherName.length > 0 && haystack.includes(item.otherName)))
+}
+
 /**
  * 从事件 + 名册派生 0～2 条互动（确定性）。
- * 应用场景：projectMomentFromEvent 写入 meta.interactions。
+ *
+ * 背景：此前对任意甲板/社交动态按 hash 随机抽配角当 coframe，会把主角独自吹风的动态错挂到配角「共同经历」。
+ * 设计意图：coframe（同框）仅在事件正文/地点/参与者里真实提到该伙伴时派生；未提具体人名时只派生朋友圈评论（comment）。
+ * 关键约束：不 tick/不反思对方；只用名册 name 与关系类型，绝不读取他人 protected。
  */
 export function deriveCastInteractions(
   event: CompanionEvent,
@@ -70,25 +87,30 @@ export function deriveCastInteractions(
   if (event.status !== 'published') return []
   if (event.type !== 'moment') return []
 
-  const roster = opts?.roster ?? buildRosterLines(event.roleId, opts?.universeId ?? 'default')
+  const roster = opts?.roster ?? buildRosterLines(event.roleId, opts?.universeId ?? resolveRoleUniverseId(event.roleId))
   if (!roster.length) return []
 
   const seed = hashSeed(event.id, event.scheduledAt)
-  const affinity = socialAffinity(event)
-  // 非社交场景大多跳过；社交场景更常出现
-  if (affinity < 2 && seed % 5 !== 0) return []
-  if (affinity >= 2 && seed % 4 === 0) return [] // 偶尔也不出现，避免条条都有人
-
+  const mentioned = findMentionedCast(event, roster)
   const out: MomentInteraction[] = []
-  const a = roster[seed % roster.length]
-  const b = roster[(seed + 1) % roster.length]
-  const mode = seed % 3
 
-  if (mode === 0 || mode === 2) {
-    out.push({ kind: 'coframe', castId: a.otherId, castName: a.otherName })
+  // 1. 仅对事件中真实提及或显式参与的伙伴生成 coframe（同框共同经历）
+  if (mentioned.length > 0) {
+    const coframed = mentioned[0]
+    out.push({ kind: 'coframe', castId: coframed.otherId, castName: coframed.otherName })
   }
-  if (mode === 1 || mode === 2) {
-    const commenter = mode === 2 ? b : a
+
+  // 2. 社交亲和度足够时，可派生一条配角朋友圈评论（优先选未同框的伙伴）
+  const affinity = socialAffinity(event)
+  const allowComment =
+    (affinity >= 2 && seed % 4 !== 0) ||
+    (affinity < 2 && seed % 5 === 0)
+  if (allowComment) {
+    const candidates = out.length > 0
+      ? roster.filter(item => item.otherId !== out[0].castId)
+      : roster
+    const pool = candidates.length > 0 ? candidates : roster
+    const commenter = pool[seed % pool.length]
     out.push({
       kind: 'comment',
       castId: commenter.otherId,

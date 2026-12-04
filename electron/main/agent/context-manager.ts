@@ -20,7 +20,7 @@ import {
 
 const log = createLogger('ContextManager')
 
-const L1_THRESHOLD = 0.60
+export const L1_THRESHOLD = 0.60
 const L2_THRESHOLD = 0.75
 const L3_THRESHOLD = 0.90
 const L4_THRESHOLD = 0.95
@@ -431,19 +431,28 @@ export function emergencyTruncate(messages: ChatMessage[], targetTokens: number)
 }
 
 /**
- * 移除孤儿 tool 消息 —— 截断可能把 assistant(toolCalls) 留在被删段，
- * 只剩 tool 结果消息在头部，会导致 LLM API 400。
+ * 移除孤儿 tool 消息 —— 仅保留紧跟在包含对应 toolCall.id 的 assistant 之后的 tool 消息，
+ * 防止截断把 assistant(toolCalls) 删掉后，因后续轮次复用同名 callId 而在头部留下孤儿 tool 导致 API 400。
  */
 function removeOrphanToolMessages(messages: ChatMessage[]): ChatMessage[] {
-  const validToolCallIds = new Set<string>()
+  const result: ChatMessage[] = []
+  let activeCallIds: Set<string> | null = null
   for (const msg of messages) {
-    if (msg.role === 'assistant' && msg.toolCalls) {
-      for (const tc of msg.toolCalls) validToolCallIds.add(tc.id)
+    if (msg.role === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0) {
+      activeCallIds = new Set(msg.toolCalls.map((tc) => tc.id))
+      result.push(msg)
+      continue
     }
+    if (msg.role === 'tool') {
+      if (msg.toolCallId && activeCallIds?.has(msg.toolCallId)) {
+        result.push(msg)
+      }
+      continue
+    }
+    activeCallIds = null
+    result.push(msg)
   }
-  return messages.filter(
-    (msg) => msg.role !== 'tool' || (msg.toolCallId != null && validToolCallIds.has(msg.toolCallId)),
-  )
+  return result
 }
 
 /**
@@ -508,6 +517,11 @@ export function microCompact(messages: ChatMessage[]): ChatMessage[] {
 
   for (let i = 0; i < messages.length; i++) {
     const msg = messages[i]
+
+    // 必须在 recentStart 短路之前跳过已删除 toolCall 对应的 tool 结果，防止跨边界留孤儿 tool 触发 API 400
+    if (msg.role === 'tool' && msg.toolCallId && skipToolIds.has(msg.toolCallId)) {
+      continue
+    }
 
     if (i === 0 || i >= recentStart) {
       result.push(msg)
@@ -587,7 +601,7 @@ async function collapse(
 
   // A1: 保护整个 preamble（system + 任务说明 + 首条回复），而非只保护 system
   const preamble = messages.slice(0, preambleEnd + 1)
-  const recent = messages.slice(recentStart)
+  const recent = removeOrphanToolMessages(messages.slice(recentStart))
   const middleMessages = messages.slice(preambleEnd + 1, recentStart)
 
   if (middleMessages.length === 0) return messages
@@ -633,16 +647,15 @@ async function collapse(
     log.warn('Context still over limit after L3 collapse, trimming recent messages', {
       tokens: finalTokens, maxTokens,
     })
-    const trimmed = [...head]
-    const insertAt = trimmed.length
+    const trimmedRecent: ChatMessage[] = []
     for (let i = recent.length - 1; i >= 0; i--) {
-      trimmed.splice(insertAt, 0, recent[i])
-      if (estimateTokens(trimmed) > maxTokens * 0.85) {
-        trimmed.splice(insertAt, 1)
+      trimmedRecent.unshift(recent[i])
+      if (estimateTokens([...head, ...trimmedRecent]) > maxTokens * 0.85) {
+        trimmedRecent.shift()
         break
       }
     }
-    return trimmed
+    return [...head, ...removeOrphanToolMessages(trimmedRecent)]
   }
 
   return result
@@ -664,7 +677,7 @@ async function autoCompact(
   // A1: 保护整个 preamble（含任务说明），而非只保护 system
   const preamble = messages.slice(0, preambleEnd + 1)
   const toSummarize = messages.slice(preambleEnd + 1, recentStart)
-  const recent = messages.slice(recentStart)
+  const recent = removeOrphanToolMessages(messages.slice(recentStart))
 
   if (toSummarize.length === 0) return messages
 

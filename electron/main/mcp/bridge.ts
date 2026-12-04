@@ -8,6 +8,7 @@
 import { ToolRegistry } from '../tools/registry'
 import { mcpManager } from './client'
 import type { McpTool } from './client'
+import { createHash } from 'node:crypto'
 import type { ToolDefinition } from '../../../src/shared/types'
 import { createLogger } from '../utils/logger'
 
@@ -139,6 +140,17 @@ export function mcpToolToDefinition(tool: McpTool): ToolDefinition {
   }
 }
 
+const registeredToolsByServer = new WeakMap<ToolRegistry, Map<string, Set<string>>>()
+
+function getServerToolMap(registry: ToolRegistry): Map<string, Set<string>> {
+  let map = registeredToolsByServer.get(registry)
+  if (!map) {
+    map = new Map()
+    registeredToolsByServer.set(registry, map)
+  }
+  return map
+}
+
 /**
  * 将某个 MCP Server 的全部工具同步到 ToolRegistry。
  * 已存在的 MCP 工具会先被移除再重新注册（处理工具列表变化的场景）。
@@ -152,18 +164,29 @@ export function syncMcpToolsToRegistry(
   // 先移除该 server 的旧工具
   removeMcpToolsFromRegistry(registry, serverId)
 
-  // 注册新工具
+  const serverMap = getServerToolMap(registry)
+  const registered = new Set<string>()
+  const existingNames = new Set(registry.getAll().map(t => t.name))
+
+  // 注册新工具；若因 normalizeMcpNameSegment 有损归一产生撞名，追加确定性短 hash 后缀避免静默丢工具
   let count = 0
   for (const tool of tools) {
     const def = mcpToolToDefinition(tool)
+    if (existingNames.has(def.name)) {
+      const suffix = createHash('sha256').update(`${tool.serverId}:${tool.name}`).digest('hex').slice(0, 6)
+      def.name = `${def.name}_${suffix}`
+    }
     try {
       registry.register(def)
+      existingNames.add(def.name)
+      registered.add(def.name)
       count++
       log.info(`MCP tool registered: ${def.name}`)
     } catch (err) {
       log.warn(`Failed to register MCP tool: ${def.name}`, { error: String(err) })
     }
   }
+  serverMap.set(serverId, registered)
 
   return count
 }
@@ -175,6 +198,19 @@ export function removeMcpToolsFromRegistry(
   registry: ToolRegistry,
   serverId: string,
 ): void {
+  const serverMap = getServerToolMap(registry)
+  const tracked = serverMap.get(serverId)
+  if (tracked) {
+    for (const toolName of tracked) {
+      registry.unregister(toolName)
+    }
+    serverMap.delete(serverId)
+    if (tracked.size > 0) {
+      log.info(`Removed ${tracked.size} MCP tools for server: ${serverId}`)
+    }
+    return
+  }
+
   const normId = normalizeMcpNameSegment(serverId)
   const prefixes = [
     `${MCP_TOOL_PREFIX}__${normId}__`,

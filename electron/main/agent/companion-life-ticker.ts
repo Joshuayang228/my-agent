@@ -152,14 +152,18 @@ export function startLifeTicker(defaultIntervalMs = DEFAULT_INTERVAL_MS): void {
     if (ticker === owner) void recoverCompanionFollowups()
 
     let nextDelay = defaultIntervalMs
-    if (!signal.aborted && activeRoleId) {
-      nextDelay = await getNextPlannedEventDelay(activeRoleId, Date.now(), defaultIntervalMs)
-    }
-
-    owner.busy = false
-    if (ticker === owner) {
-      owner.timer = setTimeout(executeTick, nextDelay)
-      log.debug('Next life tick scheduled', { nextDelay, roleId: activeRoleId })
+    try {
+      if (!signal.aborted && activeRoleId) {
+        nextDelay = await getNextPlannedEventDelay(activeRoleId, Date.now(), defaultIntervalMs)
+      }
+    } catch (err) {
+      log.warn('Failed to compute next life tick delay, using default interval', { error: String(err), roleId: activeRoleId })
+    } finally {
+      owner.busy = false
+      if (ticker === owner) {
+        owner.timer = setTimeout(() => { void executeTick() }, nextDelay)
+        log.debug('Next life tick scheduled', { nextDelay, roleId: activeRoleId })
+      }
     }
   }
 
@@ -167,7 +171,7 @@ export function startLifeTicker(defaultIntervalMs = DEFAULT_INTERVAL_MS): void {
   // 产生用户尚未打开应用就被生活动作改写的状态。
   // 设计意图：首轮沿默认周期进入统一调度，后续仍按下一条计划动态缩短等待；显式生命周期入口可随时触发即时推进。
   // 关键约束：timer 必须先写入再等待，stopLifeTicker 才能取消首轮；不能用 Promise 直接启动后台 tick。
-  owner.timer = setTimeout(executeTick, defaultIntervalMs)
+  owner.timer = setTimeout(() => { void executeTick() }, defaultIntervalMs)
   log.info('Life ticker started with dynamic clock triggers', { defaultIntervalMs })
 }
 

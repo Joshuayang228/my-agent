@@ -1,5 +1,6 @@
 import { buildTool } from '../builder'
-import { promises as fs } from 'node:fs'
+import { createReadStream, promises as fs } from 'node:fs'
+import { createInterface } from 'node:readline'
 import { createLogger, hashForLog } from '../../utils/logger'
 import { checkFileReadSandbox, resolveToolFilePath, resolveToolReadPath } from '../../sandbox/file-path-guard'
 import { loadEffectiveSandbox } from '../../sandbox/effective-sandbox'
@@ -71,20 +72,48 @@ export const fileReadTool = buildTool({
       const stat = await fs.stat(realPath)
 
       if (!stat.isFile()) return '错误：目标路径不是普通文件'
-      if (stat.size > MAX_FILE_SIZE) {
-        return `错误：文件过大（${(stat.size / 1024).toFixed(0)} KB，最大允许 ${MAX_FILE_SIZE / 1024} KB）。请使用 line_start/line_end 分段读取。`
-      }
-
-      let content = await fs.readFile(realPath, 'utf-8')
 
       const lineStart = parseInt(String(args.line_start || '0'), 10)
       const lineEnd = parseInt(String(args.line_end || '0'), 10)
+      const hasRange = lineStart > 0 || lineEnd > 0
 
-      if (lineStart > 0 || lineEnd > 0) {
-        const lines = content.split('\n')
-        const start = Math.max(1, lineStart) - 1
-        const end = lineEnd > 0 ? Math.min(lineEnd, lines.length) : lines.length
-        content = lines.slice(start, end).join('\n')
+      let content: string
+      if (stat.size > MAX_FILE_SIZE) {
+        if (!hasRange) {
+          return `错误：文件过大（${(stat.size / 1024).toFixed(0)} KB，最大允许 ${MAX_FILE_SIZE / 1024} KB）。请使用 line_start/line_end 分段读取。`
+        }
+        // 背景：工具说明与报错信息均指引模型对 >256KB 大文件使用 line_start/line_end 分段读取。
+        // 设计意图：大文件带行范围时改为流式逐行读取并在到达 lineEnd 或超出 MAX_RESULT_CHARS 时提前终止，避免整文件读入内存。
+        // 关键约束：start 为 1-based，lineEnd 包含该行；读完或达上限时必须销毁底层流释放句柄。
+        const start = Math.max(1, lineStart)
+        const end = lineEnd > 0 ? lineEnd : Number.POSITIVE_INFINITY
+        const collected: string[] = []
+        let totalChars = 0
+        let lineNo = 0
+        const stream = createReadStream(realPath, { encoding: 'utf-8' })
+        const rl = createInterface({ input: stream, crlfDelay: Infinity })
+        try {
+          for await (const line of rl) {
+            lineNo++
+            if (lineNo < start) continue
+            if (lineNo > end) break
+            collected.push(line)
+            totalChars += line.length + 1
+            if (totalChars > MAX_RESULT_CHARS) break
+          }
+        } finally {
+          rl.close()
+          stream.destroy()
+        }
+        content = collected.join('\n')
+      } else {
+        content = await fs.readFile(realPath, 'utf-8')
+        if (hasRange) {
+          const lines = content.split('\n')
+          const start = Math.max(1, lineStart) - 1
+          const end = lineEnd > 0 ? Math.min(lineEnd, lines.length) : lines.length
+          content = lines.slice(start, end).join('\n')
+        }
       }
 
       if (content.length > MAX_RESULT_CHARS) {

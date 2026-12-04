@@ -203,12 +203,13 @@ class McpClientManager {
       connection.status = loginRequired ? 'auth' : 'error'
       connection.error = loginRequired ? '请重新登录此服务。' : preserveReconnect ? MCP_UNEXPECTED_DISCONNECT : '连接失败，请检查 MCP 配置或服务状态'
       connection.reconnecting = preserveReconnect && !loginRequired
-      if (loginRequired || options?.signal?.aborted) {
+      if (loginRequired || options?.signal?.aborted || !preserveReconnect) {
         connection.allowReconnect = false
         if (connection.reconnectTimer) clearTimeout(connection.reconnectTimer)
         connection.reconnectTimer = undefined
-        await client.close()
       }
+      // 无论是否后续重连，本次失败连接已启动的 stdio/transport 必须立即关闭释放子进程句柄
+      await client.close().catch(() => {})
       this.emitStatus()
       if (connection.reconnecting) this.scheduleReconnect(config.id)
       log.error('MCP server connection failed', { nameHash: hashForLog(config.name), nameLength: config.name.length, errorType: err instanceof Error ? err.name : 'unknown', errorLength: message.length })
@@ -375,7 +376,9 @@ class McpClientManager {
         const errorText = Array.isArray(result.content)
           ? result.content.map((c: any) => c.text ?? JSON.stringify(c)).join('\n')
           : String(result.content)
-        throw new Error(errorText)
+        const bizErr = new Error(errorText)
+        ;(bizErr as Error & { isMcpToolResultError?: boolean }).isMcpToolResultError = true
+        throw bizErr
       }
 
       if (Array.isArray(result.content)) {
@@ -390,8 +393,9 @@ class McpClientManager {
 
       return String(result.content ?? '')
     } catch (err) {
-      // 调用失败且连接可能已断 → 触发重连
-      if (conn.allowReconnect && conn.status === 'connected') {
+      // 仅传输层异常才判断断连重连；工具业务报错（result.isError=true）绝不能拆掉健康 MCP 连接
+      const isBizError = Boolean((err as { isMcpToolResultError?: boolean } | null)?.isMcpToolResultError)
+      if (!isBizError && conn.allowReconnect && conn.status === 'connected') {
         const msg = err instanceof Error ? err.message : String(err)
         if (/closed|disconnect|ECONNRESET|not connected/i.test(msg)) {
           conn.status = 'error'

@@ -1,0 +1,12 @@
+id: frontend-no-bare-json-parse-in-renderer
+language: TSX
+severity: warning
+message: "渲染层 JSON.parse 位于 try 块外，收到损坏的本地缓存、IPC 载荷或工具参数时会导致整页 React 白屏崩溃。"
+files:
+  - src/**/*.tsx
+rule:
+  pattern: JSON.parse($$$ARGS)
+  not:
+    inside:
+      kind: try_statement
+      stopBy: end

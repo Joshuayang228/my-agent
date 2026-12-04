@@ -3,6 +3,9 @@ import type { LLMConfig } from '../../../src/shared/types'
 import { appendApiPath } from './provider-router'
 import { detectProviderFromBaseUrl } from '../../../src/shared/llm-connection-test'
 import { createRestrictedFetch, isLoopbackUrl } from '../utils/restricted-fetch'
+import { createLogger } from '../utils/logger'
+
+const log = createLogger('ImageGeneration')
 
 export const MAX_GENERATED_IMAGE_BYTES = 8 * 1024 * 1024
 const MAX_JSON_BYTES = 12 * 1024 * 1024
@@ -121,7 +124,9 @@ export async function requestGeneratedImage(config: LLMConfig, request: Register
         : opts?.aspectRatio === '1:1'
           ? '1024x1024'
           : undefined
-    const restrictedFetch = createRestrictedFetch(base.href, bounded, { maxBytes: MAX_JSON_BYTES, timeoutMs: GENERATION_TIMEOUT_MS })
+    // 最多 3 张 4MB 垫图在 Gemini base64 编码后约 16MB，放宽垫图请求上限至 20MB 避免合法请求在本地被 12MB 上限拦截
+    const effectiveMaxBytes = validRefs.length > 0 ? Math.max(MAX_JSON_BYTES, 20 * 1024 * 1024) : MAX_JSON_BYTES
+    const restrictedFetch = createRestrictedFetch(base.href, bounded, { maxBytes: effectiveMaxBytes, timeoutMs: GENERATION_TIMEOUT_MS })
     let response: Response
 
     if (provider === 'gemini') {
@@ -184,6 +189,12 @@ export async function requestGeneratedImage(config: LLMConfig, request: Register
       }
     }
     if (!response.ok) {
+      log.warn('Image generation upstream HTTP error', {
+        provider,
+        host: base.host,
+        model: config.model,
+        status: response.status,
+      })
       if ([401, 403].includes(response.status)) throw new ImageGenerationError('生图服务拒绝认证，请检查密钥和模型权限。')
       if (response.status === 429) throw new ImageGenerationError('生图服务额度不足或请求过于频繁，请检查账户后重试。')
       throw new ImageGenerationError('生图请求失败，请检查服务状态；为避免重复计费，没有自动重试。')
@@ -213,6 +224,14 @@ export async function requestGeneratedImage(config: LLMConfig, request: Register
     if (signal?.aborted) throw new ImageGenerationError('已取消生图；服务端可能仍在处理，请勿重复提交。')
     if (bounded.aborted) throw new ImageGenerationError('生图等待超时，请检查服务端记录后再决定是否重试。')
     if (error instanceof ImageGenerationError) throw error
+    let host = 'invalid-url'
+    try { host = new URL(config.baseUrl).host } catch { /* 保留默认占位 */ }
+    log.warn('Image generation request failed', {
+      provider,
+      host,
+      model: config.model,
+      reason: error instanceof Error ? error.message : String(error),
+    })
     throw new ImageGenerationError('无法完成生图请求，请检查服务地址、网络或返回格式；没有自动重试。')
   }
 }

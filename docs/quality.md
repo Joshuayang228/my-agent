@@ -1,5 +1,15 @@
 # 质量总控
 
+2026-12-03 四层自动化抓 Bug 门禁体系落地并写入 `AGENTS.md`：新增 `npm run audit:ast`（`sgconfig.yml` + `.ast-grep/rules/` 结构化反模式规则）、`npm run audit:fuzz`（`fast-check` 属性模糊测试，覆盖 `property-invariants.test.ts` 与真实 SQLite 备份往返/压缩落盘 `sqlite-roundtrip-invariants.test.ts`）、`npm run audit:eslint`（`eslint.config.mjs` 双 tsconfig 覆盖 `rules-of-hooks` / `exhaustive-deps` / `no-floating-promises` / `no-misused-promises`）、`npm run audit:deadcode`（`knip.json`）、`npm run audit:all` 与 `.github/workflows/codeql.yml`；固化「修完同源 Bug 必须沉淀 AST 规则或属性不变量」与「真机异常先跑 `debug:inspect`」为常驻硬约束。
+
+2026-12-03 六大根因二次深扫 24 项 Bug 回归：`__tests__/unit/bugfix-regressions.test.ts` 扩充至 12 项，新增 `compileContextMessage` 全局唯一 ID 与持久化恢复、`removeOrphanToolResults` / `mergeConsecutiveRoles` 保留图片、`buildAnthropicBody` 连续同角色合并与首条 assistant 防护、`apply_patch` Windows CRLF + `-3` 行偏移及 `rag/index.ts` 大段/中文分块回归；配合 10 个定向单测套件（123 项）、`arch:check`（16/16）、`prompt-registration-coverage`（6/6）、`tsc --noEmit` 与 `vite build` 全部通过。
+
+2026-12-03 全仓 15 项核心管线 Bug 回归：新增 `__tests__/unit/bugfix-regressions.test.ts`（7 项），覆盖 `/compact` 持久化摘要 `rehydratePersistedContextMessage` 恢复与伪造拦截、`sanitizeToolCallPairs` 跨轮同名 `callId` 补齐、Anthropic 多工具合并/多模态/容错 JSON、Gemini `functionCall`/`functionResponse`/`inlineData`、`file_read` >256KB 流式行范围读取与 `file_delete` `.git` 保护描述；配合 `registered-model-request`、`context-manager`、`agent-loop`、`message-pipeline`、`provider-router`、`file-delete`、`prompt-registration-coverage`、`arch:check`（16/16）、`tsc --noEmit` 与 `vite build` 全部通过。
+
+2026-12-03 通讯录共同经历防错挂回归：`moment-interactions.test.ts` 新增未提及具体人名绝不生成 `coframe` 与仅对真实提及伙伴生成 `coframe` 的断言，`moment-interactions` / `companion-cast` / `contacts-candidate`（3 文件 / 14 项）、`tsc --noEmit` 与 `vite build` 全部通过。
+
+2026-12-03 质量验收题目标题规范与自动门禁：统一五大考场全部题目标题为「场景 · 考点」两段直白中文短语（中点分隔、硬上限 ≤ 20 字），移除重复分组前缀（`伙伴人格：` / `Companion：` 等）、括号备注（`（AgentDojo）` / `（M4 A1 + M9 G1）` 等）与代码标识符（`too_many_denials` / `protected` 等）；同步在 `UnifiedEvalWorkbench` 左栏实现两段灰阶排印、自定义题编辑器补充 20 字上限与计数引导，在 `.agents/skills/eval-runner/SKILL.md` 固化命名规则，并在 `unified-eval-workbench.test.ts` 新增遍历 `listEvalCases()` 的全量题目标题规范门禁。
+
 2026-12-03 草帽团全员配角补齐回归：更新 `companion-identity.test.ts` 与 `luffy-journey-acceptance.test.ts` 的 `castIds` 断言覆盖全部 9 位配角（索隆/娜美/乌索普/山治/乔巴/罗宾/弗兰奇/布鲁克/甚平），配合 `assets:check`、`arch:check`、`docs:validate` 与 `tsc --noEmit` 全部通过。
 
 2026-12-03 全量人物世界与通用工具提示词去 AI 味回归：同步更新 `prompt-assets.test.ts`、`registered-model-request.test.ts`、`prompt-compiler.test.ts` 与 `conversation-impulse.test.ts` 中的 4 处旧文案断言以匹配精简后的去 AI 味提示词；全量 306 个测试文件（2,019 项）、`assets:check`（134 项）、`arch:check`（16 项）、`tsc --noEmit` 与 `vite build` 全部通过。

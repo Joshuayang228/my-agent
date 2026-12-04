@@ -236,6 +236,15 @@ ipc/（入口）→ agent/（核心）→ llm/（外部服务）
 - 不确定的假设用 **[待确认]** 标记并告知用户，禁止默默假设后往下走。
 - 文件 >500 行时优先读目录/关键章节，不全量读浪费 token。
 
+### 自动化审计与同源防复发铁律（不靠人脑记）
+
+- **日常提交前与大改收口必须跑自动化审计**：
+  - `npm run audit:all`：一键串联 `audit:ast`（`.ast-grep/rules/` 结构化反模式扫描）+ `audit:fuzz`（`fast-check` 协议/压缩/RAG/补丁/真实 SQLite 备份往返不变量模糊测试）+ `arch:check`。
+  - 涉及 React Hooks 或主进程异步生命周期改动时，补跑 `npm run audit:eslint`（`eslint.config.mjs`：`rules-of-hooks` / `exhaustive-deps` / `no-floating-promises` / `no-misused-promises`），确保改动文件 0 新增告警。
+  - 阶段性清理或架构大改后跑 `npm run audit:deadcode`（`knip`）排查死代码与孤立文件；推送/PR 自动触发 `.github/workflows/codeql.yml` 做跨文件污点安全分析。
+- **同源 Bug 必须沉淀为机器门禁**：每次修完系统性或同源 Bug 后，**必须**同步把根因沉淀为 `.ast-grep/rules/*.yml` 静态规则，或补进 `__tests__/unit/property-invariants.test.ts` / `sqlite-roundtrip-invariants.test.ts` 的随机属性不变量测试，禁止只修单点、指望人工记忆。
+- **排查真实运行异常先查本地诊断库**：遇线上/真机报错、空包、Token 异常或伙伴生活停滞，优先用 `node scripts/debug-inspect.mjs overview --json` / `runs --status error --json` 拿真实数据。
+
 ### Git 提交与推送门控
 
 功能开发完成且测试通过后**必须**立即 commit + push；多 Agent 过程态除外，过程态必须在交付前收口，不得以过程态提交或推送：
@@ -289,7 +298,7 @@ ipc/（入口）→ agent/（核心）→ llm/（外部服务）
 
 声称"已完成 / 已修复"前**必须按顺序**执行，即使用户一直说"继续"也不能跳过第 1 步：
 1. **自审**（对照 `agent-skills/code-review.md` 清单，跳过了 Phase 6 就在此补做）
-2. 运行测试并展示通过结果
+2. 运行测试与自动化审计（定向/全量单测 + `npm run audit:all`；涉 Hooks/异步补跑 `npm run audit:eslint`）并展示通过结果
 3. 确认 build 通过
 4. 确认无新增 linter 报错
 5. **文档收工**：用户可见能力或横切行为变了 → 同轮更新对应模块卡「已落地能力」；必要时 changelog / progress「人读摘要」；运行 `npm run docs:validate`，让 staged 变更影响检查确认必须复核的文档已收口。Cursor `stop` hook（`.cursor/hooks/`）只是额外提醒，不替代门禁。

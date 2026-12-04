@@ -1,0 +1,16 @@
+id: no-naked-fs-watch
+language: TypeScript
+severity: warning
+message: "fs.watch() 在 Windows 删除/移动文件时会触发 'error' 事件，必须绑定 .on('error', ...) 并在清理时 close()。"
+files:
+  - electron/main/**/*.ts
+rule:
+  any:
+    - pattern: fs.watch($$$)
+    - pattern: watch($$$)
+  not:
+    inside:
+      kind: lexical_declaration
+      follows:
+        regex: "\\.on\\(['\"]error['\"]"
+        stopBy: neighbor

@@ -1,0 +1,12 @@
+id: frontend-no-unhandled-setinterval
+language: TSX
+severity: warning
+message: "setInterval 返回值未保存，组件卸载时无法 clearInterval，会导致定时器泄漏与幽灵刷新。"
+files:
+  - src/**/*.tsx
+rule:
+  kind: expression_statement
+  has:
+    any:
+      - pattern: setInterval($$$ARGS)
+      - pattern: window.setInterval($$$ARGS)

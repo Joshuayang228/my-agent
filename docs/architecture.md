@@ -1,5 +1,7 @@
 # 系统架构
 
+2026-12-03 复核（三）：主进程对话、记忆与多厂商适配链路完成 15 项 Bug 修复——`runtime.ts` 在恢复历史时经 `rehydratePersistedContextMessage` 恢复受控压缩摘要证明、`compactSession` 加会话锁、`vector-index-user` 与 `safeVectorSearch` 统一主模型配置并按 `roleId` 隔离（跳过 `workspace`/`summon`）；`provider-router.ts` 与 `llm/index.ts` 对齐三家协议的工具调用、多模态块与 SSE 尾包处理；`file-read.ts` 大文件分段读取走流式逐行路径；`preload/index.ts` 与 `vite-env.d.ts` 同步 5 处 IPC 类型，跨层依赖方向不变。
+
 2026-12-03 复核（二）：收拢 `prompts/compiler.ts` 跨段重复免责声明与防报备提示，移除 `composition.ts` 下发给模型的宿主侧 `合同回退` 文本与 `buildTurnContextPrompt` 内部工程标签，精简内置工具说明并修正 `companion_change_wardrobe` 参数文档；不改变分层依赖与跨层数据流边界。
 
 2026-12-03 主进程链路与服务收口：主对话 Prompt 实施跨轮 KV-Cache 动静分离——`compileMainSystem` 保持 `[PROTECTED]`（含 `asideStyle`）与稳定行为/情境冻结在 System Prompt 中，移除 `composeFeaturePrompt('mainChat', ...)` 对 `situation` 的重复 JSON 序列化以及 `formatFamiliarityMixForPrompt` / `formatExpertiseLevelForPrompt` 中逐轮递增的计数型文本；逐轮易变的 `worldSlice` / `conversationImpulse` / `memories` / `replyStance` / `toneControl` 与旁白冷却指令由 `buildTurnContextPrompt` 编译并通过 `compileAgentRequest` 附着到当轮最新 `user` 消息请求副本（同轮多步工具调用复用冻结的 `turnTimeStr`），`llm/index.ts` 增加脱敏的 OpenAI 前缀缓存诊断日志；`trace-context.ts` 新增可选 `parentSpanId`，`moments.ts` 与 `task-queue.ts` 在局部作用域传递父 Span，消除调用链断链与重复后台芯片；新增 `app-icon-service.ts`、`global-shortcut-service.ts` 与受 `DOMAIN_TOOL_POLICIES` 纳管的 `companion_set_app_icon`；`embeddings.ts` 仅对明确不支持的 `/embeddings` 端点按 `baseUrl` 做 30 分钟进程内退避，不影响其他端点与瞬态故障重试；`scripts/debug-inspect.mjs` 提供只读运行诊断入口。

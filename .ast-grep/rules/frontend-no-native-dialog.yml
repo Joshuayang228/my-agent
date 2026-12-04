@@ -1,0 +1,14 @@
+id: frontend-no-native-dialog
+language: TSX
+severity: error
+message: "前端禁止使用原生阻塞弹窗（confirm/alert/prompt），请改用应用内 InAppConfirmHost（requestInAppConfirm）或 Toast。"
+files:
+  - src/**/*.tsx
+rule:
+  any:
+    - pattern: window.confirm($$$ARGS)
+    - pattern: window.alert($$$ARGS)
+    - pattern: window.prompt($$$ARGS)
+    - pattern: confirm($$$ARGS)
+    - pattern: alert($$$ARGS)
+    - pattern: prompt($$$ARGS)

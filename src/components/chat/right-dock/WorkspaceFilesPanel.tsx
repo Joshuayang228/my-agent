@@ -116,10 +116,15 @@ export function useWorkspaceFilesState({
     }
   }, [])
 
-  const openFile = useCallback((path: string, retry = false) => {
-    selectPath(path)
+  const openFile = useCallback((path: string, retry = false, opts?: { focus?: boolean; forceDiscardDirty?: boolean }) => {
+    if (opts?.focus !== false) selectPath(path)
     const existing = filesRef.current.find((file) => file.path === path)
     if (existing && existing.kind !== 'error' && !retry) {
+      return
+    }
+    // 保护未保存脏草稿：来自聊天链接/外部监听的重载不得静默清空未保存编辑
+    if (existing && dirtyPathsRef.current.includes(path) && !opts?.forceDiscardDirty) {
+      setExternalChangedPath(path)
       return
     }
     const request = ++sequence.current
@@ -147,7 +152,7 @@ export function useWorkspaceFilesState({
     const unsubscribe = window.electronAPI.project.onFileChanged((event) => {
       if (!filesRef.current.some((file) => file.path === event.filePath)) return
       if (dirtyPaths.includes(event.filePath)) setExternalChangedPath(event.filePath)
-      else openFile(event.filePath, true)
+      else openFile(event.filePath, true, { focus: false })
     })
     const paths = filesRef.current.map((file) => file.path)
     void Promise.all(paths.map((path) => window.electronAPI?.project.watchFile(path)))
@@ -199,18 +204,23 @@ export function useWorkspaceFilesState({
   const resolveGuardSave = useCallback(async () => {
     if (!pendingGuard || pendingGuard.saving) return
     setPendingGuard((prev) => (prev ? { ...prev, saving: true, error: null } : null))
-    for (const filePath of pendingGuard.paths) {
-      const handler = saveHandlersRef.current.get(filePath)
-      if (!handler) continue
-      const result = await handler()
-      if (!result.ok) {
-        setPendingGuard((prev) => (prev ? { ...prev, saving: false, error: result.error || '保存失败，请检查文件是否被其他应用占用' } : null))
-        return
+    try {
+      for (const filePath of pendingGuard.paths) {
+        const handler = saveHandlersRef.current.get(filePath)
+        if (!handler) continue
+        const result = await handler()
+        if (!result.ok) {
+          setPendingGuard((prev) => (prev ? { ...prev, saving: false, error: result.error || '保存失败，请检查文件是否被其他应用占用' } : null))
+          return
+        }
       }
+      const proceed = pendingGuard.onProceed
+      setPendingGuard(null)
+      proceed()
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '保存失败，请检查文件是否被其他应用占用'
+      setPendingGuard((prev) => (prev ? { ...prev, saving: false, error: message } : null))
     }
-    const proceed = pendingGuard.onProceed
-    setPendingGuard(null)
-    proceed()
   }, [pendingGuard])
 
   const resolveGuardDiscard = useCallback(() => {

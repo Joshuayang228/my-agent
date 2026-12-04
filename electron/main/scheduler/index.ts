@@ -140,7 +140,19 @@ async function runOccurrence(taskId: string, scheduledAt: number): Promise<void>
     if (!task) {
       running.delete(taskId)
       const updated = await getTask(taskId)
-      if (updated && updated.nextRunAt !== scheduledAt) scheduleNext(updated)
+      if (updated?.enabled) {
+        if (updated.nextRunAt !== scheduledAt) {
+          scheduleNext(updated)
+        } else {
+          // 若 (task_id, scheduled_at) 已存在但 next_run_at 未推进（如上次结算崩溃），自动推进到下一触发时刻防止永久停摆
+          const nextRunAt = computeNextRunAt(updated, Date.now())
+          await withDatabaseTransaction(async db => {
+            db.run('UPDATE scheduled_tasks SET next_run_at = ? WHERE id = ? AND next_run_at = ?', [nextRunAt, taskId, scheduledAt])
+          })
+          const refreshed = await getTask(taskId)
+          if (refreshed?.enabled) scheduleNext(refreshed)
+        }
+      }
       return
     }
 

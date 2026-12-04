@@ -13,7 +13,7 @@ import { createLogger, hashForLog } from '../utils/logger'
 import * as sessionStore from '../storage/session-store'
 import * as memoryStore from '../storage/memory-store'
 import * as settingsStore from '../storage/settings-store'
-import { getDatabase, persist } from '../storage/database'
+import { getDatabase, persist, withDatabaseTransaction } from '../storage/database'
 import { clearStorageCache, getStorageOverview } from '../storage/storage-maintenance'
 import { BackupImageError, collectBackupImageMedia, isBackupImageReference, isValidBackupImageBundle, prepareBackupImages, restoreBackupImages, toBackupImageReference, type BackupImageMedia, type BackupImageReference, type ImageReferenceCollection } from '../storage/generated-image-backup'
 import type {
@@ -26,6 +26,7 @@ import type {
   SessionKind,
   ToolCall,
   GeneratedImageReference,
+  ImageAttachment,
 } from '../../../src/shared/types'
 import {
   BACKUP_LIVING_ASSET_KINDS,
@@ -318,6 +319,7 @@ export interface ExportData {
     updatedAt: number
     roleId?: string
     sessionKind?: SessionKind
+    parentSessionId?: string | null
     messages: Array<{
       id: string
       role: string
@@ -325,6 +327,7 @@ export interface ExportData {
       timestamp: number
       toolCalls?: ToolCall[]
       toolCallId?: string
+      images?: ImageAttachment[]
       generatedImages?: BackupImageReference[]
     }>
   }>
@@ -357,7 +360,7 @@ export async function collectExportSessions(
   loadSession: (sessionId: string) => Promise<ChatSession | null> = sessionStore.getSession,
 ): Promise<ExportData['sessions']> {
   const sessions: ExportData['sessions'] = []
-  const stmt = db.prepare('SELECT id, title, created_at, updated_at, role_id, session_kind FROM sessions ORDER BY updated_at DESC')
+  const stmt = db.prepare('SELECT id, title, created_at, updated_at, role_id, session_kind, parent_session_id FROM sessions ORDER BY updated_at DESC')
   while (stmt.step()) {
     const row = stmt.getAsObject() as Record<string, unknown>
     const sessionId = row.id as string
@@ -369,6 +372,7 @@ export async function collectExportSessions(
       updatedAt: row.updated_at as number,
       roleId: (row.role_id as string) || '',
       sessionKind: row.session_kind === 'summon' ? 'summon' : row.session_kind === 'workspace' ? 'workspace' : 'main',
+      ...(typeof row.parent_session_id === 'string' && row.parent_session_id ? { parentSessionId: row.parent_session_id } : {}),
       messages: (session?.messages || []).map(m => ({
         id: m.id,
         role: m.role,
@@ -376,6 +380,7 @@ export async function collectExportSessions(
         timestamp: m.timestamp,
         ...(m.role === 'assistant' && m.toolCalls?.length ? { toolCalls: m.toolCalls } : {}),
         ...(m.role === 'tool' && m.toolCallId ? { toolCallId: m.toolCallId } : {}),
+        ...(m.images?.length ? { images: m.images } : {}),
         ...(m.role === 'tool' && m.generatedImages?.length ? { generatedImages: m.generatedImages.map(toBackupImageReference) } : {}),
       })),
     })
@@ -555,9 +560,9 @@ export function importSessionsIntoDatabase(
       if (exists) continue
 
       db.run(
-        `INSERT INTO sessions (id, title, created_at, updated_at, role_id, session_kind)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [session.id, session.title, session.createdAt, session.updatedAt, session.roleId || '', session.sessionKind === 'summon' ? 'summon' : session.sessionKind === 'workspace' ? 'workspace' : 'main'],
+        `INSERT INTO sessions (id, title, created_at, updated_at, role_id, session_kind, parent_session_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [session.id, session.title, session.createdAt, session.updatedAt, session.roleId || '', session.sessionKind === 'summon' ? 'summon' : session.sessionKind === 'workspace' ? 'workspace' : 'main', session.parentSessionId ?? null],
       )
       session.messages.forEach((msg, sortOrder) => {
         const images = msg.generatedImages?.map(image => {
@@ -566,9 +571,9 @@ export function importSessionsIntoDatabase(
           return restored
         })
         db.run(
-          `INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, generated_images, created_at, sort_order)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [msg.id, session.id, msg.role, msg.content, msg.toolCalls ? JSON.stringify(msg.toolCalls) : null, msg.toolCallId ?? null, images?.length ? JSON.stringify(images) : null, msg.timestamp, sortOrder],
+          `INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, generated_images, created_at, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [msg.id, session.id, msg.role, msg.content, msg.toolCalls ? JSON.stringify(msg.toolCalls) : null, msg.toolCallId ?? null, msg.images?.length ? JSON.stringify(msg.images) : null, images?.length ? JSON.stringify(images) : null, msg.timestamp, sortOrder],
         )
       })
       imported++
@@ -856,7 +861,8 @@ export function registerDataExportIPC(): void {
       }
       let importedCore: ReturnType<typeof importBackupPayload>
       try {
-        importedCore = importBackupPayload(db, {
+        // 放入 withDatabaseTransaction 串行事务边界，避免与后台定时任务事务并发导致 persist() 静默跳过或被外层回滚
+        importedCore = await withDatabaseTransaction(async (txDb) => importBackupPayload(txDb, {
           sessions: newSessions,
           livingAssets: restoreLivingAssetImages(pendingLivingAssets, restored.references),
           livingAssetSeeds: data.livingAssetSeeds ?? [],
@@ -864,10 +870,10 @@ export function registerDataExportIPC(): void {
           normalizedImageIds: new Map(preparedImages.map(image => [image.sourceId, image.reference.id])),
           memories: pendingMemories,
           settings: pendingSettings,
-          persist,
+          persist: () => {},
           momentHistory: data.momentHistory,
           companionSnapshot: data.companionSnapshot,
-        })
+        }))
       } catch (error) {
         restoredVisuals.rollback()
         restored.rollback()

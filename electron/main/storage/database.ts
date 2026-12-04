@@ -103,35 +103,51 @@ export async function withDatabaseTransaction<T>(work: (database: SqlJsDatabase)
   } finally { owner.active = false; release() }
 }
 
+let dbInitPromise: Promise<SqlJsDatabase> | null = null
+
 export async function getDatabase(): Promise<SqlJsDatabase> {
   if (committedPersistenceFailure) throw committedPersistenceFailure
-  if (transactionDepth > 0 && !transactionContext.getStore()?.active) await transactionTail
+  while (transactionDepth > 0 && !transactionContext.getStore()?.active) {
+    await transactionTail
+  }
   if (committedPersistenceFailure) throw committedPersistenceFailure
   if (db) return db
+  if (dbInitPromise) return dbInitPromise
 
-  dbPath = path.join(app.getPath('userData'), 'my-agent.db')
-  log.info('Opening database', { pathHash: hashForLog(dbPath) })
+  dbInitPromise = (async () => {
+    dbPath = path.join(app.getPath('userData'), 'my-agent.db')
+    log.info('Opening database', { pathHash: hashForLog(dbPath) })
 
-  // sql.js 从 require 导入后是一个函数（default export）
-  const SQL = await initSqlJs({
-    locateFile: () => wasmPath,
-  })
+    // sql.js 从 require 导入后是一个函数（default export）
+    const SQL = await initSqlJs({
+      locateFile: () => wasmPath,
+    })
 
-  if (fs.existsSync(dbPath)) {
-    const fileBuffer = fs.readFileSync(dbPath)
-    db = new SQL.Database(fileBuffer)
-    log.info('Loaded existing database')
-  } else {
-    db = new SQL.Database()
-    log.info('Created new database')
+    const opened = fs.existsSync(dbPath)
+      ? (() => {
+          const fileBuffer = fs.readFileSync(dbPath)
+          log.info('Loaded existing database')
+          return new SQL.Database(fileBuffer)
+        })()
+      : (() => {
+          log.info('Created new database')
+          return new SQL.Database()
+        })()
+
+    opened.run('PRAGMA foreign_keys = ON')
+    initSchema(opened)
+    db = opened
+    persist()
+
+    log.info('Database initialized', { schemaVersion: SCHEMA_VERSION })
+    return opened
+  })()
+
+  try {
+    return await dbInitPromise
+  } finally {
+    dbInitPromise = null
   }
-
-  db.run('PRAGMA foreign_keys = ON')
-  initSchema(db)
-  persist()
-
-  log.info('Database initialized', { schemaVersion: SCHEMA_VERSION })
-  return db
 }
 
 function initSchema(database: SqlJsDatabase): void {

@@ -557,7 +557,7 @@ export function SettingsPanel({
     onFontScaleChange={setFontScale}
     chatBackdropEnabled={form.companionChatBackdropEnabled !== 'false'}
     onChatBackdropEnabledChange={(value) => update('companionChatBackdropEnabled', value ? 'true' : 'false')}
-    chatBackdropOpacity={Math.min(35, Math.max(0, Number(form.companionChatBackdropOpacity) || 12))}
+    chatBackdropOpacity={Math.min(35, Math.max(0, form.companionChatBackdropOpacity !== '' && Number.isFinite(Number(form.companionChatBackdropOpacity)) ? Number(form.companionChatBackdropOpacity) : 12))}
     onChatBackdropOpacityChange={(value) => update('companionChatBackdropOpacity', String(Math.min(35, Math.max(0, Math.round(value)))))}
     appIcon={appIcon}
     appIconBusy={appIconBusy}
@@ -601,7 +601,7 @@ export function SettingsPanel({
     onProactiveGreetingChange={(value) => update('companionProactiveGreetingEnabled', value ? 'true' : 'false')}
     chatBackdropEnabled={form.companionChatBackdropEnabled !== 'false'}
     onChatBackdropEnabledChange={(value) => update('companionChatBackdropEnabled', value ? 'true' : 'false')}
-    chatBackdropOpacity={Math.min(35, Math.max(0, Number(form.companionChatBackdropOpacity) || 12))}
+    chatBackdropOpacity={Math.min(35, Math.max(0, form.companionChatBackdropOpacity !== '' && Number.isFinite(Number(form.companionChatBackdropOpacity)) ? Number(form.companionChatBackdropOpacity) : 12))}
     onChatBackdropOpacityChange={(value) => update('companionChatBackdropOpacity', String(Math.min(35, Math.max(0, Math.round(value)))))}
     quietStart={form.companionMomentTipsQuietStart}
     quietEnd={form.companionMomentTipsQuietEnd}

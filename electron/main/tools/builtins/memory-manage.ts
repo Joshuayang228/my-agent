@@ -106,13 +106,17 @@ export const recallTool = buildTool({
     isReadOnly: true,
     isConcurrencySafe: true,
   },
-  execute: async (args) => {
+  execute: async (args, ctx) => {
     const category = args.category as string | undefined
     const validCat = category && VALID_CATEGORIES.includes(category as MemoryCategory)
       ? category as MemoryCategory
       : undefined
 
-    const memories = await listMemories(validCat)
+    const allMemories = await listMemories(validCat)
+    // 角色专属 feedback 记忆严格按 ctx.roleId 隔离，避免跨角色泄露
+    const memories = ctx?.roleId
+      ? allMemories.filter(m => m.category !== 'feedback' || !m.roleId || m.roleId === ctx.roleId)
+      : allMemories
     if (memories.length === 0) {
       return validCat ? `类别中没有记忆： "${validCat}".` : '尚未存储任何记忆。'
     }
@@ -139,9 +143,16 @@ export const forgetTool = buildTool({
     isDestructive: true,
     isConcurrencySafe: false,
   },
-  execute: async (args) => {
+  execute: async (args, ctx) => {
     if (typeof args.id !== 'string' || args.id.length === 0 || args.id.length > MAX_MEMORY_ID_LENGTH) return '错误：记忆 ID 无效'
     const id = args.id
+
+    if (ctx?.roleId) {
+      const target = (await listMemories()).find(m => m.id === id)
+      if (target && target.category === 'feedback' && target.roleId && target.roleId !== ctx.roleId) {
+        return `错误：无法删除其他伙伴的专属记忆 ${id}。`
+      }
+    }
 
     await deleteMemory(id)
     return `已忘记记忆 ${id}。`
