@@ -172,3 +172,25 @@ it('平台生活引擎、成长模块、通用 Prompt 与共享错误承接禁�
     .map(file => path.relative(process.cwd(), file).replace(/\\/g, '/'))
   expect(violations).toEqual([])
 })
+
+it('前端状态层与服务层禁止反向依赖 App.tsx 或页面级 UI 组件，且 App.tsx 禁止回流流式归约与伙伴 IPC 订阅', () => {
+  const storeAndServiceFiles = [
+    ...files(path.resolve('src/stores')),
+    ...files(path.resolve('src/services')),
+  ]
+  expect(storeAndServiceFiles.length).toBeGreaterThanOrEqual(5)
+  const forbiddenBackImports = /from\s+['"][^'"]*(?:\/App(?:\.tsx)?|SettingsPanel|DevPanel|MomentsPanel|AssetsPanel|WorldHub|PlaygroundPage)['"]/
+  const backViolations = storeAndServiceFiles
+    .filter(file => forbiddenBackImports.test(fs.readFileSync(file, 'utf8')))
+    .map(file => path.relative(process.cwd(), file).replace(/\\/g, '/'))
+  expect(backViolations).toEqual([])
+
+  const appSource = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8')
+  // App.tsx 不再直接订阅 companion:* 推送事件（统一经 companion-ipc-bridge.ts 管理）
+  expect(appSource).not.toMatch(/electronAPI\.companion\.on[A-Z]/)
+  // App.tsx 不再直接内联调用流式事件归约函数（统一经 chat-turn-store.ts 管理）
+  expect(appSource).not.toMatch(/\bapplyReasoningEvent\s*\(|\bapplyContentEvent\s*\(|\bapplyToolEvent\s*\(/)
+  // 体积与直接 IPC 引用棘轮门禁：防止 App.tsx 再次膨胀回 3,000+ 行上帝组件
+  expect(appSource.split('\n').length).toBeLessThanOrEqual(2700)
+  expect((appSource.match(/electronAPI/g) ?? []).length).toBeLessThanOrEqual(52)
+})

@@ -20,14 +20,16 @@
 
 ## 进行中
 
-前端状态解耦与 `App.tsx` 架构治理：[frontend-state-architecture-v1.md](./frontend-state-architecture-v1.md)，不搬迁现有 `src/components/` 目录骨架，引入轻量 `zustand` 分 3 批把 3,097 行的 `App.tsx` 拆解为纯装配壳：Batch 1 抽离按 `sessionId` 隔离的 Chat 回合流式状态机与 `sendMessage` 编排服务（配 `fast-check` 乱序事件轰炸）→ Batch 2 抽离 Session 生命周期 Store 与 Companion 全局状态/IPC 事件桥（消灭闭包过期与切会话残影）→ Batch 3 `App.tsx` 瘦身并固化前端架构门禁。
-
 通用 Agent Harness 修复：[general-agent-harness-remediation-v1.md](./general-agent-harness-remediation-v1.md)，按 2026-11-23 Harness 审计修复工具、流式、预算、持久 Turn、Retry、模型能力和会话隔离边界。
 
 
 ---
 
 ## 已完成施工快照（冻结）
+
+原生 SQLite（`node:sqlite`）迁移与数据安全：[native-sqlite-migration-v1.md](./native-sqlite-migration-v1.md)，已完成 Phase 1 底层引擎无缝切换：新增 `native-sqlite-adapter.ts` 兼容适配层，将 `database.ts` 从 `sql.js` 切换至 Electron 42 内置 `node:sqlite`（SQLite 3.53.3 + `WAL` + `synchronous=FULL` + `foreign_keys=ON` + `busy_timeout=5000`），废除全量 `export()` 写盘 `persist()`，落地升级前自动快照备份、损坏库保留现场绝不覆盖、在线热备 `backupDatabaseToFile` 及 Vite `node:sqlite` external 打包；通过 `SIGKILL` 强杀恢复测试、全量 318 个单元测试套件与生产构建验证。
+
+前端状态解耦与 `App.tsx` 架构治理：[frontend-state-architecture-v1.md](./frontend-state-architecture-v1.md)，已完成全三批收口：引入轻量 `zustand`，新增 `src/stores/{chat-turn-store,session-store,companion-store}.ts` 与 `src/services/{chat-send-service,companion-ipc-bridge}.ts`，将 Chat 流式状态机、`sendMessage` 编排、会话统一重置与 10+ 条 `companion.on*` 全局订阅迁出 `App.tsx`（3,097 → 2,636 行、`useState` 87 → 58、`electronAPI` 74 → 49），并在 `architecture-boundaries.test.ts` 固化前端架构防回流门禁；当前事实见 [系统架构](../architecture.md) 与 [质量总控](../quality.md)。
 
 执行权限单源化与子 Agent 隔离治理：[agent-permission-and-subagent-isolation-v1.md](./agent-permission-and-subagent-isolation-v1.md)，已完成 4 项 P0 安全边界修复（`loop.ts` 无 `confirmTool` 时 Fail-Closed、`subagent.ts` 严格 `isReadOnly === true` 过滤与执行期动态复验、`subagent-registry.ts` 续跑调用方 `sessionId` 归属校验与只降不升权限收敛、`tools/registry.ts` 及 8 个内置工具统一收敛至 `resolveToolSandboxMode(ctx)`）及 `no-global-sandbox-in-tools` `error` 级 AST 门禁。
 

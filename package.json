@@ -78,7 +78,8 @@
     "unpdf": "^1.9.1",
     "vectra": "^0.15.0",
     "xlsx": "^0.18.5",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@ast-grep/cli": "^0.51.3",

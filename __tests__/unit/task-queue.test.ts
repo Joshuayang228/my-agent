@@ -102,8 +102,9 @@ describe('Task Queue 持久生命周期', () => {
   })
 
   it('入队保存失败拒绝接受任务，执行函数不会运行', async () => {
+    const db = await database.getDatabase()
+    db.run("CREATE TRIGGER fail_enqueue BEFORE INSERT ON background_tasks WHEN NEW.session_id = 's6' BEGIN SELECT RAISE(ABORT, '数据库保存失败'); END")
     const fn = vi.fn(async () => {})
-    vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw new Error('disk-full') })
     await expect(queue.enqueue('s6', 'smart-title', fn)).rejects.toThrow('数据库保存失败')
     expect(fn).not.toHaveBeenCalled()
     expect(queue.getActiveTasks()).toEqual([])

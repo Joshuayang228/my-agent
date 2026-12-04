@@ -1,5 +1,12 @@
 # 项目进度
 
+原生 SQLite（`node:sqlite` + WAL）底层引擎迁移与数据安全 Phase 1 落地（2026-12-04）：
+- **零第三方原生依赖切换至磁盘 WAL 引擎**（[native-sqlite-migration-v1.md](./requirements/native-sqlite-migration-v1.md)）：新增 `electron/main/storage/native-sqlite-adapter.ts` 封装 Electron 42 内置 `node:sqlite`（`DatabaseSync`，SQLite `3.53.3` + `WAL` + `synchronous=FULL` + `foreign_keys=ON` + `busy_timeout=5000`），平滑兼容全仓 600+ 处业务 SQL；`database.ts` 废除整库 `export()` 全量写盘 `persist()`，落地 Schema 升级前自动只读备份、启动 `quick_check` 损坏现场保护（绝不删库重建）、`backupDatabaseToFile` 一致性在线热备及 `closeDatabase` `wal_checkpoint(TRUNCATE)`；`vite.config.ts` 将 `node:sqlite` 纳入主进程 `external`。
+- **破坏性崩溃与全仓回归验证**：新增 `__tests__/unit/database-crash-and-backup.test.ts` 验证子进程写入中途 `SIGKILL` 强杀重启恢复、损坏文件保留现场与 WAL 活跃热备；全仓 318 个单测套件（2,079 项）、双进程 `tsc`、`npm run build` 全绿通过。
+
+前端状态解耦与 `App.tsx` 架构治理全三批收口（2026-12-04）：
+- **领域 Store 与纯编排服务分层落地**（[frontend-state-architecture-v1.md](./requirements/frontend-state-architecture-v1.md)）：新增唯一轻量依赖 `zustand`；落地 `src/stores/chat-turn-store.ts`（纯函数流式 reducer `reduceAgentStreamEvent` 与唯一重置原语 `resetChatTurnState`）、`src/services/chat-send-service.ts`（`prepareAttachmentFiles` / `buildUserMessageContent` / `executeChatTurn`）、`src/stores/session-store.ts`（会话创建/切换/删除统一调用 `resetChatTurnState` 根治跨会话残影）、`src/stores/companion-store.ts` 与 `src/services/companion-ipc-bridge.ts`（水合与 10+ 条 `companion.on*` 监听通过 `getState()` 读实时上下文彻底消灭 Stale Closure）；`src/App.tsx` 从 **3,097 行 → 2,636 行**、`useState` **87 → 58**、`electronAPI` 直接引用 **74 → 49**、内联流式 reducer 与 `companion.on*` 订阅清零，并在 `architecture-boundaries.test.ts` 固化前端架构门禁（纳入 `npm run arch:check`）。
+
 后端 P0 执行权限单源化与子 Agent 隔离治理（2026-12-04）：
 - **4 项 P0 安全边界修复与反例回归**（[agent-permission-and-subagent-isolation-v1.md](./requirements/agent-permission-and-subagent-isolation-v1.md)）：`agent/loop.ts` 在 `needsConfirm && !confirmTool` 时改为 Fail-Closed 直接拒绝并计数，同时在执行期复验 `toolContext.readOnly` 动态元数据并将本次有效 `executionMode` / `sandboxMode` 注入 `executionToolContext`；`agent/subagent.ts` 仅允许 `isReadOnly === true` 工具进入只读子 Agent；`agent/subagent-registry.ts` 与 `continue-task.ts` 强制校验 `continueSubAgent` 调用方 `sessionId` 归属并按只降不升收敛权限；`sandbox/effective-sandbox.ts` 新增 `resolveToolSandboxMode(ctx)`，并将 `tools/registry.ts` 及 8 个内置工具全部收敛至 `ToolContext` 单一沙箱事实源；新增 `error` 级 AST 门禁 `no-global-sandbox-in-tools.yml`。
 

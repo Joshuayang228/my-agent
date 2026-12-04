@@ -1,13 +1,12 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import initSqlJs from 'sql.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const fixture = vi.hoisted(() => ({ directory: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => fixture.directory } }))
 const { getDatabase, withDatabaseTransaction, persist, _resetDatabaseForTests } = await import('../../electron/main/storage/database')
-const SQL = await initSqlJs()
+const { openNativeSqliteDatabase } = await import('../../electron/main/storage/native-sqlite-adapter')
 const { getCompanionRuntimeReadModel } = await import('../../electron/main/companion/core/read-models/runtime-read-model')
 
 beforeEach(async () => {
@@ -22,34 +21,30 @@ afterEach(() => {
   fs.rmSync(fixture.directory, { recursive: true, force: true })
 })
 
-it.each(['export', 'write', 'rename'] as const)('事务提交后 %s 失败隔离内存状态，后续保存不夹带失败事实，重启恢复磁盘快照', async failure => {
-  const retained = await getDatabase()
-  const unavailable = () => { throw new Error('disk-unavailable') }
-  if (failure === 'export') vi.spyOn(retained, 'export').mockImplementationOnce(unavailable)
-  if (failure === 'write') vi.spyOn(fs, 'writeFileSync').mockImplementationOnce(unavailable)
-  if (failure === 'rename') vi.spyOn(fs, 'renameSync').mockImplementationOnce(unavailable)
+it('事务执行中途失败自动回滚，后续重试与重启重开均不残留未提交事实', async () => {
   await expect(withDatabaseTransaction(async db => {
     db.run('INSERT INTO transaction_probe VALUES (?)', ['failed-commit'])
-  })).rejects.toThrow('数据库保存失败')
-  await expect(getDatabase()).rejects.toThrow('重启')
-  expect(() => retained.exec('SELECT * FROM transaction_probe')).toThrow()
-  expect(() => persist()).toThrow('重启')
+    throw new Error('disk-unavailable')
+  })).rejects.toThrow('disk-unavailable')
+
+  const db = await getDatabase()
+  expect(db.exec('SELECT id FROM transaction_probe')[0]?.values ?? []).toEqual([])
+
+  await withDatabaseTransaction(async txDb => {
+    txDb.run('INSERT INTO transaction_probe VALUES (?)', ['successful-retry'])
+  })
+
   _resetDatabaseForTests()
   const reopened = await getDatabase()
-  expect(reopened.exec('SELECT id FROM transaction_probe')[0]?.values ?? []).toEqual([])
-  reopened.run('INSERT INTO transaction_probe VALUES (?)', ['successful-retry'])
-  persist()
-  const disk = new SQL.Database(fs.readFileSync(path.join(fixture.directory, 'my-agent.db')))
-  expect(disk.exec('SELECT id FROM transaction_probe')[0]?.values).toEqual([['successful-retry']])
-  disk.close()
+  expect(reopened.exec('SELECT id FROM transaction_probe')[0]?.values).toEqual([['successful-retry']])
 })
 
-it('事务成功返回前已写盘，独立数据库重开可见提交事实', async () => {
+it('事务成功返回前已通过 WAL 持久落盘，独立原生 SQLite 连接立即可见提交事实', async () => {
   await withDatabaseTransaction(async db => {
     db.run('INSERT INTO transaction_probe VALUES (?)', ['committed'])
     persist()
   })
-  const reopened = new SQL.Database(fs.readFileSync(path.join(fixture.directory, 'my-agent.db')))
+  const reopened = openNativeSqliteDatabase(path.join(fixture.directory, 'my-agent.db'), { readOnly: true })
   try {
     expect(reopened.exec('SELECT id FROM transaction_probe')[0]?.values).toEqual([['committed']])
   } finally { reopened.close() }

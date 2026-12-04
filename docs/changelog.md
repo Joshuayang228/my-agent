@@ -1,5 +1,9 @@
 # 变更日志
 
+2026-12-04 原生 SQLite（`node:sqlite` + WAL）存储引擎迁移与数据安全基线落地：新增 `native-sqlite-adapter.ts` 将主进程数据库从 `sql.js` WASM 内存库切换至 Electron 42 内置 `node:sqlite` 磁盘引擎（`WAL` + `synchronous=FULL` + `foreign_keys=ON` + `busy_timeout=5000`），彻底告别全量 `export()` 写盘；落地 Schema 升级前自动热备、启动损坏库保留现场绝不静默删库重建、`backupDatabaseToFile` 在线一致性热备（优先原生 `backup()`，回退 `VACUUM INTO`）与 Vite 主进程 `node:sqlite` external 配置。
+
+2026-12-04 前端状态解耦与 `App.tsx` 架构治理：引入 `zustand`，新增 `src/stores/{chat-turn-store,session-store,companion-store}.ts` 与 `src/services/{chat-send-service,companion-ipc-bridge}.ts`，将按 `sessionId` 隔离的流式回合状态机、发送与附件编排、会话统一重置及 10+ 条 `companion.on*` 全局监听迁出 `src/App.tsx`（3,097 → 2,636 行、`useState` 87 → 58、`electronAPI` 74 → 49），并在 `architecture-boundaries.test.ts` 固化前端架构防回流门禁。
+
 2026-12-04 后端 P0 执行权限单源化与子 Agent 隔离治理：修复 `agent/loop.ts` 缺少 `confirmTool` 时 Fail-Open 跳过审批与只读执行期漏复验动态元数据的安全漏洞；`agent/subagent.ts` 只读子 Agent 改为严格 `isReadOnly === true` 白名单；`agent/subagent-registry.ts` 强制 `continueSubAgent` 校验调用方 `sessionId` 归属并按只降不升收敛权限；`tools/registry.ts` 与 8 个内置文件/命令/生图工具统一改用 `resolveToolSandboxMode(ctx)`，消除工具绕过 `ToolContext` 读取宽松全局 Settings 的双事实源问题，并新增 `error` 级 AST 门禁 `no-global-sandbox-in-tools.yml`。
 
 2026-12-04 人物世界带图管线收口、前端五层自动抓虫防线与备份导入原子性修复：统一 `wear-state` 当前穿着读模型并升级 `image-gen-prep.ts` 支持 `visual-overrides` 头像、运行时 `home` 资产与 `hangout` 同框配角垫图；补齐 `companion:asset-updated` / `visuals-updated` / `moment-updated` 实时广播与前端即时刷新；`companion_take_photo` 省略路径默认写入 `userData/companion-media/images/` 并支持 `targetAssetId` / `targetMomentId`、`companion_moment_media` 复合主键迁移、静物/房间默认分类防误垫、`visual-overrides` 多宇宙隔离、自动配图 10 分钟陈旧 `started` 释放及朋友圈单图自适应画幅不裁头；落地前端 `ast-grep` 6 规则、`frontend-property-invariants`、`ipc-contract-integrity` 与 Playwright 全页并发风暴 E2E，并修复 `App.tsx` 全局 IPC 订阅/排队发送闭包过期、`formatDebugBytes(NaN)` 与 `data-export.ts` 事务落盘前误发通知的原子性 Bug。

@@ -115,7 +115,8 @@ it('任务计划严格隔离会话，清除和重启不会读取其他会话', a
 it('计划持久化失败不会宣称创建成功，重启保留上次已提交计划', async () => {
   const context = { workdir: fixture.directory, sessionId: 'first' }
   await taskPlanTool.execute({ action: 'create', goal: 'Original', steps: '["A"]' }, context)
-  vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw new Error('disk-full') })
+  const db = await database.getDatabase()
+  db.run("CREATE TRIGGER fail_plan BEFORE INSERT ON task_plans WHEN NEW.goal = 'Failed' BEGIN SELECT RAISE(ABORT, 'disk-full'); END")
   expect(await taskPlanTool.execute({ action: 'create', goal: 'Failed', steps: '["B"]' }, context)).toContain('错误')
   database._resetDatabaseForTests()
   const result = await taskPlanTool.execute({ action: 'status' }, context)

@@ -1,22 +1,21 @@
 /**
- * SQLite 数据库（sql.js WASM）— M16 并发与数据架构
+ * 原生 SQLite 数据库（node:sqlite DatabaseSync + WAL）
  *
- * 背景：桌面端需要本地持久化，但不想引入 better-sqlite3 原生编译链。
- *       sql.js 全量在内存，每次 persist 把整库 export 写盘——无 WAL、无多写者。
+ * 背景：Electron 42 内置 Node 24（SQLite 3.53.3），直接采用磁盘 WAL 引擎替代 sql.js WASM 内存库，
+ * 消除整库常驻内存、全量 export 写盘放大及崩溃丢最后快照的风险，同时零第三方原生编译依赖。
  *
  * 意图：
- * - 提供单例 DB + 有序 schema migration
- * - persist 用「脏标记 coalesce + 原子写盘」，避免崩溃半截文件与冗余全量写
+ * - 提供单例 DB + WAL / synchronous=FULL / foreign_keys=ON / busy_timeout=5000 生产基线
+ * - 启动前完整性校验（quick_check），损坏时绝不删库重建，保留原始现场
+ * - Schema 升级前自动创建一致性在线热备，提供 backupDatabaseToFile(targetPath) 统一热备入口
  *
  * 约束：
- * - 主进程单线程：同步 persist 本身不会真正并行；coalesce 防的是「连打 persist」浪费 I/O
- * - 原子写：先写 .tmp，再 rename/replace，降低写到一半崩溃导致库损坏的概率
- * - 不跨进程共享同一 db 文件
+ * - withDatabaseTransaction 通过 AsyncLocalStorage 识别嵌套事务并串行排队独立异步事务
+ * - persist() 保留为向后兼容空操作（原生 SQLite 提交即落盘），closeDatabase() 执行 wal_checkpoint(TRUNCATE)
  *
- * 调用方：session-store / memory-store / settings-store / task-queue / approval-store
+ * 调用方：session-store / memory-store / settings-store / task-queue / approval-store / companion
  */
 
-import { createRequire } from 'node:module'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -24,31 +23,21 @@ import { app } from 'electron'
 import { createLogger, hashForLog } from '../utils/logger'
 import { createDiagnosticHistorySchema } from './diagnostic-history-schema'
 import { createProactiveEvidenceSchema } from './proactive-evidence-schema'
+import { openNativeSqliteDatabase, type NativeSqliteDatabase } from './native-sqlite-adapter'
 
 const log = createLogger('Database')
 
-// sql.js 需要通过 createRequire 加载，避免 ESM 环境下 __dirname 问题
-const require = createRequire(import.meta.url)
-const initSqlJs = require('sql.js') as typeof import('sql.js').default
-
-// 定位 WASM 文件：require.resolve('sql.js') → node_modules/sql.js/dist/sql-wasm.js
-const wasmPath = path.join(path.dirname(require.resolve('sql.js')), 'sql-wasm.wasm')
-
 type SqlJsDatabase = import('sql.js').Database
-let db: SqlJsDatabase | null = null
+let db: NativeSqliteDatabase | null = null
 let dbPath = ''
 let committedPersistenceFailure: Error | null = null
 
 /** 当前 schema 版本；每次破坏性/加列迁移 +1 */
 export const SCHEMA_VERSION = 29
 
-/** persist 是否正在写盘（同步重入 / 连打时走 dirty coalesce） */
-let persisting = false
 let transactionDepth = 0
 const transactionContext = new AsyncLocalStorage<{ active: boolean }>()
 let transactionTail: Promise<void> = Promise.resolve()
-/** 写盘期间又有人调了 persist → 结束后再写一次最新快照 */
-let persistDirty = false
 
 /** 背景：Debug 浏览不能借数据库 getter 初始化、迁移或写盘。
  * 设计意图：只提供启动流程已经打开的实例，未就绪时由诊断页显示不可用。
@@ -56,10 +45,44 @@ let persistDirty = false
  */
 export function getInitializedDatabase(): SqlJsDatabase | null { return db }
 
+/** 返回当前底层 SQLite 引擎运行信息（用于 Debug / 诊断 / 验收检查） */
+export function getDatabaseEngineInfo(): {
+  engine: 'node:sqlite'
+  sqliteVersion: string | null
+  journalMode: string | null
+  dbPath: string
+  initialized: boolean
+} {
+  if (!db) {
+    return { engine: 'node:sqlite', sqliteVersion: null, journalMode: null, dbPath, initialized: false }
+  }
+  let journalMode: string | null = null
+  try {
+    const res = db.exec('PRAGMA journal_mode;')
+    journalMode = res[0]?.values?.[0]?.[0] != null ? String(res[0].values[0][0]) : null
+  } catch { /* ignore */ }
+  return {
+    engine: 'node:sqlite',
+    sqliteVersion: db.getSqliteVersion(),
+    journalMode,
+    dbPath,
+    initialized: true,
+  }
+}
+
 /**
- * 背景：生活事实提交含多次异步存储调用，独立请求可能交错进入同一个 sql.js 实例。
- * 设计意图：用异步调用作用域识别嵌套事务，独立事务排队；提交后解除 persist 抑制再同步落盘。
- * 关键约束：事务只包含本地存储，不能等待网络或窗口；成功返回代表快照替换成功，回滚不能误伤排队请求。
+ * 在线一致性热备（优先 node:sqlite 原生 Online Backup，回退原子 VACUUM INTO）。
+ * WAL 模式下禁止直接 copyFileSync 正在写入的 .db 文件，必须经本入口生成一致快照。
+ */
+export async function backupDatabaseToFile(targetPath: string): Promise<void> {
+  const database = await getDatabase() as NativeSqliteDatabase
+  await database.backupToFile(targetPath)
+}
+
+/**
+ * 背景：生活事实提交含多次异步存储调用，独立请求可能交错进入同一个数据库连接。
+ * 设计意图：用异步调用作用域识别嵌套事务，独立事务排队；原生 SQLite + WAL + synchronous=FULL 下 COMMIT 即持久落盘。
+ * 关键约束：事务只包含本地存储，不能等待网络或窗口；回滚不能误伤排队请求。
  */
 export async function withDatabaseTransaction<T>(work: (database: SqlJsDatabase) => Promise<T>): Promise<T> {
   if (transactionContext.getStore()?.active) return work(await getDatabase())
@@ -79,20 +102,10 @@ export async function withDatabaseTransaction<T>(work: (database: SqlJsDatabase)
         database.run('COMMIT')
         committed = true
         transactionDepth = 0
-        persist()
         return result
       } catch (error) {
-        if (!committed) database.run('ROLLBACK')
-        else {
-          // SQL 已提交后无法回滚文件替换失败。关闭实例使已取得的引用也失效，
-          // 后续调用必须拒绝访问，重启只能载入最后成功快照，不能夹带失败事实。
-          committedPersistenceFailure = new Error('数据库保存失败，已停止数据库访问。请检查磁盘空间或文件占用后重启应用。')
-          db = null
-          persistDirty = false
-          try { database.close() }
-          catch { log.error('Failed to close quarantined database') }
-          log.error('Database quarantined after committed snapshot could not be saved')
-          throw committedPersistenceFailure
+        if (!committed) {
+          try { database.run('ROLLBACK') } catch { /* 已自动回滚时忽略 */ }
         }
         throw error
       } finally {
@@ -105,6 +118,32 @@ export async function withDatabaseTransaction<T>(work: (database: SqlJsDatabase)
 
 let dbInitPromise: Promise<SqlJsDatabase> | null = null
 
+const MAX_PRE_MIGRATION_BACKUPS = 5
+
+async function maybeCreatePreMigrationBackup(opened: NativeSqliteDatabase, userDataDir: string): Promise<void> {
+  const existingVersion = getSchemaVersion(opened)
+  if (existingVersion <= 0 || existingVersion >= SCHEMA_VERSION) return
+  const backupDir = path.join(userDataDir, 'backups')
+  const backupName = `pre-migration-v${existingVersion}-to-v${SCHEMA_VERSION}-${Date.now()}.db`
+  const backupPath = path.join(backupDir, backupName)
+  try {
+    await opened.backupToFile(backupPath)
+    log.info('Created pre-migration backup', { fromVersion: existingVersion, toVersion: SCHEMA_VERSION })
+    // 仅保留最近 N 份升级前备份，避免长期占满磁盘
+    const files = fs.readdirSync(backupDir)
+      .filter((f) => f.startsWith('pre-migration-') && f.endsWith('.db'))
+      .sort()
+    while (files.length > MAX_PRE_MIGRATION_BACKUPS) {
+      const oldest = files.shift()!
+      try { fs.unlinkSync(path.join(backupDir, oldest)) } catch { /* ignore */ }
+    }
+  } catch (err) {
+    log.warn('Pre-migration backup failed (continuing cautiously)', {
+      errorType: err instanceof Error ? err.name : 'unknown',
+    })
+  }
+}
+
 export async function getDatabase(): Promise<SqlJsDatabase> {
   if (committedPersistenceFailure) throw committedPersistenceFailure
   while (transactionDepth > 0 && !transactionContext.getStore()?.active) {
@@ -115,31 +154,53 @@ export async function getDatabase(): Promise<SqlJsDatabase> {
   if (dbInitPromise) return dbInitPromise
 
   dbInitPromise = (async () => {
-    dbPath = path.join(app.getPath('userData'), 'my-agent.db')
-    log.info('Opening database', { pathHash: hashForLog(dbPath) })
+    const userDataDir = app.getPath('userData')
+    dbPath = path.join(userDataDir, 'my-agent.db')
+    const existed = fs.existsSync(dbPath)
+    log.info('Opening native SQLite database', { pathHash: hashForLog(dbPath), existed })
 
-    // sql.js 从 require 导入后是一个函数（default export）
-    const SQL = await initSqlJs({
-      locateFile: () => wasmPath,
-    })
+    let opened: NativeSqliteDatabase
+    try {
+      opened = openNativeSqliteDatabase(dbPath)
+    } catch (err) {
+      // 损坏保护：绝不删旧库重建空库，保留原始现场供诊断与恢复
+      log.error('Failed to open SQLite database (original file preserved)', {
+        pathHash: hashForLog(dbPath),
+        errorType: err instanceof Error ? err.name : 'unknown',
+      })
+      throw new Error('数据库文件打开失败，已保留原始数据现场未覆盖。请备份后修复或从历史备份恢复。')
+    }
 
-    const opened = fs.existsSync(dbPath)
-      ? (() => {
-          const fileBuffer = fs.readFileSync(dbPath)
-          log.info('Loaded existing database')
-          return new SQL.Database(fileBuffer)
-        })()
-      : (() => {
-          log.info('Created new database')
-          return new SQL.Database()
-        })()
+    if (existed) {
+      try {
+        const check = opened.integrityCheck(true)
+        if (!check.ok) {
+          opened.close()
+          log.error('Database integrity check failed (original file preserved)', {
+            pathHash: hashForLog(dbPath),
+            messagesCount: check.messages.length,
+          })
+          throw new Error('数据库完整性校验失败，已保留原始数据现场未覆盖。请勿删除数据文件，建议从备份恢复。')
+        }
+      } catch (err) {
+        try { opened.close() } catch { /* ignore */ }
+        if (err instanceof Error && err.message.includes('完整性校验失败')) throw err
+        log.error('Database integrity check threw (original file preserved)', {
+          pathHash: hashForLog(dbPath),
+          errorType: err instanceof Error ? err.name : 'unknown',
+        })
+        throw new Error('数据库完整性校验失败，已保留原始数据现场未覆盖。请勿删除数据文件，建议从备份恢复。')
+      }
+      await maybeCreatePreMigrationBackup(opened, userDataDir)
+    }
 
-    opened.run('PRAGMA foreign_keys = ON')
     initSchema(opened)
     db = opened
-    persist()
 
-    log.info('Database initialized', { schemaVersion: SCHEMA_VERSION })
+    log.info('Native SQLite database initialized', {
+      schemaVersion: SCHEMA_VERSION,
+      sqliteVersion: opened.getSqliteVersion(),
+    })
     return opened
   })()
 
@@ -790,39 +851,21 @@ export function atomicWriteFileSync(filePath: string, data: Uint8Array): void {
 }
 
 /**
- * 将内存 DB 快照落盘（G1 coalesce + G9 原子写）。
- *
- * 连打 persist 时：写盘中的调用只打脏标记，当前写完后用最新 export 再写一次，
- * 避免 N 次全量写盘，也避免「先 export 的旧快照后写覆盖新数据」（若将来改异步 I/O）。
+ * 向后兼容的持久化钩子。
+ * 原生 SQLite（WAL + synchronous=FULL）每次语句/事务提交即增量写入 WAL 并持久落盘，
+ * 不再执行整库 export() 全量写盘；保留空导出以兼容现有业务调用点。
  */
 export function persist(): void {
   if (committedPersistenceFailure) throw committedPersistenceFailure
-  if (!db || !dbPath) return
-  if (transactionDepth > 0) {
-    persistDirty = true
-    return
-  }
-
-  if (persisting) {
-    persistDirty = true
-    return
-  }
-
-  persisting = true
-  try {
-    do {
-      persistDirty = false
-      const data = db.export()
-      atomicWriteFileSync(dbPath, data)
-    } while (persistDirty)
-  } finally {
-    persisting = false
-  }
 }
 
 export function closeDatabase(): void {
   if (db) {
-    persist()
+    try {
+      db.checkpoint('TRUNCATE')
+    } catch {
+      log.warn('WAL checkpoint on close skipped')
+    }
     db.close()
     db = null
     log.info('Database closed')
@@ -833,13 +876,14 @@ export function closeDatabase(): void {
 export function _resetDatabaseForTests(): void {
   if (db) {
     try {
+      db.checkpoint('TRUNCATE')
+    } catch { /* ignore */ }
+    try {
       db.close()
     } catch { /* ignore */ }
   }
   db = null
   dbPath = ''
-  persisting = false
-  persistDirty = false
   transactionDepth = 0
   transactionTail = Promise.resolve()
   committedPersistenceFailure = null

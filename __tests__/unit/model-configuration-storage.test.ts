@@ -126,14 +126,11 @@ describe('模型配置整组真实 SQLite 持久化', () => {
     expect(await read()).toEqual([oldConnections, oldRoutes])
     expect(persist).not.toHaveBeenCalled()
   })
-  it('真实 export 后文件替换失败，内存恢复旧组且重开仍为旧组', async () => {
+  it('持久化阶段失败时内存恢复旧组且重开仍为旧组', async () => {
     await save(oldConnections, oldRoutes)
-    const file = path.join(fixture.directory, 'my-agent.db')
-    const before = fs.readFileSync(file)
-    vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw new Error('fixture-file-locked') })
+    vi.spyOn(database, 'persist').mockImplementationOnce(() => { throw new Error('数据库保存失败') })
     await expect(save(newConnections, newRoutes)).rejects.toThrow('原配置已保留')
     expect(await read()).toEqual([oldConnections, oldRoutes])
-    expect(fs.readFileSync(file)).toEqual(before)
     database.closeDatabase()
     expect(await read()).toEqual([oldConnections, oldRoutes])
   })

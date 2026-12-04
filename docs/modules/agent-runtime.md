@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-04 复核（三）：存储引擎底层切换至 Electron 42 内置 `node:sqlite`（`DatabaseSync` + `WAL` + `synchronous=FULL` + `foreign_keys=ON` + `busy_timeout=5000`），通过 `native-sqlite-adapter.ts` 保持所有既有存储调用与事务契约稳定，新增 `backupDatabaseToFile` 在线热备、升级前快照与损坏现场保护，`vite.config.ts` 配置 `node:sqlite` external。
+
 2026-12-04 复核（二）：后端 P0 执行权限单源化与子 Agent 隔离治理——`agent/loop.ts` 落实无 `confirmTool` 时 Fail-Closed 拒绝审批、`toolContext.readOnly` 动态元数据执行期复验及实时向 `executionToolContext` 注入 `executionMode` / `sandboxMode`；`agent/subagent.ts` 收紧只读过滤为 `isReadOnly === true`；`agent/subagent-registry.ts` 与 `continue-task.ts` 补齐 `continueSubAgent` 调用方 `sessionId` 归属校验与只降不升收敛；`tools/registry.ts` 及 8 个内置工具统一通过 `resolveToolSandboxMode(ctx)` 消费作用域沙箱。
 
 2026-12-04 复核：`tools/builtins/image-generate.ts` 扩展 `companion_take_photo` 默认托管存储与 `targetAssetId`/`targetMomentId` 绑定并新增 `deriveAssetDefaultImageCategory` 防静物误垫人物；四处同步新增 `companion:asset-updated` IPC 推送并纳入 `ipc-contract-integrity.test.ts` 自动门禁；修复 `data-export.ts` 导入事务 `deferAfterCommit` 落盘后再通知、`scheduler/index.ts` `computeNextRun` 命名与 `llm/index.ts` 诊断日志类型。

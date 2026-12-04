@@ -1,11 +1,14 @@
 import { buildImageDraftPrompt, buildWorldAssetImageDraftPrompt } from './shared/request-draft-prompts'
+import { useChatTurnStore } from './stores/chat-turn-store'
+import { useSessionStore } from './stores/session-store'
+import { useCompanionStore } from './stores/companion-store'
+import { buildUserMessageContent, executeChatTurn, prepareAttachmentFiles } from './services/chat-send-service'
+import { hydrateCompanionState, mountCompanionIpcBridge } from './services/companion-ipc-bridge'
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import type {
   ChatMessage,
-  AgentStreamEvent,
   ImageAttachment,
-  MemoryCitation,
   BackgroundTaskInfo,
   SkillInfo,
   LLMCallSummary,
@@ -49,7 +52,6 @@ import { PermissionConfirmCard } from './components/chat/PermissionConfirmCard'
 import { ChatWelcome } from './components/chat/ChatWelcome'
 import { ChatComposer } from './components/chat/ChatComposer'
 import { ChatAnnotationChip } from './components/chat/ChatAnnotationChip'
-import { formatAnnotationQueueForChat } from './components/chat/right-dock/preview/annotation-format'
 import {
   clearWorkspaceAnnotations,
   subscribeInsertAnnotationRef,
@@ -74,19 +76,12 @@ import {
   Search, PanelLeftOpen, File,
 } from 'lucide-react'
 import { buildColdStartCopy } from './shared/companion-presence'
-import { formatCompanionErrorBubble } from './shared/companion-error-voice'
 import {
   ReasoningCallback,
   ToolCallbackList,
   FileArtifactCards,
   ContentCallbackCue,
   contentPhase,
-  applyReasoningEvent,
-  applyContentEvent,
-  applyToolEvent,
-  appendToolResultMessage,
-  resetReasoning,
-  completeReasoning,
   findLiveToolHostId,
   resolveToolsForAssistant,
   extractWrittenFileArtifacts,
@@ -160,8 +155,54 @@ function groupSessionsByDate(sessions: SessionSummary[]) {
 }
 
 function App() {
-  const [sessions, setSessions] = useState<SessionSummary[]>([])
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
+  const sessions = useSessionStore((s) => s.sessions)
+  const setSessions = useSessionStore((s) => s.setSessions)
+  const activeSessionId = useSessionStore((s) => s.activeSessionId)
+  const setActiveSessionId = useSessionStore((s) => s.setActiveSessionId)
+  const pinnedIds = useSessionStore((s) => s.pinnedIds)
+  const setPinnedIds = useSessionStore((s) => s.setPinnedIds)
+  const sessionPreviews = useSessionStore((s) => s.sessionPreviews)
+  const setSessionPreviews = useSessionStore((s) => s.setSessionPreviews)
+
+  const messages = useChatTurnStore((s) => s.messages)
+  const setMessages = useChatTurnStore((s) => s.setMessages)
+  const isStreaming = useChatTurnStore((s) => s.isStreaming)
+  const setIsStreaming = useChatTurnStore((s) => s.setIsStreaming)
+  const activeTools = useChatTurnStore((s) => s.activeTools)
+  const setActiveTools = useChatTurnStore((s) => s.setActiveTools)
+  const queuedMessages = useChatTurnStore((s) => s.queuedMessages)
+  const setQueuedMessages = useChatTurnStore((s) => s.setQueuedMessages)
+  const confirmQueue = useChatTurnStore((s) => s.confirmQueue)
+  const setConfirmQueue = useChatTurnStore((s) => s.setConfirmQueue)
+  const modeChangeNotice = useChatTurnStore((s) => s.modeChangeNotice)
+  const setModeChangeNotice = useChatTurnStore((s) => s.setModeChangeNotice)
+  const reasoning = useChatTurnStore((s) => s.reasoning)
+  const setReasoning = useChatTurnStore((s) => s.setReasoning)
+  const thinkingExpanded = useChatTurnStore((s) => s.thinkingExpanded)
+  const setThinkingExpanded = useChatTurnStore((s) => s.setThinkingExpanded)
+  const usage = useChatTurnStore((s) => s.usage)
+  const setUsage = useChatTurnStore((s) => s.setUsage)
+  const eventLog = useChatTurnStore((s) => s.eventLog)
+  const setEventLog = useChatTurnStore((s) => s.setEventLog)
+  const toolCollapse = useChatTurnStore((s) => s.toolCollapse)
+  const setToolCollapse = useChatTurnStore((s) => s.setToolCollapse)
+  const bgStreamingSessionId = useChatTurnStore((s) => s.bgStreamingSessionId)
+  const setBgStreamingSessionId = useChatTurnStore((s) => s.setBgStreamingSessionId)
+
+  const activeRoleId = useCompanionStore((s) => s.activeRoleId)
+  const currentPersonaName = useCompanionStore((s) => s.currentPersonaName)
+  const companionBlurb = useCompanionStore((s) => s.companionBlurb)
+  const companionStatusSummary = useCompanionStore((s) => s.companionStatusSummary)
+  const companionStatusMetrics = useCompanionStore((s) => s.companionStatusMetrics)
+  const companionAvatar = useCompanionStore((s) => s.companionAvatar)
+  const companionBanner = useCompanionStore((s) => s.companionBanner)
+  const companionFirstContact = useCompanionStore((s) => s.companionFirstContact)
+  const protagonistNames = useCompanionStore((s) => s.protagonistNames)
+  const protagonistList = useCompanionStore((s) => s.protagonistList)
+  const roleAvatars = useCompanionStore((s) => s.roleAvatars)
+  const roleBanners = useCompanionStore((s) => s.roleBanners)
+  const unreadMomentsCount = useCompanionStore((s) => s.unreadMomentsCount)
+
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [sidebarReopenReady, setSidebarReopenReady] = useState(false)
   const sidebarShellRef = useRef<HTMLDivElement>(null)
@@ -183,9 +224,7 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [sidebarOpen])
 
-  const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
-  const [queuedMessages, setQueuedMessages] = useState<Array<{ id: string; text: string }>>([])
   const [goalMode, setGoalMode] = useState(false)
   const [slashDismissed, setSlashDismissed] = useState(false)
   const [installedSkills, setInstalledSkills] = useState<SkillInfo[]>([])
@@ -207,8 +246,6 @@ function App() {
       el.setSelectionRange(end, end)
     })
   }), [])
-  const [isStreaming, setIsStreaming] = useState(false)
-  const [activeTools, setActiveTools] = useState<ToolCallbackItem[]>([])
   const [activeView, setActiveView] = useState<ShellView>('chat')
   const settingsSaveBeforeLeave = useRef<(() => Promise<boolean>) | null>(null)
   const settingsNavigationPending = useRef(false)
@@ -223,7 +260,6 @@ function App() {
   const [chatDebugLoading, setChatDebugLoading] = useState(false)
   const settingsReturnView = useRef<ShellView>('chat')
   const [worldTab, setWorldTab] = useState<WorldTab>('moments')
-  const [unreadMomentsCount, setUnreadMomentsCount] = useState(0)
   const activeViewRef = useRef(activeView)
   activeViewRef.current = activeView
   const worldTabRef = useRef(worldTab)
@@ -238,7 +274,6 @@ function App() {
   const [developerMode, setDeveloperMode] = useState(() => import.meta.env.MODE === 'ui-e2e' || !window.electronAPI)
   const [approvalMode, setApprovalMode] = useState<ChatApprovalMode>('confirm-all')
 
-  const [modeChangeNotice, setModeChangeNotice] = useState<string | null>(null)
   const [currentProject, setCurrentProject] = useState<{ path: string; name: string } | null>(null)
   const [recentProjects, setRecentProjects] = useState<{ path: string; name: string }[]>([])
   const [projectMenuOpen, setProjectMenuOpen] = useState(false)
@@ -383,17 +418,7 @@ function App() {
     activePrimary: null,
   })
   /** 确认请求串行队列（M12-C4）：并发 tool_confirm 不得互相覆盖 */
-  const [confirmQueue, setConfirmQueue] = useState<Array<{
-    requestId: string
-    name: string
-    args: Record<string, unknown>
-  }>>([])
   const confirmDialog = confirmQueue[0] ?? null
-  const [currentPersonaName, setCurrentPersonaName] = useState('路飞')
-  const [companionBlurb, setCompanionBlurb] = useState('自由、直率、重视伙伴的冒险伙伴')
-  const [companionStatusSummary, setCompanionStatusSummary] = useState<string | undefined>()
-  const [companionStatusMetrics, setCompanionStatusMetrics] = useState<{ mood: number; energy: number; socialNeed: number; relationshipSignal: number | null; relationshipPhase: string | null } | undefined>()
-  const [companionFirstContact, setCompanionFirstContact] = useState<{ openingLine: string; quote?: string } | undefined>()
   const [latestWelcomeMoment, setLatestWelcomeMoment] = useState<{
     id: string
     text: string
@@ -403,7 +428,6 @@ function App() {
   } | null>(null)
   const [railWorldShortcuts, setRailWorldShortcuts] = useState<RailShortcutId[]>(() => loadRailWorldShortcuts())
   const [showFirstContact, setShowFirstContact] = useState(false)
-  const [activeRoleId, setActiveRoleId] = useState('luffy')
 
   useEffect(() => {
     setLatestWelcomeMoment(null)
@@ -445,11 +469,6 @@ function App() {
   }, [activeRoleId, activeView, messages.length])
   const activeRoleIdRef = useRef(activeRoleId)
   activeRoleIdRef.current = activeRoleId
-  const [companionAvatar, setCompanionAvatar] = useState<string | null>(null)
-  const [companionBanner, setCompanionBanner] = useState<string | null>(null)
-  const [roleAvatars, setRoleAvatars] = useState<Record<string, string>>({})
-  const [roleBanners, setRoleBanners] = useState<Record<string, string>>({})
-  const [protagonistList, setProtagonistList] = useState<Array<{ id: string; name: string }>>([])
   const [chatBackdropEnabled, setChatBackdropEnabled] = useState(true)
   const [chatBackdropOpacity, setChatBackdropOpacity] = useState(12)
 
@@ -468,7 +487,7 @@ function App() {
 
   useEffect(() => {
     if ((activeView === 'world' && worldTab === 'moments') || activeView === 'moments') {
-      setUnreadMomentsCount(0)
+      useCompanionStore.getState().clearUnreadMoments()
     }
     if (activeView === 'chat') {
       void refreshAvailableChatModels()
@@ -483,21 +502,11 @@ function App() {
       }).catch(() => {})
     }
   }, [activeView, worldTab, refreshAvailableChatModels])
-  const [protagonistNames, setProtagonistNames] = useState<Record<string, string>>({ luffy: '路飞' })
-  const [reasoning, setReasoning] = useState<ReasoningCallbackState>(() => resetReasoning())
-  const [thinkingExpanded, setThinkingExpanded] = useState(false)
-  const [usage, setUsage] = useState<UsageInfo | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   // showMemoryPanel / showSkillsPanel / DevPanel 已合并为 activeView
-  const [eventLog, setEventLog] = useState<Array<{ time: number; type: string; detail: string }>>([])
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; sessionId: string } | null>(null)
-  const [pinnedIds, setPinnedIds] = useState<string[]>([])
-  /** 会话列表摘要（打开过的会话缓存最后一条可见消息） */
-  const [sessionPreviews, setSessionPreviews] = useState<Record<string, string>>({})
-  /** 工具卡折叠态（callId → collapsed）；未记录则 running/pending 展开、完成折叠 */
-  const [toolCollapse, setToolCollapse] = useState<Record<string, boolean>>({})
   /** 多轮任务过程展开态（finalMsg.id → expanded）；跑完默认收起只留最后一轮输出 */
   const [expandedProcessRuns, setExpandedProcessRuns] = useState<Record<string, boolean>>({})
   const [searchOpen, setSearchOpen] = useState(false)
@@ -569,14 +578,10 @@ function App() {
   const [mentionAnchor, setMentionAnchor] = useState({ top: 0, left: 0 })
   const [mentionStartPos, setMentionStartPos] = useState(-1)
   const [mentionedFiles, setMentionedFiles] = useState<Array<{ name: string; path: string }>>([])
-  const [bgStreamingSessionId, setBgStreamingSessionId] = useState<string | null>(null)
   const [activeBgTaskCount, setActiveBgTaskCount] = useState(0)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const chatContainerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const streamingSessionRef = useRef<string | null>(null)
-  /** 本轮记忆引用芯片（done 后 session.reload 会丢本地字段，用 ref 补回） */
-  const turnCitationsRef = useRef<MemoryCitation[]>([])
   const sessionsRef = useRef<SessionSummary[]>([])
   const activeSessionIdRef = useRef<string | null>(null)
   const { toast } = useToast()
@@ -642,7 +647,7 @@ function App() {
 
   useEffect(() => {
     if (!window.electronAPI) return
-    void loadSessions().catch(() => {})
+    void useSessionStore.getState().loadSessions().catch(() => {})
     void window.electronAPI.settings.get().then((s) => {
       setCurrentModel(s.llmEffectiveModel || '')
       setActiveAppShortcuts(parseCustomShortcuts(s.customShortcuts))
@@ -661,246 +666,47 @@ function App() {
         })
       }
     }).catch(() => {})
-    void window.electronAPI.companion.getActive().then((p) => {
-      if (p?.name) setCurrentPersonaName(p.name)
-      if (p?.description) setCompanionBlurb(p.description)
-      setCompanionStatusSummary(p?.statusSummary)
-      setCompanionStatusMetrics(p?.statusMetrics)
-      if (p?.id) setActiveRoleId(p.id)
-      if (p?.avatarDataUrl) {
-        setCompanionAvatar(p.avatarDataUrl)
-        if (p.id) setRoleAvatars(prev => ({ ...prev, [p.id]: p.avatarDataUrl! }))
-      }
-      if (p?.bannerDataUrl) {
-        setCompanionBanner(p.bannerDataUrl)
-        if (p.id) setRoleBanners(prev => ({ ...prev, [p.id]: p.bannerDataUrl! }))
-      }
-      setCompanionFirstContact(p?.firstContact ? { openingLine: p.firstContact.openingLine, quote: p.firstContact.quote } : undefined)
-    }).catch(() => {})
-    void window.electronAPI.companion.listProtagonists().then((list) => {
-      const map: Record<string, string> = {}
-      const avatars: Record<string, string> = {}
-      const banners: Record<string, string> = {}
-      for (const p of list) {
-        map[p.id] = p.name
-        if (p.avatarDataUrl) avatars[p.id] = p.avatarDataUrl
-        if (p.bannerDataUrl) banners[p.id] = p.bannerDataUrl
-      }
-      setProtagonistNames((prev) => ({ ...prev, ...map }))
-      setProtagonistList(list.map((p) => ({ id: p.id, name: p.name })))
-      setRoleAvatars((prev) => ({ ...prev, ...avatars }))
-      setRoleBanners((prev) => ({ ...prev, ...banners }))
-    })
-    window.electronAPI.companion.getRoster?.().then((data) => {
-      const map: Record<string, string> = {}
-      for (const c of data.cast) {
-        map[c.id] = c.name
-        // 异步预热名册角色的头像与横幅
-        void window.electronAPI.companion.getRoleVisuals?.(c.id).then(visuals => {
-          if (visuals?.avatarDataUrl) setRoleAvatars(prev => ({ ...prev, [c.id]: visuals.avatarDataUrl! }))
-          if (visuals?.bannerDataUrl) setRoleBanners(prev => ({ ...prev, [c.id]: visuals.bannerDataUrl! }))
-        }).catch(() => {})
-      }
-      setProtagonistNames((prev) => ({ ...prev, ...map }))
-    }).catch(() => { /* 旧 preload 无 getRoster */ })
+    hydrateCompanionState()
     void window.electronAPI.project.get().then((p) => {
       if (p) setCurrentProject(p)
     }).catch(() => {})
-    const unsub = window.electronAPI.companion.onRoleChanged?.((payload) => {
-      void window.electronAPI.companion.getActive().then((p) => {
-        if (p?.name) setCurrentPersonaName(p.name)
-        if (p?.description) setCompanionBlurb(p.description)
-        setCompanionStatusSummary(p?.statusSummary)
-        setCompanionStatusMetrics(p?.statusMetrics)
-        if (p?.id) setActiveRoleId(p.id)
-        if (p?.avatarDataUrl) {
-          setCompanionAvatar(p.avatarDataUrl)
-          if (p.id) setRoleAvatars(prev => ({ ...prev, [p.id]: p.avatarDataUrl! }))
+    return mountCompanionIpcBridge({
+      toast,
+      isViewingMoments: () => (activeViewRef.current === 'world' && worldTabRef.current === 'moments') || activeViewRef.current === 'moments',
+      navigateToChat: () => setActiveView('chat'),
+      navigateToWorld: (tab) => {
+        setActiveView('world')
+        setWorldTab(tab)
+      },
+      onRoleSwitched: (payload) => {
+        const sid = useSessionStore.getState().activeSessionId
+        const sess = sid ? useSessionStore.getState().sessions.find((s) => s.id === sid) : undefined
+        if (sess?.roleId && sess.roleId !== payload.roleId && sess.sessionKind !== 'summon') {
+          toast('主角已切换。当前会话仍绑定旧主角，请新建对话开始新关系。', 'info')
         }
-        if (p?.bannerDataUrl) {
-          setCompanionBanner(p.bannerDataUrl)
-          if (p.id) setRoleBanners(prev => ({ ...prev, [p.id]: p.bannerDataUrl! }))
-        }
-        setCompanionFirstContact(p?.firstContact ? { openingLine: p.firstContact.openingLine, quote: p.firstContact.quote } : undefined)
-      })
-      const sid = activeSessionIdRef.current
-      const sess = sid ? sessionsRef.current.find((s) => s.id === sid) : undefined
-      if (sess?.roleId && sess.roleId !== payload.roleId && sess.sessionKind !== 'summon') {
-        toast('主角已切换。当前会话仍绑定旧主角，请新建对话开始新关系。', 'info')
-      }
+      },
     })
-    const unsubVisuals = window.electronAPI.companion.onVisualsUpdated?.((visuals) => {
-      if (visuals.avatarDataUrl) {
-        setRoleAvatars((prev) => ({ ...prev, [visuals.roleId]: visuals.avatarDataUrl! }))
-        if (visuals.roleId === activeRoleIdRef.current) setCompanionAvatar(visuals.avatarDataUrl)
-      }
-      if (visuals.bannerDataUrl) {
-        setRoleBanners((prev) => ({ ...prev, [visuals.roleId]: visuals.bannerDataUrl! }))
-        if (visuals.roleId === activeRoleIdRef.current) setCompanionBanner(visuals.bannerDataUrl)
-      }
-    })
-    const unsubMilestone = window.electronAPI.companion.onMilestone?.((payload) => {
-      if (payload.toast) toast(payload.toast, 'info')
-    })
-    const unsubMomentTip = window.electronAPI.companion.onMomentTip?.((payload) => {
-      if (payload.toast) {
-        if (!((activeViewRef.current === 'world' && worldTabRef.current === 'moments') || activeViewRef.current === 'moments')) {
-          setUnreadMomentsCount((c) => c + (payload.published || 1))
-        }
-        toast(payload.toast, 'info', {
-          onClick: () => {
-            setActiveView('world')
-            setWorldTab('moments')
-          },
-        })
-      }
-    })
-    const unsubMomentUpdated = window.electronAPI.companion.onMomentUpdated?.((payload) => {
-      if (payload.reply) {
-        if (!((activeViewRef.current === 'world' && worldTabRef.current === 'moments') || activeViewRef.current === 'moments')) {
-          setUnreadMomentsCount((c) => c + 1)
-        }
-        toast(`${payload.reply.actorName} 回复了评论：“${payload.reply.text}”`, 'info', {
-          onClick: () => {
-            setActiveView('world')
-            setWorldTab('moments')
-          },
-        })
-      }
-    })
-    const unsubLifeResonance = window.electronAPI.companion.onLifeResonanceCreated?.((payload) => {
-      if (payload.message) {
-        toast(payload.message, 'info', {
-          onClick: () => {
-            setActiveView('world')
-            if (payload.resonance.kind === 'culture_wish') {
-              setWorldTab('culture')
-            }
-          },
-        })
-      }
-    })
-    const unsubResonanceCompleted = window.electronAPI.companion.onResonanceCompleted?.((payload) => {
-      if (payload.message) {
-        toast(payload.message, 'info', {
-          onClick: () => {
-            setActiveView('world')
-            setWorldTab('culture')
-          },
-        })
-      }
-    })
-    const unsubGreeting = window.electronAPI.companion.onProactiveGreeting?.((payload) => {
-      if (payload.toast) {
-        toast(payload.toast, 'info', {
-          onPresented: () => {
-            void window.electronAPI.companion.acknowledgeProactiveGreeting?.({ attemptId: payload.attemptId, receiptToken: payload.receiptToken })
-              .catch(() => console.warn('[Companion] 问候呈现记录未保存'))
-          },
-          onClick: () => {
-            if (payload.sessionId) {
-              setActiveView('chat')
-              void switchSession(payload.sessionId)
-            }
-          },
-        })
-        if (payload.sessionId && activeSessionIdRef.current === payload.sessionId) {
-          void window.electronAPI.session.get(payload.sessionId).then((s) => {
-            if (s && activeSessionIdRef.current === payload.sessionId) setMessages(s.messages)
-          })
-        }
-      }
-    })
-    const unsubSpontaneousImpulse = window.electronAPI.companion.onSpontaneousImpulse?.((payload) => {
-      if (payload.toastMessage) {
-        toast(payload.toastMessage, 'info', {
-          onClick: () => {
-            if (payload.sessionId) {
-              setActiveView('chat')
-              void switchSession(payload.sessionId)
-            }
-          },
-        })
-      }
-      if (payload.sessionId && activeSessionIdRef.current === payload.sessionId) {
-        void window.electronAPI.session.get(payload.sessionId).then((s) => {
-          if (s && activeSessionIdRef.current === payload.sessionId) setMessages(s.messages)
-        })
-      }
-    })
-    const unsubKeepsakeGifted = window.electronAPI.companion.onKeepsakeGifted?.((payload) => {
-      if (payload.toastTitle) {
-        toast(`🎁 ${payload.toastTitle}：${payload.keepsake.name}`, 'info', {
-          onClick: () => {
-            setActiveView('world')
-            setWorldTab('keepsakes')
-          },
-        })
-      }
-    })
-    return () => {
-      unsub?.()
-      unsubVisuals?.()
-      unsubMilestone?.()
-      unsubMomentTip?.()
-      unsubMomentUpdated?.()
-      unsubLifeResonance?.()
-      unsubResonanceCompleted?.()
-      unsubGreeting?.()
-      unsubSpontaneousImpulse?.()
-      unsubKeepsakeGifted?.()
-    }
-  }, [toast])
+  }, [toast, setPinnedIds])
 
-  const loadSessions = async () => {
-    if (!window.electronAPI) return
-    const list = await window.electronAPI.session.list()
-    setSessions(list)
-  }
+  const loadSessions = useCallback(async () => {
+    await useSessionStore.getState().loadSessions()
+  }, [])
 
-  const createNewSession = () => {
-    // 背景：点击「+ 新对话」或按 Ctrl+N 仅切回空白草稿态，不在用户发送首条消息前落盘空会话，避免历史列表堆积大量空「新对话」。
-    // 设计意图：复用 sendMessage() 在 activeSessionId === null 时的懒创建路径，把会话持久化推迟到首条提示词发出时。
-    // 关键约束：切回草稿态必须清空当前流式指针、消息与工具态并聚焦输入框；禁止在此调用 session.create()。
+  const resetLocalSessionDraft = useCallback(() => {
     autoOpenedArtifactsRef.current.clear()
     manualAbortRef.current = false
-    setQueuedMessages([])
     setGoalMode(false)
-    streamingSessionRef.current = null
-    setActiveSessionId(null)
-    setMessages([])
-    setActiveTools([])
-    setEventLog([])
     setInput('')
-    setIsStreaming(false)
-    setReasoning(resetReasoning())
-    setUsage(null)
-    setToolCollapse({})
+  }, [])
+
+  const createNewSession = useCallback(() => {
+    useSessionStore.getState().createNewSession({ onReset: resetLocalSessionDraft })
     requestAnimationFrame(() => inputRef.current?.focus())
-  }
+  }, [resetLocalSessionDraft])
 
-  const switchSession = async (sessionId: string) => {
-    if (sessionId === activeSessionId) return
-    autoOpenedArtifactsRef.current.clear()
-    manualAbortRef.current = false
-    setQueuedMessages([])
-    setGoalMode(false)
-    streamingSessionRef.current = null
-    setActiveSessionId(sessionId)
-    setMessages([])
-    setActiveTools([])
-    setEventLog([])
-    setInput('')
-    setIsStreaming(false)
-    setReasoning(resetReasoning())
-    setUsage(null)
-    setToolCollapse({})
-
-    const session = await window.electronAPI.session.get(sessionId)
-    if (session && activeSessionIdRef.current === sessionId) {
-      setMessages(session.messages)
-    }
-  }
+  const switchSession = useCallback(async (sessionId: string) => {
+    await useSessionStore.getState().switchSession(sessionId, { onReset: resetLocalSessionDraft })
+  }, [resetLocalSessionDraft])
 
   const openSummonSession = async (sessionId: string) => {
     await loadSessions()
@@ -909,22 +715,7 @@ function App() {
   }
 
   const deleteSession = async (sessionId: string) => {
-    await window.electronAPI.session.delete(sessionId)
-    if (activeSessionId === sessionId) {
-      autoOpenedArtifactsRef.current.clear()
-      manualAbortRef.current = false
-      setQueuedMessages([])
-      setGoalMode(false)
-      streamingSessionRef.current = null
-      setActiveSessionId(null)
-      setMessages([])
-      setActiveTools([])
-      setIsStreaming(false)
-      setReasoning(resetReasoning())
-      setUsage(null)
-      setToolCollapse({})
-    }
-    await loadSessions()
+    await useSessionStore.getState().deleteSession(sessionId, { onReset: resetLocalSessionDraft })
   }
 
   const commitRename = async () => {
@@ -955,19 +746,7 @@ function App() {
     settingsReturnView.current = 'chat'
     setSettingsEntry('default')
     if (window.electronAPI) {
-      void window.electronAPI.companion.getActive().then((p) => {
-        if (p?.name) setCurrentPersonaName(p.name)
-        if (p?.description) setCompanionBlurb(p.description)
-        setCompanionStatusSummary(p?.statusSummary)
-        setCompanionStatusMetrics(p?.statusMetrics)
-        if (p?.id) setActiveRoleId(p.id)
-        setCompanionFirstContact(p?.firstContact ? { openingLine: p.firstContact.openingLine, quote: p.firstContact.quote } : undefined)
-      }).catch(() => {})
-      void window.electronAPI.companion.listProtagonists().then((list) => {
-        const map: Record<string, string> = {}
-        for (const p of list) map[p.id] = p.name
-        setProtagonistNames(map)
-      }).catch(() => {})
+      hydrateCompanionState()
       void window.electronAPI.settings.get().then((s) => {
         setCurrentModel(s.llmEffectiveModel || '')
         if (s.executionMode) setApprovalMode(s.executionMode as ChatApprovalMode)
@@ -1206,91 +985,11 @@ function App() {
     setSessionPreviews((prev) =>
       prev[activeSessionId] === preview ? prev : { ...prev, [activeSessionId]: preview },
     )
-  }, [messages, activeSessionId])
+  }, [messages, activeSessionId, setSessionPreviews])
 
-  const handleEvent = useCallback((ev: AgentStreamEvent) => {
-    const detail = ev.type === 'text' ? ev.content.slice(0, 80)
-      : ev.type === 'tool_start' ? `${ev.name}(${JSON.stringify(ev.args).slice(0, 60)})`
-      : ev.type === 'tool_end' ? `${ev.name} → ${ev.isError ? 'ERR' : 'OK'}`
-      : ev.type === 'error' ? ev.message
-      : ev.type === 'process' ? ev.message
-      : ev.type === 'execution_mode_changed' ? `${ev.mode}: ${ev.reason}`
-      : ev.type === 'compact' ? `${ev.level} ${ev.preTokens}→${ev.postTokens}t [${ev.trigger}${ev.usedLLM ? ' LLM' : ''}]`
-      : ev.type === 'usage' ? `in:${ev.promptTokens} out:${ev.completionTokens}`
-      : ev.type === 'thinking' ? ev.content.slice(0, 80)
-      : ev.type === 'memory_citations' ? `${ev.items.length} refs`
-      : ''
-    setEventLog(prev => [...prev.slice(-500), { time: Date.now(), type: ev.type, detail }])
-
-    // reasoning / content / tool 三通道（对照灵犀 Callback 组件化）
-    if (ev.type === 'thinking') {
-      setReasoning((prev) => applyReasoningEvent(prev, ev) ?? prev)
-      return
-    }
-
-    if (ev.type === 'memory_citations' || ev.type === 'text' || ev.type === 'tool_calls') {
-      if (ev.type === 'memory_citations') turnCitationsRef.current = ev.items
-      setMessages((prev) =>
-        applyContentEvent(prev, ev, { genId, citations: turnCitationsRef.current }) ?? prev,
-      )
-      return
-    }
-
-    if (ev.type === 'tool_call_delta' || ev.type === 'tool_start' || ev.type === 'tool_end') {
-      setActiveTools(
-        (prev) =>
-          applyToolEvent(prev, ev, { keepExpanded: false }) ?? prev,
-      )
-      if (ev.type === 'tool_end') {
-        setMessages((prev) => appendToolResultMessage(prev, ev))
-      }
-      return
-    }
-
-    switch (ev.type) {
-      case 'usage':
-        setUsage({ promptTokens: ev.promptTokens, completionTokens: ev.completionTokens })
-        break
-
-      case 'error': {
-        const presentation = formatCompanionErrorBubble({
-          code: ev.code,
-          message: ev.message,
-          roleId: activeRoleIdRef.current,
-        })
-        setMessages((prev) => {
-          const last = prev[prev.length - 1]
-          if (last?.role === 'assistant' && !last.content) {
-            return [...prev.slice(0, -1), { ...last, content: presentation.displayMarkdown }]
-          }
-          return [...prev, { id: genId(), role: 'assistant', content: presentation.displayMarkdown, timestamp: Date.now() }]
-        })
-        if (presentation.noticeText) {
-          setModeChangeNotice(presentation.noticeText)
-        }
-        setReasoning((prev) => completeReasoning(prev))
-        break
-      }
-
-      case 'execution_mode_changed':
-        setApprovalMode(ev.mode)
-        setModeChangeNotice(ev.reason)
-        toast(ev.reason, 'warning')
-        break
-
-      case 'process':
-        setModeChangeNotice(ev.message)
-        break
-
-      case 'done':
-        // 工具卡属于当前流式回合；详细调用记录统一在全页 Debug 中查看。
-        setActiveTools([])
-        setReasoning((prev) => completeReasoning(prev))
-        break
-
-      case 'compact':
-        break
-    }
+  const handleExecutionModeChanged = useCallback((mode: string, reason: string) => {
+    setApprovalMode(mode as ChatApprovalMode)
+    toast(reason, 'warning')
   }, [toast])
 
   const speakText = useCallback((text: string) => {
@@ -1402,63 +1101,16 @@ function App() {
     manualAbortRef.current = false
     const effectiveGoalMode = sendOpts?.goalMode ?? goalMode
 
-    let sid = activeSessionId
-    if (!sid) {
-      const session = await window.electronAPI.session.create()
-      sid = session.id
-      setActiveSessionId(sid)
-      // 乐观置顶新会话：listSessions() 过滤 0 消息记录，此时 chat.send 尚未写库，
-      // 先插占位摘要保证侧栏立即反馈，回合结束后由 finally 中的 loadSessions() 同步权威标题与计数。
-      const now = Date.now()
-      const previewTitle = (text || '新对话').slice(0, 30)
-      setSessions((prev) => [
-        {
-          id: session.id,
-          title: previewTitle,
-          createdAt: session.createdAt ?? now,
-          updatedAt: now,
-          messageCount: 1,
-          roleId: session.roleId ?? activeRoleId,
-          sessionKind: session.sessionKind === 'summon' ? 'summon' : 'main',
-        },
-        ...prev.filter((item) => item.id !== session.id),
-      ])
-    }
-
-    let fullContent = text
-    if (shouldAttachAnnotations) {
-      const annotationBlock = formatAnnotationQueueForChat(pendingAnnotations)
-      fullContent = text ? `${text}\n\n${annotationBlock}` : annotationBlock
-      clearWorkspaceAnnotations()
-    }
-    if (attachedFiles.length > 0) {
-      const fileContext = attachedFiles.map(f => `--- 附件: ${f.name} ---\n${f.content}`).join('\n\n')
-      fullContent = fullContent ? `${fullContent}\n\n${fileContext}` : fileContext
-      setAttachedFiles([])
-    }
-
-    if (mentionedFiles.length > 0) {
-      const fileContents: string[] = []
-      for (const f of mentionedFiles) {
-        try {
-          const result = await window.electronAPI.project.readFile(f.path)
-          if (result.content) {
-            const truncated = result.content.length > 50000
-              ? result.content.slice(0, 50000) + '\n\n[... 文件内容已截断，共 ' + result.content.length + ' 字符 ...]'
-              : result.content
-            fileContents.push(`<file path="${f.name}">\n${truncated}\n</file>`)
-          } else if (result.error) {
-            fileContents.push(`<file path="${f.name}">\n[读取失败: ${result.error}]\n</file>`)
-          }
-        } catch {
-          fileContents.push(`<file path="${f.name}">\n[读取失败]\n</file>`)
-        }
-      }
-      if (fileContents.length > 0) {
-        fullContent = `<context>\n${fileContents.join('\n')}\n</context>\n\n${fullContent}`
-      }
-      setMentionedFiles([])
-    }
+    const fullContent = await buildUserMessageContent({
+      text,
+      annotations: shouldAttachAnnotations ? pendingAnnotations : undefined,
+      attachedFiles,
+      mentionedFiles,
+      readProjectFile: (filePath) => window.electronAPI.project.readFile(filePath),
+    })
+    if (shouldAttachAnnotations) clearWorkspaceAnnotations()
+    if (attachedFiles.length > 0) setAttachedFiles([])
+    if (mentionedFiles.length > 0) setMentionedFiles([])
 
     const userMsg: ChatMessage = {
       id: genId(),
@@ -1467,72 +1119,33 @@ function App() {
       timestamp: Date.now(),
       images: pendingImages.length > 0 ? [...pendingImages] : undefined,
     }
-
-    // 乐观更新 UI；真相源在主进程 session-store（会话 Runtime 中心化）
-    setMessages(prev => [...prev, userMsg])
     setInput('')
     setPendingImages([])
-    autoOpenedArtifactsRef.current.clear()
-    streamingSessionRef.current = sid
-    turnCitationsRef.current = []
-    setBgStreamingSessionId(sid)
-    setIsStreaming(true)
-    setActiveTools([])
-    setToolCollapse({})
-    setReasoning(resetReasoning())
-    setUsage(null)
-    setThinkingExpanded(false)
 
-    let finishEvents!: () => void
-    const eventsCompleted = new Promise<void>((resolve) => { finishEvents = resolve })
-    let turnFailed = false
-    const cleanup = window.electronAPI.chat.onEvent((ev) => {
-      const evSessionId = (ev as AgentStreamEvent & { sessionId?: string }).sessionId
-      if (evSessionId && evSessionId !== sid) return
-      if (ev.type === 'done') finishEvents()
-      if (streamingSessionRef.current !== sid) return
-      if (ev.type === 'error') turnFailed = true
-      handleEvent(ev)
+    await executeChatTurn({
+      sessionId: useSessionStore.getState().activeSessionId,
+      activeRoleId: useCompanionStore.getState().activeRoleId,
+      userMsg,
+      previewTitle: (text || '新对话').slice(0, 30),
+      goalMode: effectiveGoalMode,
+      genId,
+      onSessionCreated: (summary) => {
+        useSessionStore.getState().setActiveSessionId(summary.id)
+        useSessionStore.getState().setSessions((prev) => [summary, ...prev.filter((item) => item.id !== summary.id)])
+      },
+      onStartTurn: () => {
+        autoOpenedArtifactsRef.current.clear()
+      },
+      onExecutionModeChanged: handleExecutionModeChanged,
+      onReloadSessions: loadSessions,
+      api: {
+        createSession: () => window.electronAPI.session.create(),
+        getSession: (sid) => window.electronAPI.session.get(sid),
+        sendChat: (sid, msg, opts) => window.electronAPI.chat.send(sid, msg, opts),
+        onChatEvent: (cb) => window.electronAPI.chat.onEvent(cb),
+        onConfirmRequest: (cb) => window.electronAPI.chat.onConfirmRequest(cb),
+      },
     })
-
-    const cleanupConfirm = window.electronAPI.chat.onConfirmRequest((data) => {
-      if (data.sessionId !== sid) return
-      setConfirmQueue(q => [...q, { requestId: data.requestId, name: data.name, args: data.args }])
-    })
-
-    try {
-      await window.electronAPI.chat.send(sid, userMsg, effectiveGoalMode ? { goalMode: true } : undefined)
-      // 快速拒绝时 invoke 回执先于流事件；两者都完成后才解除监听和发送锁。
-      // error 不一定写入会话库，不能用空历史覆盖；invoke 拒绝则不等待不会产生的 done。
-      await eventsCompleted
-      if (!turnFailed && streamingSessionRef.current === sid) {
-        const session = await window.electronAPI.session.get(sid)
-        if (session && streamingSessionRef.current === sid) {
-          const cites = turnCitationsRef.current
-          const msgs = session.messages.map(m => ({ ...m }))
-          for (let i = msgs.length - 1; cites.length && i >= 0; i--) {
-            if (msgs[i].role === 'assistant') {
-              msgs[i] = { ...msgs[i], memoryCitations: cites }
-              break
-            }
-          }
-          setMessages(msgs)
-        }
-      }
-    } catch {
-      if (streamingSessionRef.current === sid) {
-        handleEvent({ type: 'error', message: '发送未完成，请稍后重试。' })
-      }
-    } finally {
-      cleanup()
-      cleanupConfirm()
-      setBgStreamingSessionId((prev) => (prev === sid ? null : prev))
-      if (streamingSessionRef.current === sid) {
-        setIsStreaming(false)
-        streamingSessionRef.current = null
-      }
-      void loadSessions()
-    }
   }
 
   const sendMessageRef = useRef(sendMessage)
@@ -1543,7 +1156,7 @@ function App() {
     const [next, ...rest] = queuedMessages
     setQueuedMessages(rest)
     void sendMessageRef.current(next.text)
-  }, [isStreaming, queuedMessages])
+  }, [isStreaming, queuedMessages, setQueuedMessages])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
@@ -1584,81 +1197,12 @@ function App() {
   }
 
   const handleFileAttach = async (files: FileList | File[]) => {
-    const newFiles: Array<{ name: string; content: string }> = []
-    const newImages: ImageAttachment[] = []
-    const imageExtRe = /\.(png|jpe?g|gif|webp|bmp)$/i
-    const docExtRe = /\.(pdf|docx|xlsx|xls)$/i
-
-    const readAsDataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(String(reader.result || ''))
-      reader.onerror = () => reject(new Error('read failed'))
-      reader.readAsDataURL(file)
+    const { newImages, newFiles } = await prepareAttachmentFiles(files, {
+      parseAttachment: (input) => window.electronAPI.chat.parseAttachment(input),
+      toast,
     })
-
-    for (const file of Array.from(files)) {
-      const isImage = file.type.startsWith('image/') || imageExtRe.test(file.name)
-      if (isImage) {
-        if (file.size > 5 * 1024 * 1024) {
-          toast(`图片 ${file.name} 超过 5MB 限制`, 'warning')
-          continue
-        }
-        try {
-          const dataUrl = await readAsDataUrl(file)
-          newImages.push({
-            dataUrl,
-            mimeType: file.type || 'image/png',
-            fileName: file.name || 'image.png',
-          })
-        } catch {
-          toast(`无法读取图片 ${file.name}`, 'error')
-        }
-        continue
-      }
-
-      if (docExtRe.test(file.name)) {
-        if (file.size > 10 * 1024 * 1024) {
-          toast(`文档 ${file.name} 超过 10MB 限制`, 'warning')
-          continue
-        }
-        try {
-          const dataUrl = await readAsDataUrl(file)
-          const base64 = dataUrl.includes(',') ? dataUrl.slice(dataUrl.indexOf(',') + 1) : ''
-          const parsed = await window.electronAPI.chat.parseAttachment({
-            fileName: file.name,
-            dataBase64: base64,
-          })
-          if (parsed.ok) {
-            newFiles.push({ name: file.name, content: parsed.text })
-            if (parsed.truncated) {
-              toast(`文档 ${file.name} 较长，已自动截取前 8 万字`, 'info')
-            }
-          } else {
-            toast(`${file.name}：${parsed.error}`, 'warning')
-          }
-        } catch {
-          toast(`无法解析文档 ${file.name}`, 'error')
-        }
-        continue
-      }
-
-      if (file.size > 1024 * 1024) {
-        toast(`文件 ${file.name} 超过 1MB 限制`, 'warning')
-        continue
-      }
-      try {
-        const text = await file.text()
-        if (text.includes('\u0000')) {
-          toast(`暂不支持直接读取二进制文件 ${file.name}`, 'warning')
-          continue
-        }
-        newFiles.push({ name: file.name, content: text })
-      } catch {
-        toast(`无法读取 ${file.name}`, 'error')
-      }
-    }
-    if (newImages.length > 0) setPendingImages(prev => [...prev, ...newImages])
-    if (newFiles.length > 0) setAttachedFiles(prev => [...prev, ...newFiles])
+    if (newImages.length > 0) setPendingImages((prev) => [...prev, ...newImages])
+    if (newFiles.length > 0) setAttachedFiles((prev) => [...prev, ...newFiles])
   }
 
   const submitEditedMessage = async (msgId: string) => {
@@ -1699,11 +1243,7 @@ function App() {
   ]
 
   const togglePin = async (sessionId: string) => {
-    const next = pinnedIds.includes(sessionId)
-      ? pinnedIds.filter(id => id !== sessionId)
-      : [...pinnedIds, sessionId]
-    setPinnedIds(next)
-    await window.electronAPI?.settings.set('pinnedSessions', JSON.stringify(next))
+    await useSessionStore.getState().togglePin(sessionId)
   }
 
   const regenerateTitle = async (sessionId: string) => {
@@ -1764,7 +1304,7 @@ function App() {
         : true
       return { ...prev, [callId]: !defaultCollapsed }
     })
-  }, [activeTools])
+  }, [activeTools, setToolCollapse])
 
   const applyToolCollapse = useCallback(
     (tools: ToolCallbackItem[]): ToolCallbackItem[] =>

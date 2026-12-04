@@ -1,5 +1,9 @@
 # 系统架构
 
+2026-12-04 复核（四）：持久化存储底座从 `sql.js` WASM 内存库切换至 Electron 42 内置 `node:sqlite`（`DatabaseSync`）磁盘 WAL 引擎——`electron/main/storage/native-sqlite-adapter.ts` 提供最小兼容适配层，`database.ts` 强制启用 `WAL` / `synchronous=FULL` / `foreign_keys=ON` / `busy_timeout=5000`，每次事务提交直接增量写入 WAL 并持久落盘（不再执行全量 `export()` 写盘），启动实施 `quick_check` 损坏现场保护与升级前只读备份，并提供 `backupDatabaseToFile` 在线一致性热备；`vite.config.ts` 将 `node:sqlite` 声明为主进程 `external`。
+
+2026-12-04 复核（三）：前端渲染层完成领域状态与事件桥分层——引入轻量 `zustand`，将 Chat 回合流式状态机（`src/stores/chat-turn-store.ts`，含纯函数 `reduceAgentStreamEvent` 与唯一重置原语 `resetChatTurnState`）、消息发送与附件准备编排（`src/services/chat-send-service.ts`）、会话目录生命周期（`src/stores/session-store.ts`）及伙伴全局状态与 `companion.on*` 事件订阅桥（`src/stores/companion-store.ts`、`src/services/companion-ipc-bridge.ts`，通过 `getState()` 读取实时上下文彻底消灭 Stale Closure）迁出 `src/App.tsx`；`architecture-boundaries.test.ts` 同步固化前端架构门禁（禁止 `stores/`、`services/` 反向 import `App.tsx` 或页面级 UI 组件，禁止 `App.tsx` 内联流式 reducer 或直连 `companion.on*` 订阅，并锁定 `App.tsx` 行数与 `electronAPI` 引用上限）。
+
 2026-12-04 复核（二）：执行权限建立单源作用域数据流——`AgentLoop` / `SubAgent` 每次执行工具前通过 `ToolContext` 贯穿 `executionMode`、`sandboxMode` 与 `readOnly`，`tools/registry.ts` 与所有内置文件/命令/生图工具经 `resolveToolSandboxMode(ctx)` 消费作用域沙箱（由 `no-global-sandbox-in-tools.yml` AST 门禁强制拦截无 `ctx` 全局读取）；`continueSubAgent` 经 `SubAgentContinueCallerContext` 强校验调用会话归属与权限只降不升。
 
 2026-12-04 复核：人物世界媒体工具经 `companion/adapters/media-broadcast.ts` 向渲染层广播 `companion:visuals-updated` / `companion:moment-updated` / `companion:asset-updated`（保持 `tools/builtins/` 不反向依赖 `ipc/`）；`companion_moment_media` 统一归口 `life-schema.ts` 复合主键迁移；`data-export.ts` 通过 `deferAfterCommit` 确保备份导入的设置通知与向量任务严格在 `withDatabaseTransaction` 落盘提交之后触发。

@@ -1,5 +1,7 @@
 # 记忆（memory）
 
+2026-12-04 复核（二）：底层数据库切换至 Electron 42 内置原生 `node:sqlite` + WAL 引擎（`synchronous=FULL` + `foreign_keys=ON`），记忆表结构、召回契约与向量索引逻辑保持不变，单条记忆写入由 WAL 增量落盘替代整库快照写盘。
+
 2026-12-04 复核：`data-export.ts` 通过 `deferAfterCommit` 将备份导入的记忆向量入队任务推迟至 `withDatabaseTransaction` 落盘提交后再触发，杜绝写盘失败时提前发布向量任务；记忆表结构与召回契约不变。
 
 2026-12-03 复核（二）：`vector-store.ts` 为对话向量补充 `roleId` 隔离过滤，`runtime.ts` 在 `workspace`/`summon` 会话跳过主对话向量检索，并统一 `vector-index-user` 与 `safeVectorSearch` 使用主模型配置消除 Embedding 错配；`profile-extractor.ts` 与 `memory-store.ts` 按角色隔离 `feedback` 记忆去重（不再匹配空 `role_id` 历史记录）；`session-store.ts` 反思采样同步排除 `workspace` 会话。

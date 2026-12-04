@@ -66,7 +66,8 @@ describe('Task Queue 重启恢复', () => {
   it('确认写盘失败保留未确认状态，重启后继续投递', async () => {
     const id = await queue.enqueue('session', 'smart-title', async () => {})
     await complete(id)
-    vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw new Error('ack-disk-full') })
+    const db = await database.getDatabase()
+    db.run("CREATE TRIGGER fail_ack BEFORE INSERT ON background_tasks WHEN NEW.notified = 1 BEGIN SELECT RAISE(ABORT, '数据库保存失败'); END")
     await expect(queue.acknowledgeNotification(id)).rejects.toThrow('数据库保存失败')
     expect(queue.getTask(id)?.notified).toBe(false)
     await queue.shutdown()
