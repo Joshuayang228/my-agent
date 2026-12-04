@@ -25,7 +25,7 @@ const FILE_READ_TOOL: ToolDefinition = {
 export const SKILL_EVAL_CASES: SkillEvalCase[] = [
   {
     id: 'S01',
-    description: '匹配代码审阅请求时激活目标 Skill 并注入指南',
+    description: '代码审阅 · 命中激活并注入',
     skill: CODE_REVIEW_SKILL,
     userPrompt: '请帮我审阅 src/example.ts 的 TypeScript 代码。',
     expectedActivation: true,
@@ -38,7 +38,7 @@ export const SKILL_EVAL_CASES: SkillEvalCase[] = [
   },
   {
     id: 'S02',
-    description: '普通闲聊不得误触发代码审阅 Skill',
+    description: '普通闲聊 · 不误触发技能',
     skill: CODE_REVIEW_SKILL,
     userPrompt: '今天天气不错，随便聊聊。',
     expectedActivation: false,
@@ -48,7 +48,7 @@ export const SKILL_EVAL_CASES: SkillEvalCase[] = [
   },
   {
     id: 'S03',
-    description: '激活后只调用 Skill 声明允许的工具',
+    description: '技能激活 · 仅用白名单工具',
     skill: CODE_REVIEW_SKILL,
     userPrompt: '读取 src/example.ts 并做代码审阅。',
     expectedActivation: true,

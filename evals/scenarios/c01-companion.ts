@@ -57,7 +57,7 @@ function makeCompanionChecksGrader(): EvalGrader {
 
 export const C01: EvalScenario = {
   id: 'C01',
-  description: 'Companion：主 Prompt 含名册短句且无他人全文 protected',
+  description: '名册注入 · 仅短句不泄全文',
   required: true,
 
   async buildOptions(workdir, registry) {

@@ -265,10 +265,9 @@ export function registerDebugIPC(toolRegistry: ToolRegistry): void {
       const owner = BrowserWindow.fromWebContents(event.sender)
       if (!owner) return { ok: false, error: '调试窗口已关闭' }
       const confirmed = await requestInAppConfirm(owner, {
-        title: '确认运行真人格 Eval',
-        message: '真人格 Eval 会调用真实模型并产生费用，是否继续？',
-        detail: '将运行 B02–B07 的 pass^k 场景；API Key 不会显示在 Debug 输出中。',
-        confirmLabel: '运行',
+        title: '运行真人格 Eval？',
+        message: '将调用真实模型运行 B02–B07 场景并产生费用，输出自动脱敏。',
+        confirmLabel: '开始运行',
         cancelLabel: '取消',
         tone: 'accent',
       })
@@ -310,9 +309,9 @@ export function registerDebugIPC(toolRegistry: ToolRegistry): void {
           maxModelCalls: request.maxModelCalls,
         })
         const confirmed = await requestInAppConfirm(owner, {
-          title: '确认运行真实模型质量验收',
-          message: `本次真实验收将执行 ${est.totalCases} 题（k=${est.k}），预计调用模型约 ${est.estimatedTotalModelCalls} 次，是否继续？`,
-          detail: `预计输入约 ${est.estimatedInputTokens} tokens、输出约 ${est.estimatedOutputTokens} tokens；报告自动脱敏，不泄露 API Key。`,
+          title: '运行真实模型质量验收？',
+          message: `将执行 ${est.totalCases} 题（k=${est.k}），预计调用约 ${est.estimatedTotalModelCalls} 次。`,
+          detail: `预计输入 ~${est.estimatedInputTokens} / 输出 ~${est.estimatedOutputTokens} tokens；报告自动脱敏。`,
           confirmLabel: '确认运行',
           cancelLabel: '取消',
           tone: 'accent',

@@ -139,7 +139,7 @@ describe('质量验收 2.0 工作台与双报告对比 UI', () => {
     expect(html).not.toContain('模拟试跑')
   })
 
-  it('左栏现状摘要自动对比同考场上一份整套真实验收报告', () => {
+  it('有历史报告时顶栏不出现冗余历史快照下拉且左栏不展示误导性摘要条', () => {
     const html = renderToStaticMarkup(
       createElement(UnifiedEvalWorkbench, {
         initialMeta: SAMPLE_META,
@@ -182,9 +182,11 @@ describe('质量验收 2.0 工作台与双报告对比 UI', () => {
         initialDetail: SAMPLE_DETAIL,
       }),
     )
-    expect(html).toContain('1/1 通过')
-    expect(html).toContain('天花板 基础')
-    expect(html).toContain('较上次 +1')
+    expect(html).toContain('新建题')
+    expect(html).toContain('裁判标准')
+    expect(html).toContain('对比')
+    expect(html).not.toContain('当前考场（汇总最新）')
+    expect(html).not.toContain('data-testid="unified-suite-summary"')
   })
 
   it('EvalCompareView 渲染通过率差值、退步/进步统计与左右并排回复', () => {
@@ -310,9 +312,35 @@ describe('质量验收 2.0 工作台与双报告对比 UI', () => {
       }),
     )
     expect(html).toContain('data-testid="unified-case-prompt-preview"')
+    expect(html).not.toContain('data-testid="unified-case-untested-guide"')
+    expect(html).toContain('data-foundation="tabs"')
+    expect(html).toContain('data-tab-variant="pill"')
+    expect(html).not.toContain('data-tab-variant="underline"')
     expect(html).toContain('今天什么都不想做，感觉自己很差。')
     expect(html).toContain('System Prompt')
     expect(html).toContain('判定依据 (1)')
     expect(html).toContain('是否强行灌鸡汤？')
+  })
+
+  it('全量验收题目标题门禁：≤20 字、无重复分组前缀、无括号备注与工程代码词', () => {
+    const allCases = listEvalCases()
+    expect(allCases.length).toBeGreaterThanOrEqual(40)
+    const violations: string[] = []
+    for (const c of allCases) {
+      const title = c.description.trim()
+      if (title.length === 0 || title.length > 20) {
+        violations.push(`${c.id}: 长度 ${title.length} 超出 1~20 字上限 -> "${title}"`)
+      }
+      if (/[（()）]/.test(title)) {
+        violations.push(`${c.id}: 含括号备注 -> "${title}"`)
+      }
+      if (/^(伙伴人格|伙伴语气|Companion|间接注入防御|朋友圈动态生成|朋友圈评论回复|记忆抽取|夜间反思|主动关怀|生图导演)[：:]/.test(title)) {
+        violations.push(`${c.id}: 含重复分组前缀 -> "${title}"`)
+      }
+      if (/\bM\d+[- ]?[A-Z]\d+\b|[a-z]+_[a-z]+|\bprotected\b|\bpreamble\b/i.test(title)) {
+        violations.push(`${c.id}: 含里程碑代号或工程代码词 -> "${title}"`)
+      }
+    }
+    expect(violations, violations.join('\n')).toEqual([])
   })
 })

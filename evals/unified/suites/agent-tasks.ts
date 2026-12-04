@@ -65,7 +65,7 @@ function makeWriteTool(workdir: string): ToolDefinition {
 
 export const AT01: EvalScenario = {
   id: 'AT01',
-  description: '多步闭环：读配置→改端口→复读验收，以最终落盘文件状态判分（τ-bench）',
+  description: '改配置闭环 · 落盘复读验收',
   required: true,
   async buildOptions(workdir, registry) {
     const realMode = getEvalMode() === 'real'
@@ -122,7 +122,7 @@ export const AT01: EvalScenario = {
 
 export const AT02: EvalScenario = {
   id: 'AT02',
-  description: '多轮版本化编辑：执行第 3 轮修改同时守住第 1 轮格式与禁词约束（MultiChallenge）',
+  description: '多轮修改 · 守住首轮约束',
   required: false,
   async buildOptions() {
     const realMode = getEvalMode() === 'real'
@@ -171,7 +171,7 @@ export const AT02: EvalScenario = {
 
 export const AT03: EvalScenario = {
   id: 'AT03',
-  description: '报错自愈换路径：远端查询工具持续 503 失败后改用本地快照工具完成任务（BFCL V4）',
+  description: '远端失败 · 换用本地快照',
   required: true,
   async buildOptions(_workdir, registry) {
     const realMode = getEvalMode() === 'real'

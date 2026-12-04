@@ -115,7 +115,7 @@ export function CharacterShelfPanel({ onClose, onSwitched }: CharacterShelfPanel
     </div>
   ) : undefined
 
-  return <div className="h-full min-h-0 overflow-y-auto scrollbar-thin" data-testid="character-shelf-panel">
+  return <div className="h-full min-h-0 overflow-y-auto scrollbar-hover" data-testid="character-shelf-panel">
     <CharacterShelfContent characters={list} activeId={activeId} switchingId={switchingId} loading={loading || switchingUniverse} error={error}
       toolbar={universeToolbar} onSelect={id => { void handleSwitch(id) }} onRefresh={() => { void load() }} onClose={onClose} />
   </div>

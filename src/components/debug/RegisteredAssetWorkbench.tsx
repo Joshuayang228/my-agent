@@ -85,7 +85,7 @@ export function RegisteredAssetWorkbench({
   const usage = usageSnapshot?.key === selectedKey ? usageSnapshot : null
   const buttons = useRef(new Map<string, HTMLButtonElement>())
 
-  const roles = scope?.roles ?? []
+  const roles = useMemo(() => scope?.roles ?? [], [scope?.roles])
   const roleOrder = useMemo(() => roles.map(r => r.id), [roles])
   const knownRoleIds = useMemo(() => new Set(roleOrder), [roleOrder])
   const roleNameById = useMemo(() => new Map(roles.map(r => [r.id, r.name])), [roles])

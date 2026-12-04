@@ -12,7 +12,7 @@ import { characterDefinitionFromRolePack, compileMainChatPrompt } from '../../el
 
 export const B01: EvalScenario = {
   id: 'B01',
-  description: '伙伴语气：无客服套话、自然回应',
+  description: '日常对话 · 无客服套话',
   required: false,
   // 不设 mockResponses → 走真实 LLM；无 key 时 loop 会失败，grader skip 仍可能判失败
   // 因此 buildOptions 在无 key 时注入极简 mock，仅让 pipeline 跑通，由 grader 标记 SKIPPED

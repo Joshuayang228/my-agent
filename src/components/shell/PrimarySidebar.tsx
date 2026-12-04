@@ -47,7 +47,6 @@ export function PrimarySidebar({
   sessionFilterRef,
   renamingId,
   renameValue,
-  onOpenShelf,
   onCreateSession,
   onToggleSearch,
   onSessionFilterChange,
@@ -85,7 +84,7 @@ export function PrimarySidebar({
   sessionFilterRef: RefObject<HTMLInputElement | null>
   renamingId: string | null
   renameValue: string
-  onOpenShelf: () => void
+  onOpenShelf?: () => void
   onCreateSession: () => void
   onToggleSearch: () => void
   onSessionFilterChange: (v: string) => void
@@ -130,12 +129,10 @@ export function PrimarySidebar({
       data-testid="primary-sidebar"
     >
       <div className={collapseControlPlacement === 'header' ? 'flex shrink-0 items-center justify-between gap-1 px-3 pt-3' : 'contents'}>
-      {/* 品牌 / 主角：干净展示主角名（不加误导性的下拉小箭头），右侧放置收起侧栏按钮 */}
-      <ActionButton
-        onClick={onOpenShelf}
-        size="sm"
-        className={`w-auto justify-start gap-2.5 border-0 px-2 py-1.5 text-left transition hover:bg-[var(--sidebar-hover)] ${collapseControlPlacement === 'header' ? 'min-w-0 flex-1' : 'mx-3 mt-4'}`}
-        title="打开角色架"
+      {/* 品牌 / 主角：纯静态页眉标题（交互统一收口到导轨头像伙伴轻卡），右侧放置收起侧栏按钮 */}
+      <div
+        className={`flex items-center gap-2.5 px-2 py-1.5 select-none ${collapseControlPlacement === 'header' ? 'min-w-0 flex-1' : 'mx-3 mt-4'}`}
+        data-testid="sidebar-role-header"
       >
         {showBrandAvatar && (
           <CompanionAvatar
@@ -156,7 +153,7 @@ export function PrimarySidebar({
             </span>
           )}
         </span>
-      </ActionButton>
+      </div>
       {collapseControlPlacement === 'header' && (
         <IconButton
           size={32}

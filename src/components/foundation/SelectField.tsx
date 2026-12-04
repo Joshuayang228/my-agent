@@ -164,7 +164,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HT
                 role="listbox"
                 aria-label={props['aria-label'] || '下拉选项'}
                 data-testid="select-field-popover"
-                className="scrollbar-thin fixed z-[var(--z-overlay-select)] overflow-y-auto rounded-[var(--radius-md)] border p-1 shadow-lg backdrop-blur-md"
+                className="scrollbar-hover fixed z-[var(--z-overlay-select)] overflow-y-auto rounded-[var(--radius-md)] border p-1 shadow-lg backdrop-blur-md"
                 style={{
                   top: menuRect.openUpward ? undefined : menuRect.top,
                   bottom: menuRect.openUpward ? window.innerHeight - menuRect.top : undefined,

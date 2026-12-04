@@ -41,7 +41,7 @@ export function SkillDetail({ skill, disabled, onEnabledChange, onBack, content,
   notice?: ReactNode
 }) {
   return <SettingCard testId={testId}>
-    <div className="mb-2"><ActionButton variant="plain" disabled={disabled} onClick={onBack} className="gap-1.5 border-0 p-0" aria-label="返回 Skills" data-testid={testId.replace(/-detail$/, '-back')}><ArrowLeft size={16} />返回 Skills</ActionButton></div>
+    <div className="mb-2"><ActionButton variant="plain" disabled={disabled} onClick={onBack} className="gap-1.5 border-0 p-0" aria-label="返回" data-testid={testId.replace(/-detail$/, '-back')}><ArrowLeft size={14} />返回</ActionButton></div>
     <div className="mb-4 flex items-center gap-3">
       <h3 className="min-w-0 flex-1 text-[16px] font-semibold [overflow-wrap:anywhere]" style={{ color: 'var(--text-primary)' }}>{skill.name}</h3>
       <SettingSwitch checked={skill.enabled} compact disabled={disabled} label={skill.name} description="" onChange={onEnabledChange} testId={toggleTestId ?? `${testId}-enabled`} />
@@ -63,5 +63,5 @@ export function SkillDetail({ skill, disabled, onEnabledChange, onBack, content,
 }
 
 export function SkillFilePreview({ content, testId }: { content: string; testId: string }) {
-  return <pre tabIndex={0} role="region" aria-label="SKILL.md 文件内容" className="scrollbar-thin max-h-[48vh] min-w-0 overflow-auto overscroll-contain whitespace-pre-wrap break-words rounded-[var(--radius-md)] border p-3 font-mono text-[11.5px] leading-5 [overflow-wrap:anywhere] [scrollbar-gutter:stable]" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)' }} data-testid={testId}>{content}</pre>
+  return <pre tabIndex={0} role="region" aria-label="SKILL.md 文件内容" className="scrollbar-hover scrollbar-stable max-h-[48vh] min-w-0 overflow-auto overscroll-contain whitespace-pre-wrap break-words rounded-[var(--radius-md)] border p-3 font-mono text-[11.5px] leading-5 [overflow-wrap:anywhere]" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)' }} data-testid={testId}>{content}</pre>
 }

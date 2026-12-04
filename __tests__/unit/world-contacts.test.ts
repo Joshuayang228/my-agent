@@ -23,7 +23,7 @@ describe('通讯录真实事件投影', () => {
     const trip = await createAsset({ roleId: 'lin', kind: 'footprint', name: '旅行', payload: { recordType: 'trip', status: 'active', start: '2026-09-26', destination: '苏州' } })
     if (!trip.ok) throw new Error(trip.error)
     for (const [index, roleId, status, person] of [[1, 'lin', 'published', 'yao'], [2, 'lin', 'published', 'yao'], [3, 'lin', 'planned', 'yao'], [4, 'other', 'published', 'yao'], [5, 'lin', 'published', 'missing']] as const) {
-      const event = await insertEvent({ roleId, status, scheduledAt: index, type: 'walk', dayScriptId: null, payload: { title: `经历-${index}`, story: `故事-${index}` } })
+      const event = await insertEvent({ roleId, status, scheduledAt: index, type: 'walk', dayScriptId: null, payload: { title: `经历-${index}`, story: `故事-${index}`, participantIds: [person] } })
       await replaceEventLinks(roleId, event.id, [{ targetType: 'cast', targetId: person, relation: 'coframe' }, ...(index === 1 ? [{ targetType: 'asset', targetId: trip.asset.id, relation: 'references' }] : [])])
       await insertMoment({ roleId, eventId: event.id, publishedAt: index, text: `动态-${index}` })
     }

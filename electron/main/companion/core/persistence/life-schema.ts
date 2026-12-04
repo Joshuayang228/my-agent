@@ -158,10 +158,27 @@ export async function ensureLifeSchema(): Promise<void> {
   `)
   db.run('CREATE INDEX IF NOT EXISTS idx_companion_event_exec_role_time ON companion_event_executions(role_id, attempted_at DESC)')
   db.run(`CREATE TABLE IF NOT EXISTS companion_moment_media (
-    id TEXT PRIMARY KEY, role_id TEXT NOT NULL, event_id TEXT NOT NULL, moment_id TEXT NOT NULL,
+    id TEXT NOT NULL, role_id TEXT NOT NULL, event_id TEXT NOT NULL, moment_id TEXT NOT NULL,
     path TEXT NOT NULL, mime_type TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,
-    byte_length INTEGER NOT NULL, created_at INTEGER NOT NULL, UNIQUE(event_id, id)
+    byte_length INTEGER NOT NULL, created_at INTEGER NOT NULL,
+    PRIMARY KEY (role_id, moment_id, id), UNIQUE(event_id, id)
   )`)
+  // 幂等迁移：旧表若以单列 id TEXT PRIMARY KEY 建表，会导致同一张图绑定多条动态时被 INSERT OR IGNORE 吞掉
+  const mediaSqlRow = db.exec("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'companion_moment_media'")[0]?.values?.[0]?.[0]
+  if (typeof mediaSqlRow === 'string' && /\bid\s+TEXT\s+PRIMARY\s+KEY\b/i.test(mediaSqlRow)) {
+    db.run(`CREATE TABLE companion_moment_media_v2 (
+      id TEXT NOT NULL, role_id TEXT NOT NULL, event_id TEXT NOT NULL, moment_id TEXT NOT NULL,
+      path TEXT NOT NULL, mime_type TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,
+      byte_length INTEGER NOT NULL, created_at INTEGER NOT NULL,
+      PRIMARY KEY (role_id, moment_id, id), UNIQUE(event_id, id)
+    )`)
+    db.run(`INSERT OR IGNORE INTO companion_moment_media_v2
+      (id, role_id, event_id, moment_id, path, mime_type, width, height, byte_length, created_at)
+      SELECT id, role_id, event_id, moment_id, path, mime_type, width, height, byte_length, created_at
+      FROM companion_moment_media`)
+    db.run('DROP TABLE companion_moment_media')
+    db.run('ALTER TABLE companion_moment_media_v2 RENAME TO companion_moment_media')
+  }
   db.run('CREATE INDEX IF NOT EXISTS idx_companion_moment_media_role_time ON companion_moment_media(role_id, created_at DESC)')
   db.run(`CREATE TABLE IF NOT EXISTS companion_moment_media_attempts (
     id TEXT PRIMARY KEY, role_id TEXT NOT NULL, event_id TEXT NOT NULL, moment_id TEXT,

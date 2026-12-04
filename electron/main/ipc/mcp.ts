@@ -36,11 +36,9 @@ async function confirmMcpConnection(config: McpServerConfig, owner?: number): Pr
     ? `远程地址：${config.url}`
     : `启动命令：${config.command} ${config.args.join(' ')}`
   return requestInAppConfirm(win, {
-    title: '确认连接 MCP 服务',
-    message: `是否连接 MCP 服务“${config.name}”？`,
-    detail: `${target}
-
-MCP 服务可能访问网络、文件或启动本地进程。仅连接你信任的配置。`,
+    title: `连接 MCP 服务「${config.name}」？`,
+    message: '可能访问网络、文件或启动本地进程，请仅连接信任的配置。',
+    detail: target,
     confirmLabel: '连接',
     cancelLabel: '取消',
     tone: 'warning',

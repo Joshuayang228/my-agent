@@ -5,8 +5,10 @@ import type { ProactiveEvidenceRecord, ProactiveEvidenceResult } from '../../sha
 import { ActionButton } from '../foundation/ActionButton'
 import { Badge } from '../foundation/Badge'
 import { DateField } from '../foundation/DateField'
+import { Disclosure } from '../foundation/Disclosure'
 import { EmptyState } from '../foundation/EmptyState'
 import { SurfaceCard } from '../foundation/SurfaceCard'
+import { TabStrip } from '../foundation/TabStrip'
 import { TextField } from '../foundation/TextField'
 import { evidenceObject, evidenceTime } from './EvidenceSummary'
 import { collectExtraFields } from './debug-field-format'
@@ -229,31 +231,35 @@ export function CompanionSocialWorkbench({
     <section className="flex min-h-0 flex-1 flex-col gap-3" data-testid="companion-social-workbench">
       {/* 单排胶囊 + 紧致筛选 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="社交与动态视图">
-          {([
-            { id: 'moments', label: '朋友圈', count: momentsResult ? moments.length : undefined },
-            { id: 'diary', label: '日记', count: diaryResult ? diaries.length : undefined },
-            { id: 'relations', label: '通讯录', count: relationsResult ? relations.length : undefined },
-            { id: 'proactive', label: '主动消息', count: proactiveResult ? proactiveRecords.length : undefined },
-          ] as const).map((item) => {
-            const active = tab === item.id
-            return (
-              <ActionButton
-                key={item.id}
-                role="tab"
-                aria-selected={active}
-                size="sm"
-                variant="plain"
-                onClick={() => { setTab(item.id); setQuery(''); setDate('') }}
-                className="gap-1.5"
-                style={active ? { background: 'var(--accent-subtle)', color: 'var(--accent-fg)' } : { color: 'var(--text-secondary)' }}
-              >
-                <span>{item.label}</span>
-                {item.count !== undefined && <span className="tabular-nums text-[11px] opacity-70">{item.count}</span>}
-              </ActionButton>
-            )
-          })}
-        </div>
+        <TabStrip
+          label="社交与动态视图"
+          variant="pill"
+          shrink
+          activeId={tab}
+          onSelect={(id) => { setTab(id as SocialWorkbenchTab); setQuery(''); setDate('') }}
+          items={[
+            {
+              id: 'moments',
+              label: '朋友圈',
+              badge: momentsResult ? <span className="tabular-nums text-[11px] opacity-70">{moments.length}</span> : undefined,
+            },
+            {
+              id: 'diary',
+              label: '日记',
+              badge: diaryResult ? <span className="tabular-nums text-[11px] opacity-70">{diaries.length}</span> : undefined,
+            },
+            {
+              id: 'relations',
+              label: '通讯录',
+              badge: relationsResult ? <span className="tabular-nums text-[11px] opacity-70">{relations.length}</span> : undefined,
+            },
+            {
+              id: 'proactive',
+              label: '主动消息',
+              badge: proactiveResult ? <span className="tabular-nums text-[11px] opacity-70">{proactiveRecords.length}</span> : undefined,
+            },
+          ]}
+        />
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative w-[220px]">
@@ -510,17 +516,14 @@ function MomentDetail({
         </section>
       )}
 
-      <details className="pt-1">
-        <summary className="cursor-pointer text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-          查看原始 JSON
-        </summary>
+      <Disclosure summary="查看原始 JSON" className="pt-1">
         <pre
-          className="mt-2 overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
+          className="overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-secondary)' }}
         >
           {JSON.stringify(item.record.data, null, 2)}
         </pre>
-      </details>
+      </Disclosure>
     </article>
   )
 }
@@ -563,17 +566,14 @@ function DiaryDetail({
         ))}
       </dl>
 
-      <details className="pt-1">
-        <summary className="cursor-pointer text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-          查看原始 JSON
-        </summary>
+      <Disclosure summary="查看原始 JSON" className="pt-1">
         <pre
-          className="mt-2 overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
+          className="overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-secondary)' }}
         >
           {JSON.stringify(record.data, null, 2)}
         </pre>
-      </details>
+      </Disclosure>
     </article>
   )
 }
@@ -637,17 +637,14 @@ function RelationDetail({
         </section>
       )}
 
-      <details className="pt-1">
-        <summary className="cursor-pointer text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-          查看原始 JSON
-        </summary>
+      <Disclosure summary="查看原始 JSON" className="pt-1">
         <pre
-          className="mt-2 overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
+          className="overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-secondary)' }}
         >
           {JSON.stringify(item.record.data, null, 2)}
         </pre>
-      </details>
+      </Disclosure>
     </article>
   )
 }
@@ -700,17 +697,14 @@ function ProactiveDetail({
         </div>
       )}
 
-      <details className="pt-1">
-        <summary className="cursor-pointer text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-          查看原始 JSON
-        </summary>
+      <Disclosure summary="查看原始 JSON" className="pt-1">
         <pre
-          className="mt-2 overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
+          className="overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-secondary)' }}
         >
           {JSON.stringify(item, null, 2)}
         </pre>
-      </details>
+      </Disclosure>
     </article>
   )
 }

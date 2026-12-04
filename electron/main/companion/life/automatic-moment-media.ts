@@ -6,7 +6,7 @@ import { normalizeGeneratedImage } from '../../utils/generated-image-codec'
 import { loadRolePack } from '../identity/loader'
 import { prepareCompanionImageGen } from './image-gen-prep'
 import { formatRoleAppearanceForImagePrompt } from '../identity/profile'
-import { listAssets } from './assets'
+import { getCurrentWearingSummary } from './assets'
 import { attachMomentImageForRole } from './moment-images'
 import { getLatestMomentMediaAttempt, listMomentMediaAttempts, recordMomentMediaAttempt, storeMomentMedia } from '../adapters/moment-media-store'
 import { getCompanionRuntimeReadModel } from '../core/read-models/runtime-read-model'
@@ -17,9 +17,16 @@ import { withCompanionUnitOfWork } from '../core/transaction/unit-of-work'
 
 function localDay(ms: number): string { return new Date(ms).toLocaleDateString('sv-SE') }
 
+export const STALE_MOMENT_MEDIA_ATTEMPT_MS = 10 * 60 * 1000
+
 export function shouldSkipAutomaticMomentImage(input: { attemptedAt: number; maxPerDay: number; priorAttempts: Array<{ attemptedAt: number; status: string }> }): boolean {
   const day = localDay(input.attemptedAt)
-  const used = input.priorAttempts.filter(item => localDay(item.attemptedAt) === day && (item.status === 'stored' || item.status === 'started')).length
+  const used = input.priorAttempts.filter((item) => {
+    if (localDay(item.attemptedAt) !== day) return false
+    if (item.status === 'stored') return true
+    if (item.status === 'started') return input.attemptedAt - item.attemptedAt < STALE_MOMENT_MEDIA_ATTEMPT_MS
+    return false
+  }).length
   return used > Math.max(0, input.maxPerDay)
 }
 
@@ -72,9 +79,7 @@ export async function generateAutomaticMomentMedia(roleId: string, event: Compan
     const worldState = await getCompanionRuntimeReadModel(roleId)
     const currentOutfit = await (async () => {
       try {
-        const wardrobe = await listAssets(roleId, { kind: 'wardrobe' })
-        const wearing = wardrobe.find((a) => a.payload.wearing === true || a.payload.isWearing === true)
-        return wearing?.name || ''
+        return (await getCurrentWearingSummary(roleId))?.label || ''
       } catch {
         return ''
       }

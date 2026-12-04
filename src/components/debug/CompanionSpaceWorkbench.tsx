@@ -3,8 +3,10 @@ import { Search } from 'lucide-react'
 import type { DebugEvidenceRecord, DebugEvidenceResult, DebugEvidenceScope } from '../../shared/debug-evidence'
 import { ActionButton } from '../foundation/ActionButton'
 import { Badge } from '../foundation/Badge'
+import { Disclosure } from '../foundation/Disclosure'
 import { EmptyState } from '../foundation/EmptyState'
 import { SurfaceCard } from '../foundation/SurfaceCard'
+import { TabStrip } from '../foundation/TabStrip'
 import { TextField } from '../foundation/TextField'
 import { evidenceObject, evidenceTime } from './EvidenceSummary'
 import { snapshotTime } from './NowStateReading'
@@ -170,32 +172,40 @@ export function CompanionSpaceWorkbench({
     <section className="flex min-h-0 flex-1 flex-col gap-3" data-testid="companion-space-workbench">
       {/* 单排 5 胶囊 + 搜索 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="空间与收藏视图">
-          {([
-            { id: 'gifts', label: '礼物', count: giftsResult ? gifts.length : undefined },
-            { id: 'wardrobe', label: '衣柜', count: wardrobeResult ? wardrobe.length : undefined },
-            { id: 'items', label: '文化角', count: cultureResult ? culture.length : undefined },
-            { id: 'residence', label: '家居', count: residenceResult ? residences.length : undefined },
-            { id: 'footprints', label: '足迹', count: footprintsResult ? footprints.length : undefined },
-          ] as const).map((item) => {
-            const active = tab === item.id
-            return (
-              <ActionButton
-                key={item.id}
-                role="tab"
-                aria-selected={active}
-                size="sm"
-                variant="plain"
-                onClick={() => { setTab(item.id); setQuery('') }}
-                className="gap-1.5"
-                style={active ? { background: 'var(--accent-subtle)', color: 'var(--accent-fg)' } : { color: 'var(--text-secondary)' }}
-              >
-                <span>{item.label}</span>
-                {item.count !== undefined && <span className="tabular-nums text-[11px] opacity-70">{item.count}</span>}
-              </ActionButton>
-            )
-          })}
-        </div>
+        <TabStrip
+          label="空间与收藏视图"
+          variant="pill"
+          shrink
+          activeId={tab}
+          onSelect={(id) => { setTab(id as SpaceWorkbenchTab); setQuery('') }}
+          items={[
+            {
+              id: 'gifts',
+              label: '礼物',
+              badge: giftsResult ? <span className="tabular-nums text-[11px] opacity-70">{gifts.length}</span> : undefined,
+            },
+            {
+              id: 'wardrobe',
+              label: '衣柜',
+              badge: wardrobeResult ? <span className="tabular-nums text-[11px] opacity-70">{wardrobe.length}</span> : undefined,
+            },
+            {
+              id: 'items',
+              label: '文化角',
+              badge: cultureResult ? <span className="tabular-nums text-[11px] opacity-70">{culture.length}</span> : undefined,
+            },
+            {
+              id: 'residence',
+              label: '家居',
+              badge: residenceResult ? <span className="tabular-nums text-[11px] opacity-70">{residences.length}</span> : undefined,
+            },
+            {
+              id: 'footprints',
+              label: '足迹',
+              badge: footprintsResult ? <span className="tabular-nums text-[11px] opacity-70">{footprints.length}</span> : undefined,
+            },
+          ]}
+        />
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative w-[220px]">
@@ -388,17 +398,14 @@ function DetailTable({ fields }: { fields: Array<[string, string]> }) {
 
 function RawJsonDetails({ data }: { data: unknown }) {
   return (
-    <details className="pt-1">
-      <summary className="cursor-pointer text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-        查看原始 JSON
-      </summary>
+    <Disclosure summary="查看原始 JSON" className="pt-1">
       <pre
-        className="mt-2 overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
+        className="overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
         style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-secondary)' }}
       >
         {JSON.stringify(data, null, 2)}
       </pre>
-    </details>
+    </Disclosure>
   )
 }
 

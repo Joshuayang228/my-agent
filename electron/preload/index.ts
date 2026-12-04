@@ -452,6 +452,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('companion:moment-updated', handler)
       return () => ipcRenderer.removeListener('companion:moment-updated', handler)
     },
+    onAssetUpdated: (
+      callback: (payload: import('../../src/shared/types').CompanionAssetUpdatedEvent) => void,
+    ) => {
+      const handler = (
+        _e: Electron.IpcRendererEvent,
+        payload: import('../../src/shared/types').CompanionAssetUpdatedEvent,
+      ) => callback(payload)
+      ipcRenderer.on('companion:asset-updated', handler)
+      return () => ipcRenderer.removeListener('companion:asset-updated', handler)
+    },
     listLifeResonances: (
       roleId?: string,
     ): Promise<import('../../src/shared/types').CompanionLifeResonance[]> =>

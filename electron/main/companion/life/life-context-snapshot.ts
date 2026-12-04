@@ -13,7 +13,7 @@ import { getCompanionRuntimeReadModel } from '../core/read-models/runtime-read-m
 import { listEvents, listMoments } from '../core/persistence/life-repository'
 import { resolveRelationshipStageForRole, type RelationshipStage } from '../growth/relationship-stage'
 import { listRecentUserMessagesForRole } from '../../storage/session-store'
-import { listAssets } from './assets'
+import { getCurrentWearingSummary, listAssets } from './assets'
 import { listLifeResonances } from './chat-resonance'
 import { getRecentHostCareContext } from './host-presence'
 
@@ -194,9 +194,8 @@ export async function collectLifeContextSnapshot(
   let currentOutfit: string | null = null
   let activeTripSummary: string | null = null
   try {
-    const wardrobe = await listAssets(roleId, { kind: 'wardrobe' })
-    const wearing = wardrobe.find((a) => a.payload.wearing === true || a.payload.isWearing === true)
-    if (wearing) currentOutfit = wearing.name
+    const wearing = await getCurrentWearingSummary(roleId)
+    if (wearing) currentOutfit = wearing.label
 
     const footprints = await listAssets(roleId, { kind: 'footprint' })
     const activeTrip = footprints.find((a) => a.payload.recordType === 'trip' && a.payload.status === 'active')

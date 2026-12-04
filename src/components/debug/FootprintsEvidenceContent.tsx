@@ -21,7 +21,7 @@ export function FootprintsEvidenceContent({ result, loading, error, query, roleI
   const matches = items.filter(item => `${item.id} ${item.title} ${item.story} ${JSON.stringify(item.record.data)}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   const missing = Boolean(selectedId && !items.some(item => item.id === selectedId))
   return <section className="debug-travel-workbench" data-testid="debug-evidence-footprints">
-    {targetId && <ActionButton variant="plain" onClick={() => onEvidence('footprints', '')}>返回当前领域列表</ActionButton>}
+    {targetId && <ActionButton variant="plain" onClick={() => onEvidence('footprints', '')}>返回</ActionButton>}
     <div className="debug-travel-toolbar">{scope && onRoleChange && <label className="debug-focused-scope">人物<SelectField aria-label="诊断人物" value={roleId} onChange={event => onRoleChange(event.target.value)}>{scope.roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</SelectField></label>}<label className="debug-travel-search"><Search size={14} /><TextField aria-label="搜索当前页证据" placeholder="搜索足迹名称或资料" value={query} disabled={result?.state !== 'ready'} onChange={(event: ChangeEvent<HTMLInputElement>) => { onQueryChange(event.target.value); setSelectedId(undefined) }} /></label></div>
     {error && <div className="debug-travel-state" role="alert"><p>{result ? '刷新失败，保留上次资产与已加载页；下方不是最新结果。' : error}</p><ActionButton onClick={onRetry}>重试</ActionButton></div>}
     {loading && <p className="debug-travel-state" role="status">正在读取足迹资料…</p>}

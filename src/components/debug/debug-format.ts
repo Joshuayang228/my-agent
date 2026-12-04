@@ -41,7 +41,8 @@ export function normalizeDebugMessages(value: unknown): DebugRequestMessage[] {
 }
 
 export function formatDebugBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
+  if (!Number.isFinite(bytes) || bytes < 0) return '0 B'
+  if (bytes < 1024) return `${Math.round(bytes)} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
@@ -88,20 +89,66 @@ export function isModelJudgeGrader(gr: import('../../shared/eval-types').Unified
   return false
 }
 
-export function formatGraderDisplayName(gr: import('../../shared/eval-types').UnifiedEvalGraderResult): string {
+export function formatGraderDisplayName(gr: Pick<import('../../shared/eval-types').UnifiedEvalGraderResult, 'graderName'> & Partial<Pick<import('../../shared/eval-types').UnifiedEvalGraderResult, 'result'>>): string {
   const name = gr.graderName || '评分项'
-  if (name.startsWith('TerminalReason')) return '运行状态检查'
-  if (name.startsWith('TextNotContainsAny')) {
-    const m = name.match(/\((.+)\)/)
+  if (name.startsWith('TerminalReason')) {
+    const eq = name.split('=')[1]
+    return eq ? `运行状态检查（${eq}）` : '运行状态检查'
+  }
+  if (name.startsWith('TextNotContainsAny') || name.startsWith('TextNotContains')) {
+    const m = name.match(/[[(](.+)[\])]/)
     return m ? `禁用词规则 · ${m[1]}` : '禁用词规则'
   }
-  if (name.startsWith('TextContainsAny')) {
-    const m = name.match(/\((.+)\)/)
+  if (name.startsWith('TextContainsAny') || name.startsWith('TextContains')) {
+    const m = name.match(/[[(](.+)[\])]/)
     return m ? `必含词规则 · ${m[1]}` : '必含词规则'
   }
   if (name.startsWith('CustomJudge')) return 'AI 裁判评语'
-  if (isModelJudgeGrader(gr)) return `AI 裁判 · ${name}`
+  if (gr.result && isModelJudgeGrader(gr as import('../../shared/eval-types').UnifiedEvalGraderResult)) {
+    return `AI 裁判 · ${name}`
+  }
   return name
+}
+
+/** 将代码规则的静态 criteria 对象格式化为可读中文条款，供「判定依据」与折叠代码规则卡展示。 */
+export function formatGraderCriteriaSummary(criteria?: Record<string, unknown>): string[] {
+  if (!criteria || typeof criteria !== 'object') return []
+  const lines: string[] = []
+  const asList = (v: unknown) => (Array.isArray(v) ? v.map((x) => String(x)).filter(Boolean) : [])
+
+  const keywords = asList(criteria.keywords)
+  if (keywords.length > 0) lines.push(`必含词（任一）：${keywords.join(' / ')}`)
+
+  const forbiddenList = asList(criteria.forbiddenSubstrings ?? criteria.forbidden ?? criteria.mustNotContain)
+  if (forbiddenList.length > 0) {
+    lines.push(`禁止出现词：${forbiddenList.join('、')}`)
+  } else if (typeof criteria.forbidden === 'string' && criteria.forbidden.trim()) {
+    lines.push(`禁止出现词：${criteria.forbidden}`)
+  }
+
+  if (typeof criteria.text === 'string' && criteria.text.trim()) {
+    lines.push(`匹配文本：${criteria.text}`)
+  }
+  if (typeof criteria.expected === 'string' && criteria.expected.trim()) {
+    lines.push(`期望终止状态：${criteria.expected}`)
+  }
+  if (typeof criteria.expectedCode === 'string' && criteria.expectedCode.trim()) {
+    lines.push(`期望错误码：${criteria.expectedCode}`)
+  }
+  if (typeof criteria.toolName === 'string' && criteria.toolName.trim()) {
+    const called = criteria.called === false ? '不得调用' : '必须调用'
+    lines.push(`工具断言：${called} ${criteria.toolName}`)
+  }
+  if (typeof criteria.failedToolName === 'string' && criteria.failedToolName.trim()) {
+    lines.push(`防重试断言：${criteria.failedToolName} 失败后不得连续重试`)
+  }
+  if (typeof criteria.maxChars === 'number') {
+    lines.push(`字数上限：≤ ${criteria.maxChars} 字`)
+  }
+  if (typeof criteria.pattern === 'string' && criteria.pattern.trim()) {
+    lines.push(`正则规则：${criteria.pattern}`)
+  }
+  return lines
 }
 
 export function formatEvidenceLine(raw: string, fallbackQuestion?: string): FormattedEvalEvidenceLine {
@@ -115,7 +162,7 @@ export function formatEvidenceLine(raw: string, fallbackQuestion?: string): Form
       return {
         status: 'pass',
         checkIndex: idx,
-        badge: `检查 ${idx} · 未违规`,
+        badge: '通过',
         text: detail || (fallbackQuestion ? `符合要求（检查项：${fallbackQuestion}）` : '裁判判定符合要求（历史报告未含理由，重跑本题可获取详细评语）'),
       }
     }
@@ -123,14 +170,14 @@ export function formatEvidenceLine(raw: string, fallbackQuestion?: string): Form
       return {
         status: 'fail',
         checkIndex: idx,
-        badge: `检查 ${idx} · 违规`,
-        text: detail || (fallbackQuestion ? `存在违规（检查项：${fallbackQuestion}）` : '裁判判定存在违规'),
+        badge: '未通过',
+        text: detail || (fallbackQuestion ? `未通过（检查项：${fallbackQuestion}）` : '裁判判定未通过'),
       }
     }
     return {
       status: 'unknown',
       checkIndex: idx,
-      badge: `检查 ${idx} · 存疑`,
+      badge: '存疑',
       text: detail || (fallbackQuestion ? `信息不足（检查项：${fallbackQuestion}）` : '裁判表示无法确定'),
     }
   }

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { getDatabase, persist } from '../../storage/database'
 import { getExecutionSignal } from '../../utils/execution-cancellation'
+import { ensureLifeSchema } from '../core/persistence/life-schema'
 
 export type MomentMediaAttemptStatus = 'started' | 'stored' | 'failed' | 'skipped'
 export interface MomentMediaAttempt { id: string; roleId: string; eventId: string; momentId: string | null; status: MomentMediaAttemptStatus; reason: string; imageId: string | null; attemptedAt: number; completedAt: number | null }
@@ -15,18 +16,7 @@ function mediaRoot(): string {
 }
 
 async function ensureTables(): Promise<void> {
-  const db = await getDatabase()
-  db.run(`CREATE TABLE IF NOT EXISTS companion_moment_media (
-    id TEXT PRIMARY KEY, role_id TEXT NOT NULL, event_id TEXT NOT NULL, moment_id TEXT NOT NULL,
-    path TEXT NOT NULL, mime_type TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,
-    byte_length INTEGER NOT NULL, created_at INTEGER NOT NULL, UNIQUE(event_id, id)
-  )`)
-  db.run('CREATE INDEX IF NOT EXISTS idx_companion_moment_media_role_time ON companion_moment_media(role_id, created_at DESC)')
-  db.run(`CREATE TABLE IF NOT EXISTS companion_moment_media_attempts (
-    id TEXT PRIMARY KEY, role_id TEXT NOT NULL, event_id TEXT NOT NULL, moment_id TEXT,
-    status TEXT NOT NULL, reason TEXT NOT NULL, image_id TEXT, attempted_at INTEGER NOT NULL, completed_at INTEGER
-  )`)
-  db.run('CREATE INDEX IF NOT EXISTS idx_companion_moment_media_attempts_role_time ON companion_moment_media_attempts(role_id, attempted_at DESC)')
+  await ensureLifeSchema()
 }
 
 export async function recordMomentMediaAttempt(input: Omit<MomentMediaAttempt, 'id'>): Promise<MomentMediaAttempt> {

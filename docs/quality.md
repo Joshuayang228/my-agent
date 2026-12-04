@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-04 前端五层自动抓虫防线与人物世界带图管线全量验收：新增 `__tests__/unit/companion-world-media-pipeline.test.ts`、`__tests__/unit/companion-media-storage-isolation.test.ts`、`__tests__/unit/frontend-property-invariants.test.ts`、`__tests__/unit/ipc-contract-integrity.test.ts`（5 项 IPC 四处断链门禁）与 `__tests__/e2e/ui-concurrency-and-layout-sweep.test.ts`（Playwright 全页零报错 + 并发事件风暴），同步补齐 6 条前端 `ast-grep` 规则并修复 `data-export.ts` 导入原子性与 8 份滞后单测；全仓 `npm run build`、`arch:check`（16/16）、`assets:check`（134/134）、`docs:validate` 与 314 份单元测试全绿通过。
+
 2026-12-04 自动化抓 Bug 门禁补强：`__tests__/unit/property-invariants.test.ts` 新增 SSE 任意字节分片（含多字节 UTF-8、无空格 `data:`、`tool_calls` 增量拆分与尾包 `usage`）与沙箱路径守卫（越界遍历 / `.git` / `.env` / 只读写入 fail-closed）两项 `fast-check` 模糊测试（共 6 项）；`.ast-grep/rules/no-unchecked-agent-loop.yml` 升级为 `error` 硬拦截；`.githooks/pre-commit` 接入 `npm run audit:fuzz`，每次提交自动运行属性模糊与真实 SQLite 往返不变量套件。
 
 2026-12-03 四层自动化抓 Bug 门禁体系落地并写入 `AGENTS.md`：新增 `npm run audit:ast`（`sgconfig.yml` + `.ast-grep/rules/` 结构化反模式规则）、`npm run audit:fuzz`（`fast-check` 属性模糊测试，覆盖 `property-invariants.test.ts` 与真实 SQLite 备份往返/压缩落盘 `sqlite-roundtrip-invariants.test.ts`）、`npm run audit:eslint`（`eslint.config.mjs` 双 tsconfig 覆盖 `rules-of-hooks` / `exhaustive-deps` / `no-floating-promises` / `no-misused-promises`）、`npm run audit:deadcode`（`knip.json`）、`npm run audit:all` 与 `.github/workflows/codeql.yml`；固化「修完同源 Bug 必须沉淀 AST 规则或属性不变量」与「真机异常先跑 `debug:inspect`」为常驻硬约束。

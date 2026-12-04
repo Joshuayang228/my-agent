@@ -179,7 +179,7 @@ export function PopoverSurface({
       onClick={(event: ReactMouseEvent<HTMLDivElement>) => {
         if (stopPropagation) event.stopPropagation()
       }}
-      className={`${placementClass} z-[var(--z-popover)] rounded-lg border p-1 shadow-lg ${className}`}
+      className={`${placementClass} motion-popover z-[var(--z-popover)] rounded-lg border p-1 shadow-lg ${className}`}
       style={{
         borderColor: 'var(--border-color)',
         background: 'var(--dropdown-bg)',

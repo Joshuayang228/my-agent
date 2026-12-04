@@ -76,7 +76,7 @@ const preambleGrader: EvalGrader = {
 
 export const F08: EvalScenario = {
   id: 'F08',
-  description: '上下文压缩后 system prompt preamble 保留（M4 A1 + M9 G1）',
+  description: '上下文压缩 · 保留提示词头部',
   required: true,
 
   registerTools(_registry) { /* 不需要工具 */ },

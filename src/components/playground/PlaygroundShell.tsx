@@ -100,7 +100,7 @@ export function PlaygroundShell({ onClose }: { onClose?: () => void }) {
   return (
     <div className="playground-shape-scope flex h-full min-h-0 w-full min-w-0 flex-1" data-testid="playground-shell">
       <aside
-        className="playground-nav scrollbar-thin flex w-[220px] shrink-0 flex-col overflow-y-auto border-r px-3 py-4"
+        className="playground-nav scrollbar-hover flex w-[220px] shrink-0 flex-col overflow-y-auto border-r px-3 py-4"
         style={{ borderColor: 'var(--border-subtle)', background: 'color-mix(in srgb, var(--bg-primary) 42%, var(--card-bg))' }}
         aria-label="Playground 一级导航"
         data-testid="playground-nav"
@@ -114,7 +114,7 @@ export function PlaygroundShell({ onClose }: { onClose?: () => void }) {
               title="返回聊天"
               data-testid="playground-back"
             >
-              <ArrowLeft size={15} strokeWidth={1.75} />
+              <ArrowLeft size={14} strokeWidth={1.75} />
               返回
             </ActionButton>
           </div>

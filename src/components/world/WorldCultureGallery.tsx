@@ -101,15 +101,15 @@ export function WorldCultureGallery({ assets, readingNotes = [], readError = '',
   const isEngaged = (asset: LivingAsset) => ['reading', 'watching', 'listening', 'revisiting'].includes(text(asset, 'readingStatus') || text(asset, 'watchStatus') || text(asset, 'listeningStatus'))
   const notesFor = (asset: LivingAsset) => readingNotes.filter((note) => note.assetId === asset.id && note.text.trim()).slice().sort((a, b) => ((b.occurredAt ?? b.createdAt) ?? 0) - ((a.occurredAt ?? a.createdAt) ?? 0) || a.id.localeCompare(b.id))
   return <div className="flex min-h-0 flex-1 flex-col" style={contentGutterStyle()} data-testid="culture-gallery" data-world-content="culture">
-    <div className={toolbarAction ? 'mb-4 flex min-w-0 shrink-0 items-center gap-3' : 'mb-4 shrink-0'}><TabStrip label="文化分类" activeId={category} onSelect={(id) => {
+    <div className={toolbarAction ? 'mb-4 flex min-w-0 shrink-0 items-center gap-3' : 'mb-4 shrink-0'}><TabStrip label="文化分类" variant="pill" activeId={category} onSelect={(id) => {
       if (!selected && scroll.current) positions.current[category] = scroll.current.scrollTop
       returnId.current = null; setSelectedId(null); setCategory(id)
     }} items={categories.map(({ id, label, icon: Icon }) => ({ id, label, icon: <Icon size={14} /> }))} />{toolbarAction && <div className="ml-auto shrink-0">{toolbarAction}</div>}</div>
-    <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto scrollbar-thin" data-testid="culture-content-scroll">
+    <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto scrollbar-hover" data-testid="culture-content-scroll">
       {readError ? <ErrorState title="文化记录未能读取" description={readError} action={onRetry && <ActionButton onClick={onRetry}>重新读取</ActionButton>} />
         : selected ? <section data-testid="culture-detail" className={LAYOUT_CLASSES.section} style={readingContentStyle()} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); close() } }}>
           <div className="flex items-center justify-between gap-2 mb-4">
-            <ActionButton variant="plain" onClick={close}><ArrowLeft size={14} className="mr-2" />返回列表</ActionButton>
+            <ActionButton variant="plain" onClick={close}><ArrowLeft size={14} className="mr-2" />返回</ActionButton>
             {onTakeToChat && (
               <ActionButton
                 tone="accent"
@@ -152,7 +152,7 @@ export function WorldCultureGallery({ assets, readingNotes = [], readError = '',
             </div>
           </div>}
           {renderEditor?.(selected)}
-          <div className="max-h-[45vh] overflow-y-auto whitespace-pre-wrap break-words pr-2 text-[13px] leading-6 scrollbar-thin" data-testid="culture-detail-text" tabIndex={0} style={{ color: 'var(--text-secondary)' }}>
+          <div className="max-h-[45vh] overflow-y-auto whitespace-pre-wrap break-words pr-2 text-[13px] leading-6 scrollbar-hover" data-testid="culture-detail-text" tabIndex={0} style={{ color: 'var(--text-secondary)' }}>
             {fullReflection(selected) && <section className="mb-5"><h4 className="mb-2 font-medium">{category === 'reading' ? '整体感受' : category === 'film' ? '观后感' : category === 'music' ? '听感' : '创作说明'}</h4><p>{fullReflection(selected)}</p></section>}
             {category === 'reading' ? <section data-testid="reading-notes"><h4 className="mb-3 font-medium">读书笔记</h4>
               {notesFor(selected).length ? <ol className="space-y-3">{notesFor(selected).map((note) => <li key={note.id} className="rounded-md border p-3" data-testid="reading-note" style={{ borderColor: 'var(--border-subtle)' }}>

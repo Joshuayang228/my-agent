@@ -56,7 +56,7 @@ export default function MentionPopup({ query, anchor, onSelect, onClose }: Menti
       } catch { /* project not set */ }
       if (!cancelled) setLoading(false)
     }
-    load()
+    void load()
     return () => { cancelled = true }
   }, [])
 

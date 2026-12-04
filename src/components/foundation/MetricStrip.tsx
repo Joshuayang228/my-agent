@@ -15,6 +15,8 @@ export interface MetricStripProps {
   items: readonly MetricStripItem[]
   /** card=独立圆角白卡；flush=无外框轻分割嵌入已有 SurfaceCard 内部，避免框中框 */
   variant?: MetricStripVariant
+  /** 窄抽屉等固定窄容器可显式锁定列数，避免 4 列强挤截断模型名 */
+  columns?: 2 | 3 | 4
   className?: string
   style?: CSSProperties
   'aria-label'?: string
@@ -28,7 +30,10 @@ const VALUE_TONE_COLOR: Record<MetricStripTone, string> = {
   danger: 'var(--danger)',
 }
 
-function gridColsClass(count: number): string {
+function gridColsClass(count: number, columns?: 2 | 3 | 4): string {
+  if (columns === 2) return 'grid-cols-2'
+  if (columns === 3) return 'grid-cols-2 sm:grid-cols-3'
+  if (columns === 4) return 'grid-cols-2 sm:grid-cols-4'
   if (count <= 1) return 'grid-cols-1'
   if (count === 2) return 'grid-cols-2'
   if (count === 3) return 'grid-cols-2 sm:grid-cols-3'
@@ -45,6 +50,7 @@ function gridColsClass(count: number): string {
 export function MetricStrip({
   items,
   variant = 'card',
+  columns,
   className = '',
   style,
   'aria-label': ariaLabel,
@@ -57,7 +63,7 @@ export function MetricStrip({
       role={ariaLabel ? 'region' : undefined}
       aria-label={ariaLabel}
       data-testid={testId}
-      className={`grid ${gridColsClass(items.length)} gap-x-6 gap-y-3 ${
+      className={`grid ${gridColsClass(items.length, columns)} gap-x-6 gap-y-3 ${
         isFlush
           ? 'border-y py-3.5'
           : 'rounded-[var(--radius-card)] border px-5 py-4'

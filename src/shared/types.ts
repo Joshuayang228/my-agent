@@ -1111,6 +1111,12 @@ export interface CompanionRoleVisuals {
   hasCustomBanner?: boolean
 }
 
+export interface CompanionAssetUpdatedEvent {
+  roleId: string
+  assetId: string
+  kind?: string
+}
+
 /** @deprecated 使用 RoleSummary */
 export type PersonaConfig = RoleSummary
 

@@ -114,14 +114,17 @@ export async function getRendererSettings(): Promise<RendererSettings> {
   }
 }
 
-async function confirmHighRiskSettingChange(title: string, detail: string): Promise<boolean> {
+async function confirmHighRiskSettingChange(
+  title: string,
+  message: string,
+  confirmLabel: string,
+): Promise<boolean> {
   const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
   if (!win) return false
   return requestInAppConfirm(win, {
     title,
-    message: '这项设置会改变应用的高风险执行边界。',
-    detail,
-    confirmLabel: '确认',
+    message,
+    confirmLabel,
     cancelLabel: '取消',
     tone: 'danger',
   })
@@ -160,8 +163,9 @@ export function registerSettingsIPC(): void {
     if (key === 'executionMode' && value === 'full-access') {
       const previous = await settings.getSetting('executionMode')
       if (previous !== 'full-access' && !await confirmHighRiskSettingChange(
-        '确认启用完全访问',
-        '完全访问会允许工具在不逐次确认的情况下执行高风险操作。请确认你了解并接受这个风险。',
+        '启用完全访问？',
+        '启用后，工具将跳过逐次审批，直接执行文件修改与命令等高风险操作。',
+        '启用完全访问',
       )) {
         throw new Error('用户取消高风险设置变更')
       }
@@ -176,8 +180,9 @@ export function registerSettingsIPC(): void {
         const previousList = parseStoredMcpConfigs(previousRaw)
         if (hasNewOrChangedEnabledMcpConfig(previousList, merged.configs)
           && !await confirmHighRiskSettingChange(
-            '确认保存并启用 MCP 服务',
-            '启用的 MCP 服务可能启动本地进程、访问文件或连接远程网络。只保存并启用你信任的配置。',
+            '保存并启用 MCP 服务？',
+            '启用的 MCP 服务可能启动本地进程、访问文件或联网，请仅启用信任的配置。',
+            '保存并启用',
           )) throw new Error('用户取消高风险设置变更')
         await settings.setSetting('mcpServers', merged.json)
       })

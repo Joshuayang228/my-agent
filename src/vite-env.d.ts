@@ -415,6 +415,9 @@ declare global {
             reply?: { actorName: string; text: string }
           }) => void,
         ) => () => void
+        onAssetUpdated: (
+          callback: (payload: import('./shared/types').CompanionAssetUpdatedEvent) => void,
+        ) => () => void
         listLifeResonances: (roleId?: string) => Promise<import('./shared/types').CompanionLifeResonance[]>
         onLifeResonanceCreated: (
           callback: (payload: {

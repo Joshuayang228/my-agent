@@ -662,12 +662,19 @@ export function detectTurnAnomalies(task: Pick<UnifiedTraceTask, 'hasError' | 's
     }
   }
 
-  if (task.linkedTasks.length >= 3) {
+  const executedLinkedCount = task.linkedTasks.filter((linked) => (
+    Boolean(linked.llmSummary)
+    || linked.status === 'error'
+    || linked.status === 'running'
+    || (typeof linked.durationMs === 'number' && linked.durationMs >= 20)
+  )).length
+
+  if (executedLinkedCount >= 3) {
     anomalies.push({
       id: 'heavy-background',
       tone: 'neutral',
-      label: `${task.linkedTasks.length} 个后台副作用`,
-      detail: '本轮触发了多次后台分析或反思调用',
+      label: `${executedLinkedCount} 个后台调用`,
+      detail: '本轮触发了多次实际后台模型调用',
     })
   }
 

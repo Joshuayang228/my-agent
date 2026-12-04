@@ -179,9 +179,9 @@ export function WorldJournalPanel({
       {selectedThought && (
         <div className="mx-auto mb-3 w-full max-w-3xl space-y-3 border-b pb-3" style={{ borderColor: 'var(--border-subtle)' }}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <ActionButton variant="plain" tone="neutral" onClick={() => { setSelectedThoughtId(null); setPendingDeleteId(null) }} aria-label="返回日记册">
+            <ActionButton variant="plain" tone="neutral" onClick={() => { setSelectedThoughtId(null); setPendingDeleteId(null) }} aria-label="返回">
               <ArrowLeft size={14} className="mr-1" />
-              返回日记册
+              返回
             </ActionButton>
             <IconButton size={24} label="删除记录" onClick={() => setPendingDeleteId(selectedThought.id)} style={{ color: 'var(--text-muted)' }}>
               <Trash2 size={13} />

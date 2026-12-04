@@ -113,7 +113,7 @@ export function ReasoningCallback({
           <div
             ref={scrollRef}
             onScroll={handleScroll}
-            className="scrollbar-thin mt-1 mb-2 max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] border px-3 py-2.5 text-[12px] leading-6 backdrop-blur-[2px]"
+            className="scrollbar-hover mt-1 mb-2 max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] border px-3 py-2.5 text-[12px] leading-6 backdrop-blur-[2px]"
             style={{
               borderColor: 'var(--border-subtle)',
               background: 'color-mix(in srgb, var(--card-bg) 40%, transparent)',
@@ -162,7 +162,7 @@ export function ReasoningCallback({
         <div
           ref={scrollRef}
           onScroll={handleScroll}
-          className="scrollbar-thin mt-1 mb-2.5 max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] border px-3 py-2.5 text-[12px] leading-6 backdrop-blur-[2px]"
+          className="scrollbar-hover mt-1 mb-2.5 max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] border px-3 py-2.5 text-[12px] leading-6 backdrop-blur-[2px]"
           style={{
             borderColor: 'var(--border-subtle)',
             background: 'color-mix(in srgb, var(--card-bg) 40%, transparent)',

@@ -608,6 +608,7 @@ export function importBackupPayload(
     memories?: ExportData['memories']
     settings?: ReturnType<typeof settingsStore.prepareSettingWrite>[]
     persist?: () => void
+    deferAfterCommit?: Array<() => void>
     momentHistory?: MomentBackup
     companionSnapshot?: CompanionBackupSnapshot
     normalizedImageIds?: ReadonlyMap<string, string>
@@ -688,12 +689,19 @@ export function importBackupPayload(
     }
     throw error
   }
-  for (const publish of afterCommit) {
-    try { publish() } catch { log.warn('Committed backup background notification failed') }
+  const flushNotifications = () => {
+    for (const publish of afterCommit) {
+      try { publish() } catch { log.warn('Committed backup background notification failed') }
+    }
+    const importedSettingKeys = (payload.settings ?? []).map(setting => setting.key)
+    settingsStore.publishModelConfigurationCommitted(importedSettingKeys)
+    settingsStore.publishCompanionSelectionCommitted(importedSettingKeys)
   }
-  const importedSettingKeys = (payload.settings ?? []).map(setting => setting.key)
-  settingsStore.publishModelConfigurationCommitted(importedSettingKeys)
-  settingsStore.publishCompanionSelectionCommitted(importedSettingKeys)
+  if (payload.deferAfterCommit) {
+    payload.deferAfterCommit.push(flushNotifications)
+  } else {
+    flushNotifications()
+  }
   return {
     sessions: importedSessions,
     memories: importedMemories,
@@ -860,8 +868,10 @@ export function registerDataExportIPC(): void {
         throw error
       }
       let importedCore: ReturnType<typeof importBackupPayload>
+      const postCommitNotifications: Array<() => void> = []
       try {
-        // 放入 withDatabaseTransaction 串行事务边界，避免与后台定时任务事务并发导致 persist() 静默跳过或被外层回滚
+        // 放入 withDatabaseTransaction 串行事务边界，避免与后台定时任务事务并发导致 persist() 静默跳过或被外层回滚；
+        // 通知与向量任务推迟到事务真正落盘成功后再触发。
         importedCore = await withDatabaseTransaction(async (txDb) => importBackupPayload(txDb, {
           sessions: newSessions,
           livingAssets: restoreLivingAssetImages(pendingLivingAssets, restored.references),
@@ -871,6 +881,7 @@ export function registerDataExportIPC(): void {
           memories: pendingMemories,
           settings: pendingSettings,
           persist: () => {},
+          deferAfterCommit: postCommitNotifications,
           momentHistory: data.momentHistory,
           companionSnapshot: data.companionSnapshot,
         }))
@@ -879,6 +890,7 @@ export function registerDataExportIPC(): void {
         restored.rollback()
         throw error
       }
+      for (const notify of postCommitNotifications) notify()
       restored.finish()
       if (restoredVisuals.restoredRoles.length > 0) {
         for (const win of BrowserWindow.getAllWindows()) {

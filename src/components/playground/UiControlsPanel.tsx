@@ -374,7 +374,7 @@ export function UiControlsPanel({ initialSub }: { initialSub?: UiControlsSubId }
           <StoryBlock title="详情顶栏（DetailHeader）" source="src/components/foundation/DetailHeader.tsx" adopted>
             <div className="rounded-lg border p-3" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)' }}>
               <DetailHeader
-                backLabel="返回列表"
+                backLabel="返回"
                 onBack={() => undefined}
                 alignReading={false}
                 className="mb-0"

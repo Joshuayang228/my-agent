@@ -208,7 +208,7 @@ describe('宿主作息与现实关怀触达（Host Presence & Care Anchor）', (
     expect(care).not.toBeNull()
     expect(care?.kind).toBe('welcome_back')
     expect(care?.title).toBe('欢迎回来！')
-    expect(care?.message).toContain('探险')
+    expect(care?.message).toContain('回来')
   })
 
   it('事务失败不消费冷却，修复失败原因后可以立即重试', async () => {

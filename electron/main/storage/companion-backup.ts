@@ -646,7 +646,7 @@ function ensureCompanionBackupTables(db: Database): void {
       created_at INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS companion_moment_media (
-      id TEXT PRIMARY KEY,
+      id TEXT NOT NULL,
       role_id TEXT NOT NULL,
       event_id TEXT NOT NULL,
       moment_id TEXT NOT NULL,
@@ -656,6 +656,7 @@ function ensureCompanionBackupTables(db: Database): void {
       height INTEGER NOT NULL,
       byte_length INTEGER NOT NULL,
       created_at INTEGER NOT NULL,
+      PRIMARY KEY (role_id, moment_id, id),
       UNIQUE(event_id, id)
     );
     CREATE TABLE IF NOT EXISTS companion_mutable (
@@ -934,7 +935,7 @@ export function importCompanionBackupSnapshot(
   for (const row of snapshot.momentMedia ?? []) {
     const restored = imageReferences?.get(row.id)
     const targetId = restored?.id ?? row.id
-    if (exists('SELECT 1 FROM companion_moment_media WHERE id = ?', [targetId])) continue
+    if (exists('SELECT 1 FROM companion_moment_media WHERE role_id = ? AND moment_id = ? AND id = ?', [row.roleId, row.momentId, targetId])) continue
     if (!restored) continue
     db.run(
       `INSERT INTO companion_moment_media
@@ -942,6 +943,6 @@ export function importCompanionBackupSnapshot(
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [restored.id, row.roleId, row.eventId, row.momentId, restored.path, restored.mimeType, restored.width, restored.height, restored.byteLength, row.createdAt],
     )
-    undo.push(() => { db.run('DELETE FROM companion_moment_media WHERE id = ?', [restored.id]) })
+    undo.push(() => { db.run('DELETE FROM companion_moment_media WHERE role_id = ? AND moment_id = ? AND id = ?', [row.roleId, row.momentId, restored.id]) })
   }
 }

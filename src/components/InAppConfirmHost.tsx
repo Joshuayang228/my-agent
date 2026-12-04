@@ -77,10 +77,10 @@ export function InAppConfirmHost() {
       >
         {currentConfirm.detail && (
           <div
-            className="max-h-44 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border px-3.5 py-2.5 text-[12px] leading-5"
+            className="max-h-44 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-control)] border px-3 py-2 text-[12px] leading-5"
             style={{
               borderColor: 'var(--border-subtle)',
-              background: 'var(--bg-secondary)',
+              background: 'var(--bg-primary)',
               color: 'var(--text-secondary)',
             }}
           >
@@ -141,7 +141,7 @@ export function InAppConfirmHost() {
         rows={4}
         spellCheck={false}
         aria-label="MCP 补充信息输入"
-        className="w-full resize-y rounded-xl px-3 py-2 font-mono leading-5"
+        className="w-full resize-y rounded-[var(--radius-control)] px-3 py-2 font-mono leading-5"
       />
     </ConfirmDialog>
   )

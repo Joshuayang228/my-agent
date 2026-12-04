@@ -1,6 +1,7 @@
 # 施工合同：Chat 侧边 Turn 级 Debug 抽屉（一套引擎，两个视口）
 
-> 状态：进行中  
+> 状态：已完成施工快照（冻结）
+> 生命周期：已完成施工快照（冻结）  
 > 关联前序合同：[debug-unified-trace-observability-v1.md](./debug-unified-trace-observability-v1.md)
 
 ## 1. Why（第一性原理）

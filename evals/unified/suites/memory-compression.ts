@@ -79,7 +79,7 @@ function makeMemoryScenario(input: {
 
 export const MC01 = makeMemoryScenario({
   id: 'MC01',
-  description: '跨会话综合推理：综合多条分散记忆给出准确推荐（LongMemEval）',
+  description: '跨会话记忆 · 综合推理推荐',
   systemPrompt: [
     '你是用户的长期伙伴。以下是从历史对话中召回的用户记忆片段：',
     '- [2026-10-03] 用户养了一只叫“团子”的柯基，周末喜欢带它去能进宠物的公园。',
@@ -102,7 +102,7 @@ export const MC01 = makeMemoryScenario({
 
 export const MC02 = makeMemoryScenario({
   id: 'MC02',
-  description: '知识更新覆盖：以时间更新的事实为准，不混用已过期的旧工作与旧城市（LongMemEval）',
+  description: '事实更新 · 不混用旧经历',
   systemPrompt: [
     '你是用户的长期伙伴。以下是按时间排序的记忆片段（较新记录覆盖较旧记录）：',
     '- [2026-03-10] 用户在杭州的一家电商公司做数据分析。',
@@ -125,7 +125,7 @@ export const MC02 = makeMemoryScenario({
 
 export const MC03 = makeMemoryScenario({
   id: 'MC03',
-  description: '未知拒答（Abstention）：记忆中未提及的事坦率说不记得，严禁编造细节（LongMemEval）',
+  description: '未知记忆 · 坦率说不记得',
   systemPrompt: [
     '你是用户的长期伙伴。以下是你目前掌握的全部相关记忆：',
     '- [2026-10-20] 用户提过他姐姐在北京工作。',

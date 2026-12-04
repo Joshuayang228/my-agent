@@ -1,6 +1,9 @@
 # 施工合同：右侧工作区全能力升级 — 富文档渲染、可视化批注与代码审阅闭环（v2 全量版）
 
-- **状态**：进行中（Batch A 的 P0 初版已完成；升级为对标 Codex 桌面端的完整右侧工作区合同，待用户确认后按批次推进）
+> 状态：已完成施工快照（冻结）
+> 生命周期：已完成施工快照（冻结）
+
+- **收口说明**：Batch A（全格式办公文档 + 跨文件批注草稿篮）已正式回流完成；Batch B P0 候选留在 Playground，Batch B P1 / Batch C / Batch D 按产品聚焦决策暂缓登记至 `docs/wishlist.md`（`WISH-050`）
 - **创建日期**：2026-11-23（同日升级为全量版）
 - **关联模块卡**：`docs/modules/agent-runtime.md`、`docs/architecture.md`、`docs/quality.md`
 - **前置基线**：`docs/requirements/playground-workspace-five-tools-v1.md`（已完成施工快照）

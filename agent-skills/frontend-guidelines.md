@@ -293,9 +293,9 @@ Main Area:
 
 ## 滚动条
 
-- **嵌套长文块 / Debug 侧栏列表**：用 `scrollbar-hover`——**槽位常占位**（防文字被挤），拇指默认透明，仅悬停 / `focus-within` 显色。
-- **主滚动容器**（会话列表、消息流、设置正文）：用 `scrollbar-thin`，始终可感知但样式克制。
-- 滚动条颜色走 token：`text-muted` 低透明 + 全圆角；禁止系统默认粗条 / 硬边实心拇指。
+- **全局统一基线（`src/index.css`）**：所有滚动容器默认继承 6px 全圆角悬停显现细条（静止透明、悬停显现、隐藏 Windows 上下箭头）；严禁使用 `scrollbar-thin`（会触发构建层生成 `scrollbar-width: thin`，导致 Chromium 121+ 退回 Windows 原生带箭头滚动条）。
+- **主视口滚动容器**（Chat 消息流、人物世界、设置、Playground）：统一挂 `scrollbar-hover scrollbar-stable`（恒定预留 6px 透明槽，防居中内容跳动）。
+- **嵌套长文块 / Debug 侧栏列表**：挂 `scrollbar-hover`（含 `overscroll-behavior: contain` 防滚动穿透）；终端/长日志需常驻提示时加 `scrollbar-always`；横向标签条用 `no-scrollbar`。
 - 禁止靠「悬停才从 width:0 变成有宽度」实现隐藏——会挤动正文布局。
 - 禁止为「好看」给短内容强加 overflow 滚轮。
 

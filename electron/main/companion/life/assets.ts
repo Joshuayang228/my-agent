@@ -1164,6 +1164,93 @@ export function formatLifeAssetsSliceForPrompt(assets: CompanionAsset[]): string
   return ['此刻的生活事实（来自衣柜 / 文化角 / 足迹，未列出的不要宣称）：', ...lines].join('\n')
 }
 
+export interface CurrentWearingSummary {
+  label: string
+  garmentNames: string[]
+  image?: GeneratedImageReference
+  visualPath?: string
+}
+
+function asImageRef(value: unknown): GeneratedImageReference | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const obj = value as Record<string, unknown>
+  if (typeof obj.id === 'string' && typeof obj.path === 'string' && typeof obj.byteLength === 'number') {
+    return obj as unknown as GeneratedImageReference
+  }
+  return undefined
+}
+
+function slotsMatch(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  const entriesA = Object.entries(a).filter(([, v]) => typeof v === 'string' && v.trim())
+  const entriesB = Object.entries(b).filter(([, v]) => typeof v === 'string' && v.trim())
+  if (entriesA.length === 0 || entriesA.length !== entriesB.length) return false
+  return entriesA.every(([k, v]) => b[k] === v)
+}
+
+/**
+ * 唯一「当前穿着」只读解析器。
+ *
+ * 背景：此前 image-gen-prep / automatic-moment-media / life-context-snapshot 三处均误读不存在的
+ * `payload.wearing / isWearing` 字段，导致生图垫图与生活快照始终读不到当前穿着。
+ * 设计意图：统一从真实 `recordType === 'wear-state'` 解析槽位单品、匹配套装名与视觉引用
+ * （优先运行时 `payload.image`，回退 `visualPath`），消灭多处口径漂移。
+ * 关键约束：纯只读、不触发任何写入或播种；无 `wear-state` 时返回 null。
+ */
+export function resolveCurrentWearingSummary(assets: readonly CompanionAsset[]): CurrentWearingSummary | null {
+  const wardrobe = assets.filter((a) => a.kind === ASSET_KIND_WARDROBE)
+  const wearState = wardrobe.find((a) => a.payload.recordType === 'wear-state')
+  if (!wearState) return null
+
+  const rawSlots =
+    typeof wearState.payload.slots === 'object' && wearState.payload.slots && !Array.isArray(wearState.payload.slots)
+      ? (wearState.payload.slots as Record<string, unknown>)
+      : {}
+  const garments = Object.values(rawSlots)
+    .map((id) => wardrobe.find((a) => a.id === id && a.payload.recordType !== 'wear-state' && a.payload.recordType !== 'outfit'))
+    .filter((a): a is CompanionAsset => Boolean(a))
+  const garmentNames = garments.map((g) => g.name.trim()).filter(Boolean)
+
+  const matchedOutfit = wardrobe.find(
+    (a) =>
+      a.payload.recordType === 'outfit'
+      && typeof a.payload.slots === 'object'
+      && a.payload.slots !== null
+      && !Array.isArray(a.payload.slots)
+      && slotsMatch(rawSlots, a.payload.slots as Record<string, unknown>),
+  )
+
+  const outfitName = matchedOutfit?.name.trim() || ''
+  const label = outfitName && garmentNames.length > 0
+    ? `${outfitName}（${garmentNames.join('、')}）`
+    : garmentNames.length > 0
+      ? garmentNames.join('、')
+      : outfitName || wearState.name.trim()
+  if (!label) return null
+
+  const image =
+    asImageRef(wearState.payload.image)
+    ?? asImageRef(matchedOutfit?.payload.image)
+    ?? garments.map((g) => asImageRef(g.payload.image)).find((img): img is GeneratedImageReference => Boolean(img))
+
+  const visualPath =
+    (typeof wearState.payload.visualPath === 'string' && wearState.payload.visualPath.trim())
+    || (typeof matchedOutfit?.payload.visualPath === 'string' && matchedOutfit.payload.visualPath.trim())
+    || garments.map((g) => (typeof g.payload.visualPath === 'string' ? g.payload.visualPath.trim() : '')).find(Boolean)
+    || undefined
+
+  return {
+    label,
+    garmentNames,
+    ...(image ? { image } : {}),
+    ...(visualPath ? { visualPath } : {}),
+  }
+}
+
+export async function getCurrentWearingSummary(roleId: string): Promise<CurrentWearingSummary | null> {
+  const wardrobe = await listAssets(roleId, { kind: ASSET_KIND_WARDROBE })
+  return resolveCurrentWearingSummary(wardrobe)
+}
+
 export async function collectLifeAssetsSlice(roleId: string): Promise<{ slice: string }> {
   await ensureStarterWardrobe(roleId)
   await ensureStarterCulture(roleId)

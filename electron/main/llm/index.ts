@@ -74,7 +74,7 @@ function nearestHeadingBefore(text: string, offset: number): string | undefined 
 }
 
 function logOpenAICachePrefixDiagnostic(input: {
-  caller?: SpanCaller
+  caller?: string
   model: string
   requestBody: Record<string, unknown>
   usage: { promptTokens: number; completionTokens: number; cacheReadTokens?: number; cacheCreationTokens?: number }

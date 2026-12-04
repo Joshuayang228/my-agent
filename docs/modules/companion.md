@@ -1,5 +1,7 @@
 # 伙伴世界（Companion）
 
+2026-12-04 复核：完成人物世界带图管线收口（`assets.ts#getCurrentWearingSummary` 唯一 `wear-state` 读模型、`image-gen-prep.ts` 运行时头像/房间/同框配角垫图、`adapters/media-broadcast.ts` 实时刷新广播、`companion_take_photo` 默认写入 `userData/companion-media/images/` 与 `targetAssetId`/`targetMomentId` 闭环、`companion_moment_media` 复合主键迁移、`visual-overrides.ts` 多宇宙隔离、`automatic-moment-media.ts` 10 分钟陈旧 `started` 释放及 `MomentImageGrid` 单图自然画幅）。
+
 2026-12-03 复核（五）：修复 `life/moment-interactions.ts` 随机 `coframe` 污染与 `cast/contacts.ts` 历史脏链接展示，确保通讯录「共同经历」仅归属真实提及或显式参与的伙伴；同步修复 `cast/relation-summary.ts` 的 `。；` 双标点。
 
 2026-12-03 复核（四）：在默认宇宙补齐乔巴、罗宾、弗兰奇、布鲁克、甚平 5 位草帽团配角的 Role Pack、时间线、关系边与 512×512 阳光甲板头像（`castIds` 共 9 位配角），通讯录、朋友圈互动与召唤会话零代码改动自动接管。

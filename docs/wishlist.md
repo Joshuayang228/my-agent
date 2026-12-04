@@ -73,6 +73,7 @@
 - [ ] **WISH-017 · M24-G3 生图朋友圈** — 非本阶段。；来源：M24 方法论
 - [ ] **WISH-018 · 原生语音输入** — 暂缓；待选择系统 STT 或云端 Whisper，见 [`deferred/native-voice-input.md`](./deferred/native-voice-input.md)。；来源：docs/deferred/native-voice-input.md
 - [ ] **WISH-019 · 真终端（node-pty / xterm）** — 当前右坞是命令控制台，不支持 vim 等交互程序。；来源：Chat Right Dock 施工合同
+- [ ] **WISH-050 · 右侧工作区进阶批注与 Git 审阅（Batch B–D）** — 包括 HTML 区域框选/样式试调（P0 候选已在 Playground）、Diff 行级内联批注与 Git 单 Hunk Stage/Revert、会话产出物摘要面板；按聚焦人格化核心竞争力决策暂缓，需要时按 [右侧工作区合同](./requirements/workspace-rich-preview-and-annotations-v1.md) 独立重启。；来源：用户讨论 / 右侧工作区合同冻结收口
 
 ## 灵感
 

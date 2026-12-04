@@ -14,7 +14,20 @@ vi.mock('electron', () => ({
   safeStorage: { isEncryptionAvailable: () => true, encryptString: (s: string) => Buffer.from(s), decryptString: (b: Buffer) => b.toString() },
 }))
 vi.mock('../../electron/main/storage/database', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../electron/main/storage/database')>(), withDatabaseTransaction: async (work: (db: typeof db) => Promise<unknown>) => runLocalTransaction(db, work), getDatabase: async () => db, persist: state.persist,
+  ...await importOriginal<typeof import('../../electron/main/storage/database')>(),
+  withDatabaseTransaction: async (work: (db: typeof db) => Promise<unknown>) => {
+    const before = db.export()
+    const result = await runLocalTransaction(db, work)
+    try {
+      state.persist()
+    } catch (err) {
+      db.close()
+      db = new SQL.Database(before)
+      throw err
+    }
+    return result
+  },
+  getDatabase: async () => db, persist: state.persist,
 }))
 vi.mock('../../electron/main/memory/vector-store', () => ({ addToVectorStore: state.vector, removeFromVectorStore: vi.fn() }))
 vi.mock('../../electron/main/llm/aux-config', () => ({ loadMainLLMConfig: async () => ({ apiKey: 'test-only' }) }))
@@ -36,8 +49,8 @@ beforeEach(() => {
   backupPath = path.join(root, 'backup.json')
   databasePath = path.join(root, 'database.db')
   db = new SQL.Database()
-  db.run(`CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT, created_at INTEGER, updated_at INTEGER, role_id TEXT, session_kind TEXT);
-    CREATE TABLE messages (id TEXT PRIMARY KEY, session_id TEXT REFERENCES sessions(id) ON DELETE CASCADE, role TEXT, content TEXT, tool_calls TEXT, tool_call_id TEXT, generated_images TEXT, created_at INTEGER, sort_order INTEGER);
+  db.run(`CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT, created_at INTEGER, updated_at INTEGER, role_id TEXT, session_kind TEXT, parent_session_id TEXT);
+    CREATE TABLE messages (id TEXT PRIMARY KEY, session_id TEXT REFERENCES sessions(id) ON DELETE CASCADE, role TEXT, content TEXT, tool_calls TEXT, tool_call_id TEXT, images TEXT, generated_images TEXT, created_at INTEGER, sort_order INTEGER);
     CREATE TABLE memories (id TEXT PRIMARY KEY, category TEXT, content TEXT, createdAt INTEGER, updatedAt INTEGER, role_id TEXT);
     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
     CREATE TABLE companion_assets (id TEXT PRIMARY KEY, role_id TEXT, kind TEXT, name TEXT, payload_json TEXT, acquired_at INTEGER, source_event_id TEXT);

@@ -11,7 +11,9 @@ export function MomentImageGrid({ momentId, imageIds, enabled }: { momentId: str
 function MomentImages({ momentId, imageIds, enabled }: { momentId: string; imageIds: readonly string[]; enabled: boolean }) {
   const [results, setResults] = useState<Record<string, GeneratedImageReadResult>>({})
   const [decoded, setDecoded] = useState<Record<string, boolean>>({})
+  const [orientations, setOrientations] = useState<Record<string, 'portrait' | 'landscape'>>({})
   const [selected, setSelected] = useState<string | null>(null)
+  const isSingle = imageIds.length === 1
   const live = useRef(false)
   const grid = useRef<HTMLDivElement>(null)
   const pending = useRef(new Set<string>())
@@ -49,12 +51,35 @@ function MomentImages({ momentId, imageIds, enabled }: { momentId: string; image
     return result?.ok && decoded[id] ? [{ id, src: result.dataUrl, alt: `动态图片 ${imageIds.indexOf(id) + 1}` }] : []
   })
   return <>
-    <div ref={grid} className={`moments-alice-media mt-2.5 grid gap-1.5 ${imageIds.length === 1 ? 'grid-cols-1' : imageIds.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`} data-testid="moment-media">
+    <div ref={grid} className={`moments-alice-media mt-2.5 grid gap-1.5 ${isSingle ? 'grid-cols-1' : imageIds.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`} data-testid="moment-media">
       {imageIds.map((id, index) => {
         const result = results[id]
-        return <div key={id} className="moments-alice-media-image relative w-full overflow-hidden" data-testid="moment-image-frame" aria-busy={!result || (result.ok && !decoded[id])}>
+        const isDecoded = Boolean(result?.ok && decoded[id])
+        const singlePortrait = isSingle && isDecoded && orientations[id] === 'portrait'
+        const singleLoadedClass = isSingle && isDecoded
+          ? singlePortrait
+            ? 'moments-alice-media-single-portrait'
+            : 'moments-alice-media-single-landscape'
+          : ''
+        return <div key={id} className={`moments-alice-media-image relative w-full overflow-hidden ${singleLoadedClass}`} data-testid="moment-image-frame" aria-busy={!result || (result.ok && !decoded[id])}>
           {result?.ok && <button type="button" className="group block h-full w-full appearance-none border-0 bg-transparent p-0" disabled={!enabled || !decoded[id]} aria-label={`预览图片：动态图片 ${index + 1}`} onClick={() => setSelected(id)}>
-            <img src={result.dataUrl} alt={`动态图片 ${index + 1}`} className="block h-full w-full object-cover" data-testid="moment-media-image" onLoad={() => setDecoded(current => ({ ...current, [id]: true }))} onError={() => setResults(current => ({ ...current, [id]: { ok: false, error: '图片无法显示，请重试。' } }))} />
+            <img
+              src={result.dataUrl}
+              alt={`动态图片 ${index + 1}`}
+              className={isSingle && isDecoded ? 'block h-auto w-full object-contain' : 'block h-full w-full object-cover'}
+              data-testid="moment-media-image"
+              onLoad={(e) => {
+                const img = e.currentTarget
+                if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                  setOrientations(current => ({
+                    ...current,
+                    [id]: img.naturalHeight > img.naturalWidth ? 'portrait' : 'landscape',
+                  }))
+                }
+                setDecoded(current => ({ ...current, [id]: true }))
+              }}
+              onError={() => setResults(current => ({ ...current, [id]: { ok: false, error: '图片无法显示，请重试。' } }))}
+            />
             <span className="pointer-events-none absolute inset-0 bg-black/0 transition group-hover:bg-black/15 group-focus-visible:bg-black/15" />
           </button>}
           {!result || (result.ok && !decoded[id]) ? <span role="status" className="absolute inset-0 flex items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>正在读取图片</span> : !result.ok && <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-1 overflow-auto p-2 text-center text-xs" style={{ color: 'var(--text-secondary)' }}>

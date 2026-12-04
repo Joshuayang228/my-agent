@@ -22,13 +22,13 @@ export function CultureEvidenceContent({ result, loading, error, query, roleId, 
   const matches = items.filter(item => (category === 'all' || item.type === category) && `${item.id} ${item.title} ${item.body} ${JSON.stringify(item.record.data)}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   const missing = Boolean(selectedId && !items.some(item => item.id === selectedId))
   return <section className="debug-culture-workbench" data-testid="debug-evidence-items">
-    {targetId && <ActionButton variant="plain" onClick={() => onEvidence('items', '')}>返回当前领域列表</ActionButton>}
+    {targetId && <ActionButton variant="plain" onClick={() => onEvidence('items', '')}>返回</ActionButton>}
     <div className="debug-culture-toolbar">{scope && onRoleChange && <label className="debug-focused-scope">人物<SelectField aria-label="诊断人物" value={roleId} onChange={event => onRoleChange(event.target.value)}>{scope.roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</SelectField></label>}<label className="debug-culture-search"><Search size={14} /><TextField appearance="outlined" aria-label="搜索当前页证据" placeholder="搜索已读作品、感受或笔记" value={query} disabled={result?.state !== 'ready'} onChange={(event: ChangeEvent<HTMLInputElement>) => { onQueryChange(event.target.value); setSelectedId(undefined) }} /></label></div>
     {error && <div className="debug-culture-state" role="alert"><p>{result ? '刷新失败，保留上次资产与已加载页；下方不是最新结果。' : error}</p><ActionButton onClick={onRetry}>重试</ActionButton></div>}
     {loading && <p className="debug-culture-state" role="status">正在读取文化资料…</p>}
     {result?.issues.map((issue, index) => <p className="debug-culture-state" role="status" key={index}>{issue}</p>)}
     {result?.state === 'ready' ? <>
-      <TabStrip label="文化分类" items={CULTURE_CATEGORIES} activeId={category} onSelect={id => { setCategory(id); setSelectedId(undefined) }} />
+      <TabStrip label="文化分类" variant="pill" items={CULTURE_CATEGORIES} activeId={category} onSelect={id => { setCategory(id); setSelectedId(undefined) }} />
       {missing && <p className="debug-culture-state" role="status">引用文化未在当前已读人物范围找到，未选择替代记录。{!items.length && '当前范围没有已读取文化资产；不推断没有兴趣或从未体验。'}</p>}
       {items.length > 0 && <p className="debug-culture-range">{query || category !== 'all' ? `${matches.length} 项匹配 · ` : ''}{items.length} 项已读作品 · 总数未知</p>}
       {!matches.length && !(missing && !items.length) && <div className="debug-culture-state" role="status"><p>{items.length ? '没有匹配的文化资料' : '该人物范围没有已读取文化资产；不推断没有兴趣或从未体验。'}</p>{Boolean(query || category !== 'all') && <ActionButton onClick={() => { onQueryChange(''); setCategory('all') }}>清除筛选</ActionButton>}</div>}

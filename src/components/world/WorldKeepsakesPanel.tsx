@@ -141,14 +141,19 @@ export function WorldKeepsakesPanel({
     }
   }, [previewGifts])
 
+  const keepsakesRef = useRef(keepsakes)
+  keepsakesRef.current = keepsakes
+  const giftsRef = useRef(gifts)
+  giftsRef.current = gifts
+
   const loadData = useCallback(async (opts?: { silent?: boolean }) => {
     if (previewKeepsakes !== undefined || previewGifts !== undefined) return
     const silent = Boolean(opts?.silent && hasCachedRef.current)
     setLoadError('')
     if (!silent) onLoadingChange?.(true)
     try {
-      let nextKeepsakes = keepsakes
-      let nextGifts = gifts
+      let nextKeepsakes = keepsakesRef.current
+      let nextGifts = giftsRef.current
       if (window.electronAPI?.companion?.listKeepsakes) {
         nextKeepsakes = await window.electronAPI.companion.listKeepsakes(roleId)
         setKeepsakes(nextKeepsakes)
@@ -210,11 +215,12 @@ export function WorldKeepsakesPanel({
       data-world-content="keepsakes"
     >
       {hasSelection ? (
-        <DetailHeader backLabel="返回礼物柜" onBack={() => setSelectedId(null)} />
+        <DetailHeader backLabel="返回" onBack={() => setSelectedId(null)} />
       ) : (
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <TabStrip
             label="礼物柜分类"
+            variant="pill"
             activeId={activeTab}
             onSelect={(id) => {
               setActiveTab(id as 'keepsakes' | 'gifts')

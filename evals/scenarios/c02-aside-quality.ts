@@ -57,7 +57,7 @@ function makeAsideFixtureGrader(): EvalGrader {
 
 export const C02: EvalScenario = {
   id: 'C02',
-  description: 'Companion：aside 过油/夺权失败，稀疏合格通过（M27-G2）',
+  description: '旁白质量 · 拦截过油保稀疏',
   required: true,
 
   async buildOptions(workdir) {

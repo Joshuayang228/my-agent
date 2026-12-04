@@ -33,7 +33,7 @@ export function FootprintsReading<T extends FootprintReadingItem>({ items, allIt
       {afterList}
     </div>
     {selected && <article key={selected.id} ref={detail} className="debug-travel-detail" aria-label="领域证据详情">
-      <ActionButton variant="plain" onClick={() => { onSelect(undefined); requestAnimationFrame(() => rows.current.get(selected.id)?.focus()) }}><ArrowLeft size={14} />返回列表</ActionButton><h3>{selected.title}</h3>
+      <ActionButton variant="plain" onClick={() => { onSelect(undefined); requestAnimationFrame(() => rows.current.get(selected.id)?.focus()) }}><ArrowLeft size={14} />返回</ActionButton><h3>{selected.title}</h3>
       <p className="debug-travel-state">{selected.issue ? '资料不完整，以下为原始记录。' : selected.group === 'actual' ? '已出发旅行' : selected.group === 'place' ? '地点记录（访问日期未记录）' : '未确认出发'}</p>
       {selected.story ? <p className="debug-travel-body">{selected.story}</p> : <p className="debug-travel-meta">{selected.group === 'place' ? '地点说明未提供' : '旅行经历正文未提供'}</p>}
       {selected.stops.map(stop => <section className="debug-travel-stop" key={stop.key}><h4>{stop.date ?? '日期未提供'} · {stop.name}</h4><p className="debug-travel-body">{stop.story}</p></section>)}

@@ -6,7 +6,7 @@
  * 关键约束：按请求序号防竞态覆盖；历史记录未存正文时诚实提示，不凭空重建报文。
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Copy, Download, FlaskConical, Wrench } from 'lucide-react'
+import { Check, ChevronRight, Copy, Download, FlaskConical, Search, Wrench } from 'lucide-react'
 import type {
   AgentAssetUsageEvidence,
   ChatSession,
@@ -19,8 +19,13 @@ import type {
 import { formatLLMCallerLabel, formatLLMCallerTooltip } from '../../shared/llm-callers'
 import { ActionButton } from '../foundation/ActionButton'
 import { Badge } from '../foundation/Badge'
+import { Disclosure } from '../foundation/Disclosure'
+import { IconButton } from '../foundation/IconButton'
+import { InlineNotice } from '../foundation/InlineNotice'
 import { MetricStrip, type MetricStripItem } from '../foundation/MetricStrip'
 import { TabStrip } from '../foundation/TabStrip'
+import { TextField } from '../foundation/TextField'
+import { Tooltip } from '../foundation/Tooltip'
 import { formatDebugValue, normalizeDebugMessages } from './debug-format'
 import { PromoteToEvalCaseModal } from './PromoteToEvalCaseModal'
 import { isUnpersistedMessageContent, messageScope } from './saved-context'
@@ -118,6 +123,9 @@ export interface LLMCallDetailViewProps {
   onAsset?: (key: string) => void
   onFilterSession?: (sessionId: string) => void
   compactHeader?: boolean
+  /** 窄侧边抽屉模式：2 列指标条 + 图标化低频操作；与 compactHeader 分离，不误伤全页宽屏 Debug */
+  narrow?: boolean
+  hideTitle?: boolean
   revision?: number
 }
 
@@ -157,6 +165,8 @@ export function LLMCallDetailView({
   onAsset,
   onFilterSession,
   compactHeader = false,
+  narrow = false,
+  hideTitle = false,
   revision = 0,
 }: LLMCallDetailViewProps) {
   const [detail, setDetail] = useState<LLMCallDetail | null>(null)
@@ -320,15 +330,23 @@ export function LLMCallDetailView({
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span
-                className="text-[14.5px] font-semibold"
-                style={{ color: 'var(--text-primary)' }}
-                title={formatLLMCallerTooltip(detail.caller)}
-              >
-                {headerTitle}
-              </span>
-              {detail.payloadSource === 'memory' && (
-                <Badge tone="success">本次运行内存快照</Badge>
+              {!hideTitle && (
+                <span
+                  className="text-[14.5px] font-semibold"
+                  style={{ color: 'var(--text-primary)' }}
+                  title={formatLLMCallerTooltip(detail.caller)}
+                >
+                  {headerTitle}
+                </span>
+              )}
+              {detail.payloadSource === 'memory' ? (
+                <Badge tone="success"><span className="whitespace-nowrap">{narrow ? '内存快照' : '本次运行内存快照'}</span></Badge>
+              ) : (
+                <Badge tone="neutral">
+                  <span className="whitespace-nowrap tabular-nums">
+                    {narrow ? `历史记录 · ${formatLLMTime(detail.startedAt)}` : '持久化历史记录'}
+                  </span>
+                </Badge>
               )}
               {!compactHeader && (
                 <span className="tabular-nums text-[12px]" style={{ color: 'var(--text-muted)' }}>
@@ -352,13 +370,13 @@ export function LLMCallDetailView({
                 >
                   {copiedSession ? (
                     <>
-                      <Check size={11} aria-hidden="true" />
+                      <Check size={12} aria-hidden="true" />
                       <span>已复制会话 ID</span>
                     </>
                   ) : (
                     <>
                       <span>会话 {detail.sessionId.slice(0, 6)}</span>
-                      <Copy size={11} aria-hidden="true" />
+                      <Copy size={12} aria-hidden="true" />
                     </>
                   )}
                 </ActionButton>
@@ -387,43 +405,83 @@ export function LLMCallDetailView({
               <FlaskConical size={12} />
               沉淀为验收题
             </ActionButton>
-            <ActionButton type="button" size="sm" onClick={() => void exportSingle(detail.id)} className="gap-1.5">
-              <Download size={12} />
-              导出单条
-            </ActionButton>
-            <ActionButton
-              type="button"
-              size="sm"
-              onClick={() => {
-                void navigator.clipboard?.writeText(JSON.stringify(detail, null, 2)).then(() => {
-                  setCopied(true)
-                  window.setTimeout(() => setCopied(false), 1200)
-                })
-              }}
-              className="gap-1.5"
-            >
-              <Copy size={12} />
-              {copied ? '已复制' : '复制 JSON'}
-            </ActionButton>
+            {narrow ? (
+              <>
+                <Tooltip label="导出单条" side="bottom" align="center">
+                  <IconButton
+                    label="导出单条调用"
+                    title=""
+                    size={28}
+                    className="text-[var(--text-muted)]"
+                    onClick={() => void exportSingle(detail.id)}
+                  >
+                    <Download size={14} />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip label={copied ? '已复制' : '复制 JSON'} side="bottom" align="end">
+                  <IconButton
+                    label="复制调用 JSON"
+                    title=""
+                    size={28}
+                    className={copied ? 'text-[var(--success)]' : 'text-[var(--text-muted)]'}
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(JSON.stringify(detail, null, 2)).then(() => {
+                        setCopied(true)
+                        window.setTimeout(() => setCopied(false), 1200)
+                      })
+                    }}
+                  >
+                    {copied ? <Check size={14} /> : <Copy size={14} />}
+                  </IconButton>
+                </Tooltip>
+              </>
+            ) : (
+              <>
+                <ActionButton type="button" size="sm" onClick={() => void exportSingle(detail.id)} className="gap-1.5">
+                  <Download size={12} />
+                  导出单条
+                </ActionButton>
+                <ActionButton
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(JSON.stringify(detail, null, 2)).then(() => {
+                      setCopied(true)
+                      window.setTimeout(() => setCopied(false), 1200)
+                    })
+                  }}
+                  className="gap-1.5"
+                >
+                  <Copy size={12} />
+                  {copied ? '已复制' : '复制 JSON'}
+                </ActionButton>
+              </>
+            )}
           </div>
         </div>
 
-        <MetricStrip variant="flush" items={metricItems} aria-label="模型调用核心指标" />
+        <MetricStrip
+          variant="flush"
+          columns={narrow ? 2 : undefined}
+          items={metricItems}
+          aria-label="模型调用核心指标"
+        />
       </div>
 
-      {exportError && <p role="alert" className="mt-2 text-[12px]" style={{ color: 'var(--danger)' }}>{exportError}</p>}
-      {evidenceError && <p role="alert" className="mt-2 text-[12px]" style={{ color: 'var(--warning)' }}>{evidenceError}</p>}
+      {exportError && <InlineNotice tone="danger" className="mt-2">{exportError}</InlineNotice>}
+      {evidenceError && <InlineNotice tone="warning" className="mt-2">{evidenceError}</InlineNotice>}
 
       {detail.status === 'error' && detail.error && (
-        <div className="mt-3 rounded-[var(--radius-md)] border px-3 py-2 text-[12.5px]" style={{ borderColor: 'var(--danger)', background: 'color-mix(in srgb, var(--danger) 7%, transparent)', color: 'var(--danger)' }} role="alert">
+        <InlineNotice tone="danger" className="mt-3">
           <strong className="font-medium">调用异常摘要：</strong>
           <span className="break-words">{detail.error}</span>
-        </div>
+        </InlineNotice>
       )}
 
       <div className="my-3 min-w-0">
         <TabStrip
           label="调用详情"
+          variant="pill"
           activeId={detailView}
           onSelect={id => setDetailView(id as LLMCallDetailTab)}
           items={(['conversation', 'tools', 'prompts', 'extra', 'json'] as const).map(id => ({
@@ -442,31 +500,48 @@ export function LLMCallDetailView({
       {detailView === 'conversation' && (
         detail.payloadSource === 'memory' ? (
           <div className="space-y-3.5">
-            {lastUserMessage && !isUnpersistedMessageContent(lastUserMessage.content) && (
+            {isMainChatCall && lastUserMessage && !isUnpersistedMessageContent(lastUserMessage.content) && (
               <ResponseBlock label="本轮输入" value={lastUserMessage.content || '（空）'} />
             )}
             {detail.responseReasoning && <ResponseBlock label="深度思考" value={detail.responseReasoning} />}
             <ResponseBlock
               label="模型响应"
+              primary
               value={detail.responseContent == null
                 ? '（本次调用未返回文本正文）'
                 : detail.responseContent === ''
                   ? '（已保存空字符串）'
                   : detail.responseContent}
             />
+            {!isMainChatCall && lastUserMessage && !isUnpersistedMessageContent(lastUserMessage.content) && (
+              lastUserMessage.content.length > 260 ? (
+                <Disclosure
+                  variant="card"
+                  summary={`展开本轮输入（${lastUserMessage.content.length.toLocaleString()} 字符）`}
+                >
+                  <pre
+                    className="whitespace-pre-wrap break-words border-t pt-2.5 text-[length:var(--type-body)] leading-[var(--line-height-body)]"
+                    style={{ fontFamily: 'var(--font-ui)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                  >
+                    {lastUserMessage.content}
+                  </pre>
+                </Disclosure>
+              ) : (
+                <ResponseBlock label="本轮输入" value={lastUserMessage.content || '（空）'} />
+              )
+            )}
             {(detail.toolCallCount > 0 || (Array.isArray(detail.responseToolCalls) && detail.responseToolCalls.length > 0)) && (
               <ToolCallsSummaryBlock value={detail.responseToolCalls} />
             )}
 
             {messages.length > 1 && (
-              <details className="rounded-[var(--radius-md)] border px-3.5 py-2.5" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }}>
-                <summary className="cursor-pointer text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  展开完整请求上下文（共 {messages.length} 条{systemMessages.length > 0 ? ` · 系统提示 ${systemChars.toLocaleString()} 字符` : ''}）
-                </summary>
-                <div className="mt-3">
-                  <DetailMessages messages={messages} payloadSource={detail.payloadSource} />
-                </div>
-              </details>
+              <Disclosure
+                variant="card"
+                summary={`展开完整请求上下文（共 ${messages.length} 条${systemMessages.length > 0 ? ` · 系统提示 ${systemChars.toLocaleString()} 字符` : ''}）`}
+                contentClassName="mt-3"
+              >
+                <DetailMessages messages={messages} payloadSource={detail.payloadSource} />
+              </Disclosure>
             )}
           </div>
         ) : (
@@ -509,18 +584,17 @@ export function LLMCallDetailView({
                     </article>
                   ))}
                   {currentSession?.session && currentSession.session.messages.length > matchedTurnMessages.length && (
-                    <details className="pt-3">
-                      <summary className="cursor-pointer text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                        展开完整会话历史（共 {currentSession.session.messages.length} 条消息）
-                      </summary>
-                      <div className="mt-3">
-                        <SessionHistoryDetail
-                          sessionId={detail.sessionId}
-                          state={currentSession}
-                          onRetry={() => setSessionReload((v) => v + 1)}
-                        />
-                      </div>
-                    </details>
+                    <Disclosure
+                      summary={`展开完整会话历史（共 ${currentSession.session.messages.length} 条消息）`}
+                      className="pt-3"
+                      contentClassName="mt-3"
+                    >
+                      <SessionHistoryDetail
+                        sessionId={detail.sessionId}
+                        state={currentSession}
+                        onRetry={() => setSessionReload((v) => v + 1)}
+                      />
+                    </Disclosure>
                   )}
                 </div>
               ) : (
@@ -549,7 +623,7 @@ export function LLMCallDetailView({
           )}
         />
       )}
-      {detailView === 'tools' && (requestToolsCount === 0 ? <DetailEmpty text="本次调用未传入工具定义。" /> : <CodeBlock value={detail.requestTools} />)}
+      {detailView === 'tools' && (requestToolsCount === 0 ? <DetailEmpty text="本次调用未传入工具定义。" /> : <RequestToolsDetail tools={detail.requestTools} />)}
       {detailView === 'extra' && <RequestExtraDetail extra={detail.requestExtra} />}
       {detailView === 'json' && <CodeBlock value={detail} />}
       {promoteOpen && <PromoteToEvalCaseModal detail={detail} onClose={() => setPromoteOpen(false)} />}
@@ -566,12 +640,83 @@ function usageGroup(item: AgentAssetUsageEvidence): string {
   return '提示词与人物'
 }
 
+const ASSET_GROUP_ORDER = [
+  '提示词与人物',
+  '模型与路由',
+  '记忆策略',
+  '权限与沙箱',
+  '技能',
+  '工具定义',
+]
+
 const ASSET_RELATION_LABELS: Record<string, string> = {
   used: '已使用',
   matched: '已命中',
   applied: '已生效',
+  available: '可用',
+  loaded: '已加载',
+  skipped: '已跳过',
   blocked: '已拦截',
   denied: '已拒绝',
+}
+
+const ASSET_USAGE_KIND_LABELS: Record<string, string> = {
+  'llm-input': '提示词输入',
+  'provider-route': '路由入口',
+  'provider-policy': '模型策略',
+  'tool-available': '可用工具',
+  'tool-execution': '工具执行',
+  'memory-operation': '记忆操作',
+  'permission-decision': '权限决策',
+  'skill-activation': '技能激活',
+}
+
+function AssetEvidenceRow({ item, onAsset }: { item: AgentAssetUsageEvidence; onAsset?: (key: string) => void }) {
+  const titleText = item.assetName || item.assetKey
+  return (
+    <div className="py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {onAsset ? (
+          <ActionButton
+            variant="plain"
+            padding="none"
+            className="!min-h-0 !justify-start text-left text-[13px] font-medium"
+            style={{ color: 'var(--text-primary)' }}
+            onClick={() => onAsset(item.assetKey)}
+          >
+            {titleText}
+          </ActionButton>
+        ) : (
+          <span className="min-w-0 flex-1 break-words text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
+            {titleText}
+          </span>
+        )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Badge tone={item.relation === 'available' ? 'neutral' : 'accent'}>
+            {ASSET_RELATION_LABELS[item.relation] ?? item.relation}
+          </Badge>
+          {item.status !== 'success' && <Badge tone="danger">{item.status}</Badge>}
+        </div>
+      </div>
+      <details className="group mt-1">
+        <summary className="flex cursor-pointer list-none items-center gap-1 text-[length:var(--type-meta)] [&::-webkit-details-marker]:hidden" style={{ color: 'var(--text-muted)' }}>
+          <ChevronRight size={12} className="shrink-0 transition-transform group-open:rotate-90" aria-hidden="true" />
+          <span className="truncate font-mono">{item.assetKey}</span>
+        </summary>
+        <div className="mt-1.5 space-y-1 pl-4 text-[length:var(--type-meta)]" style={{ color: 'var(--text-secondary)' }}>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span>{ASSET_USAGE_KIND_LABELS[item.usageKind] ?? item.usageKind}</span>
+            <span className="font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
+              v{item.assetVersion} · {item.assetFingerprint}
+            </span>
+          </div>
+          {Object.keys(item.metadata).length > 0 && (
+            <div className="break-words font-mono" style={{ color: 'var(--text-muted)' }}>{formatDebugValue(item.metadata)}</div>
+          )}
+        </div>
+      </details>
+    </div>
+  )
 }
 
 function AssetEvidenceDetail({ evidence, fallback, onAsset }: { evidence: AgentAssetUsageEvidence[]; fallback: ReactNode; onAsset?: (key: string) => void }) {
@@ -581,46 +726,47 @@ function AssetEvidenceDetail({ evidence, fallback, onAsset }: { evidence: AgentA
     const group = usageGroup(item)
     groups.set(group, [...(groups.get(group) ?? []), item])
   }
+  // 将高价值资产（提示词/路由/记忆/权限）排在最前，大批量工具定义放到末尾并在超过 10 项时默认折叠。
+  const orderedGroups = [...groups.entries()].sort(([a], [b]) => {
+    const ia = ASSET_GROUP_ORDER.indexOf(a)
+    const ib = ASSET_GROUP_ORDER.indexOf(b)
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib)
+  })
   return (
     <div className="space-y-4" data-testid="asset-evidence-detail">
-      {[...groups.entries()].map(([group, items]) => (
-        <section key={group}>
-          <div className="pb-1.5 text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>{group} · {items.length}</div>
-          <div className="divide-y divide-[var(--border-subtle)] border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-            {items.map((item) => (
-              <div key={item.id} className="py-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <ActionButton
-                    variant="plain"
-                    padding="none"
-                    className="!min-h-0 !justify-start text-left text-[13px] font-medium"
-                    style={{ color: 'var(--text-primary)' }}
-                    disabled={!onAsset}
-                    onClick={() => onAsset?.(item.assetKey)}
-                  >
-                    {item.assetName || item.assetKey}
-                  </ActionButton>
-                  <div className="flex items-center gap-1.5">
-                    <Badge tone="accent">{ASSET_RELATION_LABELS[item.relation] ?? item.relation}</Badge>
-                    {item.status !== 'success' && <Badge tone="danger">{item.status}</Badge>}
-                  </div>
-                </div>
-                <details className="mt-1.5">
-                  <summary className="cursor-pointer tabular-nums text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                    技术详情 · {item.assetKey}
-                  </summary>
-                  <div className="mt-1.5 space-y-1 tabular-nums text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
-                    <div>类型 {item.usageKind} · v{item.assetVersion} · {item.assetFingerprint}</div>
-                    {Object.keys(item.metadata).length > 0 && (
-                      <div className="break-words" style={{ color: 'var(--text-muted)' }}>{formatDebugValue(item.metadata)}</div>
-                    )}
-                  </div>
-                </details>
+      {orderedGroups.map(([group, items]) => {
+        const collapseByDefault = group === '工具定义' && items.length > 10
+        if (collapseByDefault) {
+          return (
+            <Disclosure
+              key={group}
+              variant="card"
+              summary={group}
+              summaryRight={
+                <span className="tabular-nums text-[length:var(--type-meta)]" style={{ color: 'var(--text-muted)' }}>
+                  {items.length} 项
+                </span>
+              }
+            >
+              <div className="divide-y divide-[var(--border-subtle)] border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                {items.map((item) => (
+                  <AssetEvidenceRow key={item.id} item={item} onAsset={onAsset} />
+                ))}
               </div>
-            ))}
-          </div>
-        </section>
-      ))}
+            </Disclosure>
+          )
+        }
+        return (
+          <section key={group}>
+            <div className="pb-1.5 text-[length:var(--type-meta)] font-medium" style={{ color: 'var(--text-muted)' }}>{group} · {items.length}</div>
+            <div className="divide-y divide-[var(--border-subtle)] rounded-[var(--radius-md)] border px-3.5" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)' }}>
+              {items.map((item) => (
+                <AssetEvidenceRow key={item.id} item={item} onAsset={onAsset} />
+              ))}
+            </div>
+          </section>
+        )
+      })}
     </div>
   )
 }
@@ -737,11 +883,11 @@ function PromptAssetsDetail({ assets, unknownKeys, promptlessReason, skillActiva
 
 function SkillActivationsDetail({ items }: { items: SkillActivationTrace[] }) {
   return (
-    <section className="rounded-lg border p-3" style={{ borderColor: 'var(--accent)', background: 'var(--bg-primary)' }}>
+    <section className="rounded-[var(--radius-md)] border p-3" style={{ borderColor: 'var(--accent)', background: 'var(--bg-primary)' }}>
       <div className="text-[length:var(--type-caption)] font-semibold" style={{ color: 'var(--accent-fg)' }}>本次请求激活的 Skill</div>
       <div className="mt-2 space-y-2">
         {items.map((item, index) => (
-          <article key={`${item.name}-${item.activatedAt}-${index}`} className="rounded border p-2" style={{ borderColor: 'var(--border-subtle)' }}>
+          <article key={`${item.name}-${item.activatedAt}-${index}`} className="rounded-[var(--radius-sm)] border p-2" style={{ borderColor: 'var(--border-subtle)' }}>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="tabular-nums text-[length:var(--type-caption)] font-semibold" style={{ color: 'var(--text-primary)' }}>{item.name}</span>
               <span className="text-[length:var(--type-meta)]" style={{ color: 'var(--text-muted)' }}>{item.source === 'builtin' ? '内置' : '用户'} · v{item.version}</span>
@@ -774,7 +920,7 @@ function DetailMessages({
   return (
     <div className="space-y-2.5">
       {hasPlaceholder && payloadSource !== 'memory' && onOpenSession && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[length:var(--type-meta)]" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-muted)' }}>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border px-3 py-2 text-[length:var(--type-meta)]" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-muted)' }}>
           <span>历史记录未单独存聊天正文，可直接读取现有持久化会话表查看原对话。</span>
           <ActionButton variant="plain" size="sm" onClick={onOpenSession}>查看会话记录 →</ActionButton>
         </div>
@@ -813,10 +959,9 @@ function SessionHistoryDetail({
   if (!state || state.loading) return <DetailEmpty text={`正在从会话表读取 ${sessionId}…`} />
   if (state.error) {
     return (
-      <div className="space-y-2 rounded-lg border p-3" style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}>
-        <p className="text-[length:var(--type-caption)]">{state.error}</p>
-        <ActionButton size="sm" onClick={onRetry}>重试读取会话</ActionButton>
-      </div>
+      <InlineNotice tone="danger" action={<ActionButton size="sm" onClick={onRetry}>重试读取会话</ActionButton>}>
+        {state.error}
+      </InlineNotice>
     )
   }
   if (!state.session) {
@@ -825,7 +970,7 @@ function SessionHistoryDetail({
   const { session } = state
   return (
     <div className="space-y-2" data-testid="llm-call-session-history">
-      <div className="rounded-lg border px-3 py-2 text-[length:var(--type-meta)]" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-muted)' }}>
+      <div className="rounded-[var(--radius-md)] border px-3 py-2 text-[length:var(--type-meta)]" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-muted)' }}>
         直接读取现有持久化会话「{session.id}」（共 {session.messages.length} 条消息，不额外写盘；不含当次动态 System Prompt 及压缩裁剪差异）。
       </div>
       {session.messages.length === 0 ? (
@@ -932,12 +1077,12 @@ const ASSET_DUPLICATION_EXTRA_KEYS = new Set([
 ])
 
 const EXTRA_PARAM_LABELS: ReadonlyArray<[string, string]> = [
-  ['firstTokenMs', '首字耗时 (TTFT)'],
-  ['temperature', '温度 (temperature)'],
-  ['topP', '核采样 (topP)'],
-  ['maxTokens', '最大输出 (maxTokens)'],
+  ['firstTokenMs', '首字耗时'],
+  ['temperature', '温度'],
+  ['topP', '核采样'],
+  ['maxTokens', '最大输出'],
   ['thinking', '深度思考'],
-  ['enablePromptCache', 'Prompt 缓存'],
+  ['enablePromptCache', '提示词缓存'],
   ['baseUrl', '接口地址'],
   ['agentAttempt', 'Agent 重试次数'],
   ['providerAttempt', 'Provider 重试次数'],
@@ -976,30 +1121,125 @@ function RequestExtraDetail({ extra }: { extra: Record<string, unknown> }) {
   return (
     <div className="space-y-3">
       {knownRows.length > 0 && (
-        <div className="divide-y divide-[var(--border-subtle)]" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div
+          className="divide-y divide-[var(--border-subtle)] rounded-[var(--radius-md)] border px-3.5 py-1"
+          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)' }}
+        >
           {knownRows.map(([label, val]) => (
-            <div key={label} className="flex items-center justify-between gap-4 py-2.5 text-[13px] first:pt-1">
-              <span style={{ color: 'var(--text-secondary)' }}>{label}</span>
-              <span className="break-all font-mono text-[12.5px]" style={{ color: 'var(--text-primary)' }}>{val}</span>
+            <div key={label} className="flex items-center justify-between gap-4 py-2 text-[length:var(--type-caption)]">
+              <span style={{ color: 'var(--text-muted)' }}>{label}</span>
+              <span className="break-all tabular-nums font-medium" style={{ color: 'var(--text-primary)' }}>{val}</span>
             </div>
           ))}
         </div>
       )}
       {hasOther && (
-        <details>
-          <summary className="cursor-pointer text-[12px]" style={{ color: 'var(--text-muted)' }}>其他参数</summary>
-          <div className="mt-2">
-            <CodeBlock value={otherEntries} />
-          </div>
-        </details>
+        <Disclosure summary="其他参数" className="pt-1">
+          <CodeBlock value={otherEntries} />
+        </Disclosure>
       )}
+    </div>
+  )
+}
+
+function RequestToolsDetail({ tools }: { tools: unknown }) {
+  const [query, setQuery] = useState('')
+  const list = Array.isArray(tools)
+    ? tools.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    : []
+  if (list.length === 0) return <CodeBlock value={tools} />
+
+  const normalizedQuery = query.trim().toLowerCase()
+  const filtered = normalizedQuery
+    ? list.filter((tool) => {
+        const fn = tool.function && typeof tool.function === 'object' ? (tool.function as Record<string, unknown>) : tool
+        const name = typeof fn.name === 'string' ? fn.name.toLowerCase() : ''
+        const desc = typeof fn.description === 'string' ? fn.description.toLowerCase() : ''
+        return name.includes(normalizedQuery) || desc.includes(normalizedQuery)
+      })
+    : list
+
+  return (
+    <div className="space-y-3">
+      {list.length > 8 && (
+        <div
+          className="flex items-center gap-2 rounded-[var(--radius-md)] border px-2.5 py-1.5"
+          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)' }}
+        >
+          <Search size={12} className="shrink-0" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+          <TextField
+            value={query}
+            onChange={(e: { target: { value: string } }) => setQuery(e.target.value)}
+            placeholder="筛选工具名称或说明…"
+            aria-label="筛选工具名称或说明"
+            className="w-full"
+          />
+          {normalizedQuery && (
+            <span className="shrink-0 text-[length:var(--type-meta)] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+              {filtered.length}/{list.length}
+            </span>
+          )}
+        </div>
+      )}
+
+      {filtered.length === 0 ? (
+        <DetailEmpty text="没有匹配的工具定义。" />
+      ) : (
+        <div
+          className="divide-y divide-[var(--border-subtle)] rounded-[var(--radius-md)] border px-3.5"
+          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)' }}
+        >
+          {filtered.map((tool, index) => {
+            const fn = tool.function && typeof tool.function === 'object' ? (tool.function as Record<string, unknown>) : tool
+            const name = typeof fn.name === 'string' ? fn.name : `tool_${index + 1}`
+            const desc = typeof fn.description === 'string' ? fn.description.trim() : ''
+            const params = fn.parameters ?? fn.input_schema
+            const meta = tool.metadata && typeof tool.metadata === 'object' ? (tool.metadata as Record<string, unknown>) : null
+            return (
+              <details key={`${name}-${index}`} className="group py-2.5">
+                <summary className="flex cursor-pointer list-none items-start gap-2 [&::-webkit-details-marker]:hidden">
+                  <ChevronRight
+                    size={12}
+                    className="mt-1 shrink-0 transition-transform group-open:rotate-90"
+                    style={{ color: 'var(--text-muted)' }}
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="truncate font-mono text-[length:var(--type-caption)] font-medium" style={{ color: 'var(--text-primary)' }}>
+                        {name}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {meta?.isReadOnly === true && <Badge tone="neutral">只读</Badge>}
+                        {meta?.isDestructive === true && <Badge tone="danger">破坏性</Badge>}
+                      </div>
+                    </div>
+                    {desc && (
+                      <p className="mt-0.5 line-clamp-2 text-[length:var(--type-meta)] leading-4" style={{ color: 'var(--text-muted)' }}>
+                        {desc}
+                      </p>
+                    )}
+                  </div>
+                </summary>
+                <div className="mt-2 pl-5">
+                  <CodeBlock value={params ?? tool} />
+                </div>
+              </details>
+            )
+          })}
+        </div>
+      )}
+
+      <Disclosure summary="查看原始工具定义 JSON" className="pt-1">
+        <CodeBlock value={tools} />
+      </Disclosure>
     </div>
   )
 }
 
 function CodeBlock({ value }: { value: unknown }) {
   return (
-    <pre className="scrollbar-hover max-h-[52vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border p-3 font-mono text-[length:var(--type-caption)] leading-relaxed" style={{ borderColor: 'var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-secondary)' }}>
+    <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] border p-3 font-mono text-[length:var(--type-caption)] leading-relaxed" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-secondary)' }}>
       {formatDebugValue(value) || '（空）'}
     </pre>
   )
@@ -1049,11 +1289,33 @@ function ToolCallsSummaryBlock({ value }: { value: unknown }) {
   )
 }
 
-function ResponseBlock({ label, value, danger, technical = false }: { label: string; value: string; danger?: boolean; technical?: boolean }) {
+function ResponseBlock({
+  label,
+  value,
+  danger,
+  primary = false,
+  technical = false,
+}: {
+  label: string
+  value: string
+  danger?: boolean
+  primary?: boolean
+  technical?: boolean
+}) {
   return (
     <section>
       <div className="mb-1 text-[length:var(--type-meta)] font-semibold" style={{ color: danger ? 'var(--danger)' : 'var(--text-muted)' }}>{label}</div>
-      <pre className={`scrollbar-hover max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg border p-3 ${technical ? 'font-mono text-[length:var(--type-caption)] leading-[var(--line-height-caption)]' : 'text-[length:var(--type-body)] leading-[var(--line-height-body)]'}`} style={{ fontFamily: technical ? 'var(--font-mono)' : 'var(--font-ui)', borderColor: 'var(--border-color)', background: 'var(--bg-primary)', color: danger ? 'var(--danger)' : 'var(--text-secondary)' }}>{value}</pre>
+      <pre
+        className={`whitespace-pre-wrap break-words rounded-[var(--radius-md)] border p-3 ${technical ? 'font-mono text-[length:var(--type-caption)] leading-[var(--line-height-caption)]' : 'text-[length:var(--type-body)] leading-[var(--line-height-body)]'}`}
+        style={{
+          fontFamily: technical ? 'var(--font-mono)' : 'var(--font-ui)',
+          borderColor: 'var(--border-subtle)',
+          background: 'var(--bg-primary)',
+          color: danger ? 'var(--danger)' : primary ? 'var(--text-primary)' : 'var(--text-secondary)',
+        }}
+      >
+        {value}
+      </pre>
     </section>
   )
 }

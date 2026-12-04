@@ -228,6 +228,14 @@ export function AssetsPanel({ roleId: expectedRoleId, refreshToken, onLoadingCha
   useEffect(() => { void load({ silent: hasCachedRef.current }) }, [load])
 
   useEffect(() => {
+    if (isPreview || !window.electronAPI?.companion.onAssetUpdated) return
+    return window.electronAPI.companion.onAssetUpdated(() => {
+      invalidateWorldPanelCache('assets')
+      void load({ silent: true })
+    })
+  }, [isPreview, load])
+
+  useEffect(() => {
     if (refreshToken === undefined || refreshToken === lastRefreshToken.current) return
     lastRefreshToken.current = refreshToken
     void load()
@@ -445,6 +453,7 @@ export function AssetsPanel({ roleId: expectedRoleId, refreshToken, onLoadingCha
       {showAssetTabs && <div className="border-b px-4 py-2" style={{ borderColor: 'var(--border-subtle)' }}>
         <TabStrip
           label="物什分区"
+          variant="pill"
           activeId={tab}
           onSelect={(id) => {
             setTab(id as AssetTab)
@@ -459,7 +468,7 @@ export function AssetsPanel({ roleId: expectedRoleId, refreshToken, onLoadingCha
         />
       </div>}
 
-      <div className={`min-h-0 min-w-0 flex-1 overflow-y-auto ${wardrobeGallery ? LAYOUT_CLASSES.gutter : 'px-4'} py-4 scrollbar-thin`} data-testid="wardrobe-content-scroll">
+      <div className={`min-h-0 min-w-0 flex-1 overflow-y-auto ${wardrobeGallery ? LAYOUT_CLASSES.gutter : 'px-4'} py-4 scrollbar-hover`} data-testid="wardrobe-content-scroll">
         {readError && <ErrorState className="mb-4" title={`${readLabel}未能读取`} description={readError}
           action={!isPreview && <ActionButton onClick={() => void load()} disabled={loading}>重新读取</ActionButton>} />}
         {!readError && <>
@@ -474,7 +483,7 @@ export function AssetsPanel({ roleId: expectedRoleId, refreshToken, onLoadingCha
           <WorldWriteError message={writeError}>
             {!isPreview && <ActionButton onClick={() => void load()} disabled={loading}>重新读取</ActionButton>}
           </WorldWriteError>
-          {wardrobeGallery && <div className={toolbarAction ? 'mb-4 flex min-w-0 items-center gap-3' : 'mb-4'} data-testid="wardrobe-view-tabs"><TabStrip label="衣柜视图" activeId={previewWardrobeView} onSelect={(id) => { setPreviewWardrobeView(id); if (id !== 'wearing') setCategory(id); if (!isPreview) { setEditingId(null); setPendingDelete(null); setAddDrafts({}) } }} items={[
+          {wardrobeGallery && <div className={toolbarAction ? 'mb-4 flex min-w-0 items-center gap-3' : 'mb-4'} data-testid="wardrobe-view-tabs"><TabStrip label="衣柜视图" variant="pill" activeId={previewWardrobeView} onSelect={(id) => { setPreviewWardrobeView(id); if (id !== 'wearing') setCategory(id); if (!isPreview) { setEditingId(null); setPendingDelete(null); setAddDrafts({}) } }} items={[
           { id: 'wearing', label: '正在穿着', icon: <PersonStanding size={14} /> }, { id: 'all', label: '全部', icon: <LayoutGrid size={14} />, separatorBefore: true },
           { id: 'outfits', label: '套装', icon: previewTabIcons?.outfits ?? (!isPreview ? wardrobeCategoryIcons.outfits : <Shirt size={14} />) },
           ...Object.entries(slotLabels).map(([id, label]) => { const Icon = slotIcons[id]; return { id, label, icon: previewTabIcons?.[id] ?? (!isPreview ? wardrobeCategoryIcons[id] : undefined) ?? <Icon size={14} /> } }),

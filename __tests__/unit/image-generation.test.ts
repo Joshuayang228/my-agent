@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { requestGeneratedImage, inspectGeneratedImageBytes, resetImageEditCapabilityCache } from '../../electron/main/llm/image-generation'
+import { resolveRestrictedTarget } from '../../electron/main/utils/restricted-fetch'
 import type { LLMConfig } from '../../src/shared/types'
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFOkAAAAASUVORK5CYII='
@@ -152,4 +153,44 @@ it('OpenAI 携带垫图走 /images/edits，400 时自动重试 image[]，404 时
   })
   expect(second.mimeType).toBe('image/png')
   expect(fallbackFix.calls.map((c) => c.url)).toEqual(['/v1/images/edits', '/v1/images/generations', '/v1/images/generations'])
+})
+
+describe('restricted-fetch 代理 TUN Fake-IP 与 SSRF 地址边界', () => {
+  const fakeIpLookup = async () => [{ address: '198.18.0.104', family: 4 }]
+
+  it('公网域名经代理 TUN 解析到 198.18.0.0/15 Fake-IP 时放行', async () => {
+    const target = await resolveRestrictedTarget(
+      'https://aithoughts.cn/ai-api/v1/images/edits',
+      'https://aithoughts.cn/ai-api/v1',
+      true,
+      fakeIpLookup,
+    )
+    expect(target.address).toBe('198.18.0.104')
+    expect(target.family).toBe(4)
+  })
+
+  it('显式 198.18.x.x IP 字面量与内网/本地域名后缀仍拒绝 Fake-IP', async () => {
+    await expect(
+      resolveRestrictedTarget('https://198.18.0.104/v1/images/generations', 'https://198.18.0.104/v1', true, fakeIpLookup),
+    ).rejects.toThrow('Restricted HTTP address rejected')
+    for (const host of ['intranet', 'nas.local', 'api.internal', 'router.lan', 'box.home.arpa', 'dev.localhost']) {
+      await expect(
+        resolveRestrictedTarget(`https://${host}/v1/images/generations`, `https://${host}/v1`, true, fakeIpLookup),
+      ).rejects.toThrow('Restricted HTTP address rejected')
+    }
+  })
+
+  it.each(['127.0.0.1', '10.0.0.1', '172.16.0.5', '192.168.1.1', '169.254.169.254'])(
+    '公网域名解析到真实内网/回环/元数据地址 %s 时依然严格拒绝',
+    async (privateIp) => {
+      await expect(
+        resolveRestrictedTarget(
+          'https://aithoughts.cn/ai-api/v1/images/generations',
+          'https://aithoughts.cn/ai-api/v1',
+          true,
+          async () => [{ address: privateIp, family: 4 }],
+        ),
+      ).rejects.toThrow('Restricted HTTP address rejected')
+    },
+  )
 })

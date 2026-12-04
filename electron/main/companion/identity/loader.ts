@@ -329,14 +329,16 @@ export function getRoleVisuals(roleId: string, universeId: string = DEFAULT_UNIV
   const pack = loadRolePack(roleId, universeId)
   const avatarPath = pack.avatarVisualPath || 'visual/avatar-v1.png'
   const bannerPath = pack.bannerVisualPath || (pack.worldDefaults?.home?.visualPath ? pack.worldDefaults.home.visualPath : 'visual/banner-v1.png')
+  const customAvatar = readRoleVisualOverrideDataUrl(roleId, 'avatar', { universeId })
+  const customBanner = readRoleVisualOverrideDataUrl(roleId, 'banner', { universeId })
   return {
     roleId: pack.id,
     roleName: pack.name,
-    avatarDataUrl: readRoleVisualOverrideDataUrl(roleId, 'avatar') ?? getRoleVisualDataUrl(roleId, avatarPath, universeId),
-    bannerDataUrl: readRoleVisualOverrideDataUrl(roleId, 'banner') ?? getRoleVisualDataUrl(roleId, bannerPath, universeId),
+    avatarDataUrl: customAvatar ?? getRoleVisualDataUrl(roleId, avatarPath, universeId),
+    bannerDataUrl: customBanner ?? getRoleVisualDataUrl(roleId, bannerPath, universeId),
     themeColor: pack.themeColor ?? null,
-    hasCustomAvatar: Boolean(readRoleVisualOverrideDataUrl(roleId, 'avatar')),
-    hasCustomBanner: Boolean(readRoleVisualOverrideDataUrl(roleId, 'banner')),
+    hasCustomAvatar: Boolean(customAvatar),
+    hasCustomBanner: Boolean(customBanner),
   }
 }
 

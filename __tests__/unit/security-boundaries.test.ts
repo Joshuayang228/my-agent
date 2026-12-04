@@ -61,9 +61,9 @@ describe('安全边界', () => {
   it('备份保留工具调用配对，恢复后可以还原图片所属的工具卡', async () => {
     const SQL = await initSqlJs()
     const db = new SQL.Database()
-    db.run(`CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT, created_at INTEGER, updated_at INTEGER, role_id TEXT, session_kind TEXT);
-      CREATE TABLE messages (id TEXT PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT, tool_call_id TEXT, generated_images TEXT, created_at INTEGER, sort_order INTEGER);
-      INSERT INTO sessions VALUES ('source', '图片', 1, 1, '', 'main');`)
+    db.run(`CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT, created_at INTEGER, updated_at INTEGER, role_id TEXT, session_kind TEXT, parent_session_id TEXT);
+      CREATE TABLE messages (id TEXT PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT, tool_call_id TEXT, images TEXT, generated_images TEXT, created_at INTEGER, sort_order INTEGER);
+      INSERT INTO sessions VALUES ('source', '图片', 1, 1, '', 'main', NULL);`)
     const toolCalls = [{ id: 'call', name: 'image_generate', arguments: '{"prompt":"测试","path":"images/test.png"}' }]
     const sessions = await collectExportSessions(db, async id => ({ id, createdAt: 1, messages: [
       { id: 'assistant', role: 'assistant', content: '', timestamp: 1, toolCalls },
@@ -111,7 +111,8 @@ describe('安全边界', () => {
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         role_id TEXT NOT NULL DEFAULT '',
-        session_kind TEXT NOT NULL DEFAULT 'main'
+        session_kind TEXT NOT NULL DEFAULT 'main',
+        parent_session_id TEXT
       );
       CREATE TABLE messages (
         id TEXT PRIMARY KEY,
@@ -120,6 +121,7 @@ describe('安全边界', () => {
         content TEXT NOT NULL,
         tool_calls TEXT,
         tool_call_id TEXT,
+        images TEXT,
         generated_images TEXT,
         created_at INTEGER NOT NULL,
         sort_order INTEGER NOT NULL
@@ -186,7 +188,8 @@ describe('安全边界', () => {
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         role_id TEXT NOT NULL DEFAULT '',
-        session_kind TEXT NOT NULL DEFAULT 'main'
+        session_kind TEXT NOT NULL DEFAULT 'main',
+        parent_session_id TEXT
       );
       CREATE TABLE messages (
         id TEXT PRIMARY KEY,
@@ -195,6 +198,7 @@ describe('安全边界', () => {
         content TEXT NOT NULL,
         tool_calls TEXT,
         tool_call_id TEXT,
+        images TEXT,
         generated_images TEXT,
         created_at INTEGER NOT NULL,
         sort_order INTEGER NOT NULL

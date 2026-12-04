@@ -19,7 +19,21 @@ vi.mock('../../electron/main/llm/index', () => ({ chatComplete: vi.fn() }))
 vi.mock('../../electron/main/storage/llm-debug-store', () => ({ llmDebugStore: { clear: vi.fn() } }))
 vi.mock('../../electron/main/storage/settings-store', () => ({ getSetting: async () => 'role', getAllSettings: async () => ({}), setSetting: vi.fn(), publishModelConfigurationCommitted: vi.fn(), publishCompanionSelectionCommitted: vi.fn() }))
 vi.mock('../../electron/main/storage/memory-store', () => ({ listMemories: async () => [], addMemory: vi.fn(), assertMemoryContentAllowed: vi.fn() }))
-vi.mock('../../electron/main/storage/database', () => ({ withDatabaseTransaction: async (work: (db: typeof db) => Promise<unknown>) => runLocalTransaction(db, work), getDatabase: async () => db, persist: state.persist }))
+vi.mock('../../electron/main/storage/database', () => ({
+  withDatabaseTransaction: async (work: (db: typeof db) => Promise<unknown>) => {
+    const before = db.export()
+    const result = await runLocalTransaction(db, work)
+    try {
+      state.persist()
+    } catch (err) {
+      db.close()
+      db = new SQL.Database(before)
+      throw err
+    }
+    return result
+  },
+  getDatabase: async () => db, persist: state.persist,
+}))
 
 import { collectExportSessions, isValidExportData, registerDataExportIPC, type ExportData } from '../../electron/main/ipc/data-export'
 import { collectBackupImageMedia, prepareBackupImages } from '../../electron/main/storage/generated-image-backup'

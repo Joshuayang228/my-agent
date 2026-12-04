@@ -15,12 +15,18 @@ import { createLogger } from '../../utils/logger'
 import { getSession } from '../../storage/session-store'
 import { getCompanionRuntimeState } from '../../companion/core/state/runtime-state'
 import { attachWorldAssetImage, getAsset, listAssets } from '../../companion/life/assets'
-import { loadRolePack } from '../../companion/identity/loader'
+import { loadRolePack, resolveRoleUniverseId } from '../../companion/identity/loader'
 import { prepareCompanionImageGen, type CompanionImageCategory } from '../../companion/life/image-gen-prep'
 import type { ImageAspectRatio } from '../../llm/image-generation'
 import { isValidVisualSlot, saveRoleVisualOverride } from '../../companion/identity/visual-overrides'
 import { formatRoleAppearanceForImagePrompt } from '../../companion/identity/profile'
 import { attachMomentImageForRole, prepareMomentImageTarget } from '../../companion/life/moment-images'
+import { storeMomentMedia } from '../../companion/adapters/moment-media-store'
+import {
+  broadcastCompanionAssetUpdated,
+  broadcastCompanionMomentUpdated,
+  broadcastCompanionVisualsUpdated,
+} from '../../companion/adapters/media-broadcast'
 
 const log = createLogger('ImageGenerate')
 
@@ -76,6 +82,28 @@ export async function loadRecentChatImage(
  * 设计意图：只读取当前角色衣柜中被穿搭引用的 garment 名称，放弃把整张资产表或用户可编辑正文塞进 Prompt。
  * 关键约束：角色、种类和槽位必须由真实资产查询确认；缺少有效引用时返回空字符串，不猜测衣物。
  */
+/**
+ * 按世界资产类型推导未指定 category 时的安全默认构图分类。
+ *
+ * 背景：给书桌、书籍、单件衣服或房间生图时，若沿用默认人物出镜分类，会把主角强行画进静物/空房图。
+ * 设计意图：单件衣物/文化角/信物默认静物（mood，不含人物），房间/足迹默认风景环境（scenery，不含人物），
+ * 仅整套穿搭（outfit / wear-state）默认人物出镜（outing）。
+ * 关键约束：仅在调用方省略 category 时作为默认值，不覆盖显式传入的 category。
+ */
+export function deriveAssetDefaultImageCategory(
+  asset: { kind: string; payload?: Record<string, unknown> } | null | undefined,
+): CompanionImageCategory | undefined {
+  if (!asset) return undefined
+  if (asset.kind === 'wardrobe') {
+    const rt = String(asset.payload?.recordType ?? '')
+    if (rt === 'outfit' || rt === 'wear-state') return 'outing'
+    return 'mood'
+  }
+  if (asset.kind === 'home' || asset.kind === 'footprints') return 'scenery'
+  if (asset.kind === 'culture' || asset.kind === 'keepsake') return 'mood'
+  return undefined
+}
+
 async function formatWardrobeVisualAnchor(roleId: string, asset: { kind: string; payload: Record<string, unknown> }): Promise<string> {
   if (asset.kind !== 'wardrobe' || !['outfit', 'wear-state'].includes(String(asset.payload.recordType))) return ''
   const slots = asset.payload.slots
@@ -120,6 +148,42 @@ export function resolveGeneratedImageTarget(raw: unknown, context: ToolContext |
  * 意图：在内存中完成验证后同步提交，临时文件与最终文件同目录，硬链接提交避免覆盖既有文件。
  * 约束：只清理本次独占创建的临时文件；失败不能删除其他调用已经写入的目标。
  */
+/**
+ * 为伙伴生活照解析应用托管图片目录（userData/companion-media/images/<name>.png）。
+ *
+ * 背景：此前 companion_take_photo 省略 path 时仍强制落盘到用户代码仓库的 images/，既污染项目目录又要求必须先打开项目。
+ * 设计意图：生活照默认写入应用托管目录 userData/companion-media/images/，父目录名保持 images 以满足
+ * loadGeneratedImageReference 白名单校验，同时保留防符号链接与禁覆盖语义。
+ * 关键约束：文件名仅允许受控字符集；不覆盖已有文件；纯 Node 测试环境安全降级到 .agent-data。
+ */
+export function resolveManagedCompanionImageTarget(fileName: string): { root: string; directory: string; target: string } {
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}\.png$/.test(fileName)) {
+    throw new ImageGenerationError('图片文件名无效。')
+  }
+  let userDataDir = path.join(process.cwd(), '.agent-data')
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const electron = require('electron') as { app?: { getPath?: (name: string) => string } }
+    if (electron?.app?.getPath) userDataDir = electron.app.getPath('userData')
+  } catch {
+    // 非 Electron 测试环境降级
+  }
+  const directory = path.join(path.resolve(userDataDir), 'companion-media', 'images')
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 })
+  const realDir = fs.realpathSync(directory)
+  if (fs.lstatSync(realDir).isSymbolicLink() || !fs.statSync(realDir).isDirectory()) {
+    throw new ImageGenerationError('伙伴图片目录不可用，已停止生成。')
+  }
+  const target = path.join(realDir, fileName)
+  try {
+    fs.lstatSync(target)
+    throw new ImageGenerationError('目标图片已存在，请重试。')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+  return { root: realDir, directory: realDir, target }
+}
+
 function commitImage(target: ReturnType<typeof resolveGeneratedImageTarget>, bytes: Buffer): void {
   if (!fs.existsSync(target.directory)) fs.mkdirSync(target.directory)
   if (fs.lstatSync(target.directory).isSymbolicLink() || fs.realpathSync(target.directory) !== target.directory) throw new ImageGenerationError('图片目录已变化，未保存生成结果。')
@@ -206,7 +270,7 @@ export const imageGenerateTool = buildTool({
           ? 'cover'
           : targetVisualSlot === 'avatar'
             ? 'selfie'
-            : undefined
+            : deriveAssetDefaultImageCategory(targetAsset)
       const explicitRatio = typeof args.aspectRatio === 'string' && validRatios.has(args.aspectRatio as ImageAspectRatio)
         ? (args.aspectRatio as ImageAspectRatio)
         : targetVisualSlot === 'avatar'
@@ -257,6 +321,7 @@ export const imageGenerateTool = buildTool({
           try { fs.unlinkSync(current.target) } catch { log.warn('Generated image cleanup failed after asset link rejection', { target: current.target }) }
           throw new ImageGenerationError(linked.error)
         }
+        broadcastCompanionAssetUpdated({ roleId: context!.roleId!, assetId: targetAssetId, kind: targetAsset?.kind })
       }
       if (targetMomentId) {
         let linked: Awaited<ReturnType<typeof attachMomentImageForRole>>
@@ -270,10 +335,22 @@ export const imageGenerateTool = buildTool({
           try { fs.unlinkSync(current.target) } catch { log.warn('Generated image cleanup failed after moment link rejection', { target: current.target }) }
           throw new ImageGenerationError(linked.error)
         }
+        await storeMomentMedia({
+          roleId: context!.roleId!,
+          eventId: linked.eventId,
+          momentId: targetMomentId,
+          bytes: image.bytes,
+          mimeType: 'image/png',
+          width: image.width,
+          height: image.height,
+          byteLength: image.bytes.length,
+        })
+        broadcastCompanionMomentUpdated({ roleId: context!.roleId!, momentId: targetMomentId })
       }
       if (targetVisualSlot && context?.roleId) {
-        const saved = await saveRoleVisualOverride(context.roleId, targetVisualSlot, image.bytes)
+        const saved = await saveRoleVisualOverride(context.roleId, targetVisualSlot, image.bytes, { universeId: resolveRoleUniverseId(context.roleId) })
         if (!saved.ok) throw new ImageGenerationError(saved.error)
+        broadcastCompanionVisualsUpdated(context.roleId)
       }
       return { content: `图片已生成并保存到 ${args.path}（${image.width} × ${image.height}）${targetVisualSlot ? `，并已应用为当前角色的${targetVisualSlot === 'avatar' ? '头像' : '主页封面'}` : ''}。`, generatedImages }
     } catch (error) {
@@ -307,8 +384,10 @@ export const companionTakePhotoTool = buildTool({
       description: { type: 'string', description: '10~100 字简短场景描述（例如：傍晚靠窗喝热茶、刚端上桌的烤鱼）。' },
       category: { type: 'string', enum: ['selfie', 'outing', 'food', 'gift', 'hangout', 'scenery', 'mood', 'cover'], description: '拍摄分类，默认 selfie；food/scenery/mood 不出现人物。' },
       homeRoomId: { type: 'string', description: '可选：指定所处房间 ID（不填则由绘画导演按场景自动匹配）。' },
-      path: { type: 'string', description: '可选：保存路径（images/名称.png）；省略时自动生成唯一文件名。' },
-      targetVisualSlot: { type: 'string', enum: ['avatar', 'banner'], description: '可选：顺手把这张照片设为当前伙伴的头像或主页封面。' },
+      path: { type: 'string', description: '可选：保存路径（images/名称.png）；省略时自动保存到应用托管目录。' },
+      targetAssetId: { type: 'string', description: '可选：将照片绑定到当前伙伴的人物世界资产（与 targetMomentId / targetVisualSlot 互斥）。' },
+      targetMomentId: { type: 'string', description: '可选：将照片绑定到当前伙伴的一条已发布朋友圈动态（与 targetAssetId / targetVisualSlot 互斥）。' },
+      targetVisualSlot: { type: 'string', enum: ['avatar', 'banner'], description: '可选：顺手把这张照片设为当前伙伴的头像或主页封面（与 targetAssetId / targetMomentId 互斥）。' },
     },
     required: ['description'],
   },
@@ -321,21 +400,48 @@ export const companionTakePhotoTool = buildTool({
       if (!description || description.length > 500) {
         throw new ImageGenerationError('请提供简短的场景描述（1~500 字）。')
       }
-      const mode = await loadEffectiveSandbox()
-      const autoName = `images/companion-photo-${Date.now()}-${randomUUID().slice(0, 6)}.png`
-      const targetPath = typeof args.path === 'string' && args.path.trim() ? args.path.trim() : autoName
-      const target = resolveGeneratedImageTarget(targetPath, context, mode)
-      const rules = JSON.stringify(getRules())
+      const explicitPath = typeof args.path === 'string' && args.path.trim() ? args.path.trim() : ''
+      const autoFileName = `companion-photo-${Date.now()}-${randomUUID().slice(0, 6)}.png`
+      const mode = explicitPath ? await loadEffectiveSandbox() : null
+      const target = explicitPath
+        ? resolveGeneratedImageTarget(explicitPath, context, mode!)
+        : resolveManagedCompanionImageTarget(autoFileName)
+      const rules = explicitPath ? JSON.stringify(getRules()) : ''
+      const targetDisplayPath = explicitPath || `companion-media/images/${autoFileName}`
       const config = await loadImageGenerationConfig()
       if (!config) throw new ImageGenerationError('请先在模型设置中安排生图模型。')
 
       const validCategories = new Set<CompanionImageCategory>(['selfie', 'outing', 'food', 'gift', 'hangout', 'scenery', 'mood', 'cover'])
+      const targetAssetId = typeof args.targetAssetId === 'string' ? args.targetAssetId.trim() : ''
+      const targetMomentId = typeof args.targetMomentId === 'string' ? args.targetMomentId.trim() : ''
       const targetVisualSlot = isValidVisualSlot(args.targetVisualSlot) ? args.targetVisualSlot : ''
+      if ([targetAssetId, targetMomentId, targetVisualSlot].filter(Boolean).length > 1) {
+        throw new ImageGenerationError('一次拍照只能绑定一个目标：资产、朋友圈动态或角色头像/封面。')
+      }
+      let expectedOutfitVersion: number | undefined
+      let targetAsset: Awaited<ReturnType<typeof getAsset>> = null
+      if (targetAssetId) {
+        const asset = await getAsset(targetAssetId)
+        if (!asset || asset.roleId !== context.roleId) {
+          throw new ImageGenerationError('人物世界资产已不存在或不属于当前伙伴。')
+        }
+        targetAsset = asset
+        if (asset.kind === 'wardrobe' && ['outfit', 'wear-state'].includes(String(asset.payload.recordType))) {
+          if (!Number.isSafeInteger(asset.payload.outfitVersion)) {
+            throw new ImageGenerationError('穿搭版本无效，请重新读取衣柜后再拍照。')
+          }
+          expectedOutfitVersion = Number(asset.payload.outfitVersion)
+        }
+      }
+      if (targetMomentId) {
+        const momentTarget = await prepareMomentImageTarget(context.roleId, targetMomentId)
+        if (!momentTarget.ok) throw new ImageGenerationError(momentTarget.error)
+      }
       const category: CompanionImageCategory = typeof args.category === 'string' && validCategories.has(args.category as CompanionImageCategory)
         ? (args.category as CompanionImageCategory)
         : targetVisualSlot === 'banner'
           ? 'cover'
-          : 'selfie'
+          : deriveAssetDefaultImageCategory(targetAsset) ?? 'selfie'
       const homeRoomId = typeof args.homeRoomId === 'string' && args.homeRoomId.trim() ? args.homeRoomId.trim() : undefined
 
       let moodSummary: string | undefined
@@ -349,11 +455,15 @@ export const companionTakePhotoTool = buildTool({
         // 心情读取降级，不阻断拍照
       }
 
-      const requestMode = await loadEffectiveSandbox()
-      context?.signal?.throwIfAborted()
-      const requestTarget = resolveGeneratedImageTarget(targetPath, context, requestMode)
-      if (requestTarget.target !== target.target || mode !== requestMode || rules !== JSON.stringify(getRules())) {
-        throw new ImageGenerationError('项目或权限已变化，未发起拍照。请检查设置后再操作。')
+      if (explicitPath) {
+        const requestMode = await loadEffectiveSandbox()
+        context?.signal?.throwIfAborted()
+        const requestTarget = resolveGeneratedImageTarget(explicitPath, context, requestMode)
+        if (requestTarget.target !== target.target || mode !== requestMode || rules !== JSON.stringify(getRules())) {
+          throw new ImageGenerationError('项目或权限已变化，未发起拍照。请检查设置后再操作。')
+        }
+      } else {
+        context?.signal?.throwIfAborted()
       }
 
       const prepared = await prepareCompanionImageGen({
@@ -367,18 +477,23 @@ export const companionTakePhotoTool = buildTool({
         signal: context?.signal,
       })
 
+      const wardrobeAnchor = targetAsset ? await formatWardrobeVisualAnchor(context.roleId, targetAsset) : ''
+      const finalAnchor = [prepared.visualAnchor, wardrobeAnchor].filter(Boolean).join('；')
       const response = await requestGeneratedImage(
         config,
-        compileImageGenerationRequest(prepared.prompt, prepared.visualAnchor),
+        compileImageGenerationRequest(prepared.prompt, finalAnchor),
         context?.signal,
         { referenceImages: prepared.referenceImages, aspectRatio: prepared.aspectRatio },
       )
       const image = await normalizeGeneratedImage(response.bytes, context?.signal)
       context?.signal?.throwIfAborted()
-      const currentMode = await loadEffectiveSandbox()
-      const current = resolveGeneratedImageTarget(targetPath, context, currentMode)
-      if (current.target !== target.target || mode !== currentMode || rules !== JSON.stringify(getRules())) {
-        throw new ImageGenerationError('拍照期间项目或权限已变化，未写入图片。')
+      let current = target
+      if (explicitPath) {
+        const currentMode = await loadEffectiveSandbox()
+        current = resolveGeneratedImageTarget(explicitPath, context, currentMode)
+        if (current.target !== target.target || mode !== currentMode || rules !== JSON.stringify(getRules())) {
+          throw new ImageGenerationError('拍照期间项目或权限已变化，未写入图片。')
+        }
       }
       commitImage(current, image.bytes)
 
@@ -391,13 +506,52 @@ export const companionTakePhotoTool = buildTool({
         byteLength: image.bytes.length,
       }]
 
+      if (targetAssetId) {
+        let linked: Awaited<ReturnType<typeof attachWorldAssetImage>>
+        try {
+          linked = await attachWorldAssetImage(targetAssetId, generatedImages[0], { expectedRoleId: context.roleId, expectedOutfitVersion })
+        } catch (error) {
+          try { fs.unlinkSync(current.target) } catch { log.warn('Generated photo cleanup failed after asset link error', { target: current.target }) }
+          throw error
+        }
+        if (!linked.ok) {
+          try { fs.unlinkSync(current.target) } catch { log.warn('Generated photo cleanup failed after asset link rejection', { target: current.target }) }
+          throw new ImageGenerationError(linked.error)
+        }
+        broadcastCompanionAssetUpdated({ roleId: context.roleId, assetId: targetAssetId, kind: targetAsset?.kind })
+      }
+      if (targetMomentId) {
+        let linked: Awaited<ReturnType<typeof attachMomentImageForRole>>
+        try {
+          linked = await attachMomentImageForRole(context.roleId, targetMomentId, generatedImages[0].id)
+        } catch (error) {
+          try { fs.unlinkSync(current.target) } catch { log.warn('Generated photo cleanup failed after moment link error', { target: current.target }) }
+          throw error
+        }
+        if (!linked.ok) {
+          try { fs.unlinkSync(current.target) } catch { log.warn('Generated photo cleanup failed after moment link rejection', { target: current.target }) }
+          throw new ImageGenerationError(linked.error)
+        }
+        await storeMomentMedia({
+          roleId: context.roleId,
+          eventId: linked.eventId,
+          momentId: targetMomentId,
+          bytes: image.bytes,
+          mimeType: 'image/png',
+          width: image.width,
+          height: image.height,
+          byteLength: image.bytes.length,
+        })
+        broadcastCompanionMomentUpdated({ roleId: context.roleId, momentId: targetMomentId })
+      }
       if (targetVisualSlot) {
-        const saved = await saveRoleVisualOverride(context.roleId, targetVisualSlot, image.bytes)
+        const saved = await saveRoleVisualOverride(context.roleId, targetVisualSlot, image.bytes, { universeId: resolveRoleUniverseId(context.roleId) })
         if (!saved.ok) throw new ImageGenerationError(saved.error)
+        broadcastCompanionVisualsUpdated(context.roleId)
       }
 
       return {
-        content: `照片已拍好并保存到 ${targetPath}（${image.width} × ${image.height}，画幅 ${prepared.aspectRatio}）${targetVisualSlot ? `，并已应用为当前伙伴的${targetVisualSlot === 'avatar' ? '头像' : '主页封面'}` : ''}。`,
+        content: `照片已拍好并保存到 ${targetDisplayPath}（${image.width} × ${image.height}，画幅 ${prepared.aspectRatio}）${targetVisualSlot ? `，并已应用为当前伙伴的${targetVisualSlot === 'avatar' ? '头像' : '主页封面'}` : ''}。`,
         generatedImages,
       }
     } catch (error) {

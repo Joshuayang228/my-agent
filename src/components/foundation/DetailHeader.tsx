@@ -21,7 +21,7 @@ export interface DetailHeaderProps {
  * 关键约束：仅负责详情顶栏布局，返回逻辑与业务操作按钮由调用方注入。
  */
 export function DetailHeader({
-  backLabel = '返回列表',
+  backLabel = '返回',
   onBack,
   action,
   alignReading = true,

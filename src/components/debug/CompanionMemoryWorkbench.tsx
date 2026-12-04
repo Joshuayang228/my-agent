@@ -3,8 +3,10 @@ import { Search } from 'lucide-react'
 import type { DebugEvidenceRecord, DebugEvidenceResult, DebugEvidenceScope } from '../../shared/debug-evidence'
 import { ActionButton } from '../foundation/ActionButton'
 import { Badge } from '../foundation/Badge'
+import { Disclosure } from '../foundation/Disclosure'
 import { EmptyState } from '../foundation/EmptyState'
 import { SurfaceCard } from '../foundation/SurfaceCard'
+import { TabStrip } from '../foundation/TabStrip'
 import { TextField } from '../foundation/TextField'
 import { evidenceTime } from './EvidenceSummary'
 import { collectExtraFields } from './debug-field-format'
@@ -160,29 +162,25 @@ export function CompanionMemoryWorkbench({
     <section className="flex min-h-0 flex-1 flex-col gap-3" data-testid="companion-memory-workbench">
       {/* 单排 2 胶囊 + 搜索 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="成长与记忆视图">
-          {([
-            { id: 'growth', label: '成长与反思', count: growthResult ? growthItems.length : undefined },
-            { id: 'memories', label: '用户记忆', count: memoriesResult ? memoryItems.length : undefined },
-          ] as const).map((item) => {
-            const active = tab === item.id
-            return (
-              <ActionButton
-                key={item.id}
-                role="tab"
-                aria-selected={active}
-                size="sm"
-                variant="plain"
-                onClick={() => { setTab(item.id); setQuery('') }}
-                className="gap-1.5"
-                style={active ? { background: 'var(--accent-subtle)', color: 'var(--accent-fg)' } : { color: 'var(--text-secondary)' }}
-              >
-                <span>{item.label}</span>
-                {item.count !== undefined && <span className="tabular-nums text-[11px] opacity-70">{item.count}</span>}
-              </ActionButton>
-            )
-          })}
-        </div>
+        <TabStrip
+          label="成长与记忆视图"
+          variant="pill"
+          shrink
+          activeId={tab}
+          onSelect={(id) => { setTab(id as MemoryWorkbenchTab); setQuery('') }}
+          items={[
+            {
+              id: 'growth',
+              label: '成长与反思',
+              badge: growthResult ? <span className="tabular-nums text-[11px] opacity-70">{growthItems.length}</span> : undefined,
+            },
+            {
+              id: 'memories',
+              label: '用户记忆',
+              badge: memoriesResult ? <span className="tabular-nums text-[11px] opacity-70">{memoryItems.length}</span> : undefined,
+            },
+          ]}
+        />
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative w-[220px]">
@@ -335,17 +333,14 @@ function GrowthDetail({ item }: { item: ProjectedGrowth }) {
           <EmptyState variant="minimal" title="暂无反思运行记录" description="" />
         )}
 
-        <details className="pt-1">
-          <summary className="cursor-pointer text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-            查看原始 JSON
-          </summary>
+        <Disclosure summary="查看原始 JSON" className="pt-1">
           <pre
-            className="mt-2 overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
+            className="overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
             style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-secondary)' }}
           >
             {JSON.stringify(item.record.data, null, 2)}
           </pre>
-        </details>
+        </Disclosure>
       </article>
     )
   }
@@ -381,17 +376,14 @@ function GrowthDetail({ item }: { item: ProjectedGrowth }) {
         </div>
       )}
 
-      <details className="pt-1">
-        <summary className="cursor-pointer text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-          查看原始 JSON
-        </summary>
+      <Disclosure summary="查看原始 JSON" className="pt-1">
         <pre
-          className="mt-2 overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
+          className="overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-secondary)' }}
         >
           {JSON.stringify(item.record.data, null, 2)}
         </pre>
-      </details>
+      </Disclosure>
     </article>
   )
 }
@@ -435,17 +427,14 @@ function MemoryDetail({
         ))}
       </dl>
 
-      <details className="pt-1">
-        <summary className="cursor-pointer text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-          查看原始 JSON
-        </summary>
+      <Disclosure summary="查看原始 JSON" className="pt-1">
         <pre
-          className="mt-2 overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
+          className="overflow-auto rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-secondary)' }}
         >
           {JSON.stringify(record.data, null, 2)}
         </pre>
-      </details>
+      </Disclosure>
     </article>
   )
 }

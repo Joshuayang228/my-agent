@@ -43,10 +43,22 @@ function sanitizeRoleSegment(roleId: string): string {
   return trimmed
 }
 
-function resolveSlotFilePath(roleId: string, slot: RoleVisualSlot, rootDir?: string): string {
+function normalizeUniverseSegment(universeId?: string): string | null {
+  const trimmed = typeof universeId === 'string' ? universeId.trim() : ''
+  if (!trimmed || trimmed === 'default') return null
+  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(trimmed)) {
+    throw new Error('宇宙标识无效，无法存取视觉资产。')
+  }
+  return trimmed
+}
+
+function resolveSlotFilePath(roleId: string, slot: RoleVisualSlot, rootDir?: string, universeId?: string): string {
   const safeRole = sanitizeRoleSegment(roleId)
+  const safeUniverse = normalizeUniverseSegment(universeId)
   const base = path.resolve(rootDir ?? resolveVisualRootDir())
-  const filePath = path.resolve(base, safeRole, `${slot}.png`)
+  const filePath = safeUniverse
+    ? path.resolve(base, 'universes', safeUniverse, safeRole, `${slot}.png`)
+    : path.resolve(base, safeRole, `${slot}.png`)
   if (!filePath.startsWith(base + path.sep)) {
     throw new Error('视觉资产路径越界，已拒绝。')
   }
@@ -58,23 +70,37 @@ export function isValidVisualSlot(value: unknown): value is RoleVisualSlot {
 }
 
 /**
+ * 读取指定角色的视觉覆写原始 PNG 字节；未设置覆写或超过单张垫图体积上限时返回 null。
+ */
+export function readRoleVisualOverrideBytes(
+  roleId: string,
+  slot: RoleVisualSlot,
+  opts?: { rootDir?: string; maxBytes?: number; universeId?: string },
+): { bytes: Buffer; mimeType: 'image/png' } | null {
+  try {
+    const filePath = resolveSlotFilePath(roleId, slot, opts?.rootDir, opts?.universeId)
+    if (!fs.existsSync(filePath)) return null
+    const bytes = fs.readFileSync(filePath)
+    const limit = opts?.maxBytes ?? ROLE_VISUAL_MAX_BYTES
+    if (!bytes.length || bytes.length > limit) return null
+    return { bytes, mimeType: 'image/png' }
+  } catch (err) {
+    log.warn('Failed to read role visual override bytes', { roleId, slot, error: String(err) })
+    return null
+  }
+}
+
+/**
  * 读取指定角色的视觉覆写 Data URL；未设置覆写时返回 null。
  */
 export function readRoleVisualOverrideDataUrl(
   roleId: string,
   slot: RoleVisualSlot,
-  opts?: { rootDir?: string },
+  opts?: { rootDir?: string; universeId?: string },
 ): string | null {
-  try {
-    const filePath = resolveSlotFilePath(roleId, slot, opts?.rootDir)
-    if (!fs.existsSync(filePath)) return null
-    const bytes = fs.readFileSync(filePath)
-    if (!bytes.length) return null
-    return `data:image/png;base64,${bytes.toString('base64')}`
-  } catch (err) {
-    log.warn('Failed to read role visual override', { roleId, slot, error: String(err) })
-    return null
-  }
+  const result = readRoleVisualOverrideBytes(roleId, slot, opts)
+  if (!result) return null
+  return `data:image/png;base64,${result.bytes.toString('base64')}`
 }
 
 /**
@@ -84,7 +110,7 @@ export async function saveRoleVisualOverride(
   roleId: string,
   slot: RoleVisualSlot,
   rawBytes: Buffer,
-  opts?: { rootDir?: string },
+  opts?: { rootDir?: string; universeId?: string },
 ): Promise<{ ok: true; dataUrl: string; width: number; height: number } | { ok: false; error: string }> {
   if (!Buffer.isBuffer(rawBytes) || rawBytes.length === 0) {
     return { ok: false, error: '图片内容为空。' }
@@ -94,7 +120,7 @@ export async function saveRoleVisualOverride(
   }
   let filePath: string
   try {
-    filePath = resolveSlotFilePath(roleId, slot, opts?.rootDir)
+    filePath = resolveSlotFilePath(roleId, slot, opts?.rootDir, opts?.universeId)
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : '路径校验失败。' }
   }
@@ -132,10 +158,10 @@ export async function saveRoleVisualOverride(
 export function resetRoleVisualOverride(
   roleId: string,
   slot: RoleVisualSlot,
-  opts?: { rootDir?: string },
+  opts?: { rootDir?: string; universeId?: string },
 ): { ok: true } | { ok: false; error: string } {
   try {
-    const filePath = resolveSlotFilePath(roleId, slot, opts?.rootDir)
+    const filePath = resolveSlotFilePath(roleId, slot, opts?.rootDir, opts?.universeId)
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath)
     }
@@ -150,6 +176,8 @@ export interface BackupRoleVisualOverride {
   slot: RoleVisualSlot
   /** 规范化 PNG 的纯 base64 字符串（不含 data: 前缀） */
   base64: string
+  /** 可选：所属非默认宇宙 ID（省略或 'default' 表示默认宇宙，向后兼容旧备份） */
+  universeId?: string
 }
 
 const MAX_BACKUP_ROLE_VISUAL_OVERRIDES = 50
@@ -161,7 +189,7 @@ const MAX_BACKUP_ROLE_VISUAL_BASE64_LEN = 14_000_000
  *
  * 背景：用户替换或 AI 生成的角色头像与封面保存在 userData/companion-visuals 独立目录，
  * 不在 SQLite 中；旧备份未涵盖该目录，导致换机恢复后自定义外观丢失。
- * 设计意图：仅枚举符合安全白名单的一级 roleId 目录与 avatar.png / banner.png，跳过空文件与越界路径。
+ * 设计意图：仅枚举符合安全白名单的一级 roleId 目录与 universes/<universeId>/<roleId> 目录下的 avatar.png / banner.png，跳过空文件与越界路径。
  * 关键约束：总条数与单文件体积受上限约束，避免异常目录拖垮导出。
  */
 export function listRoleVisualOverrides(opts?: { rootDir?: string }): BackupRoleVisualOverride[] {
@@ -176,22 +204,49 @@ export function listRoleVisualOverrides(opts?: { rootDir?: string }): BackupRole
 
   const out: BackupRoleVisualOverride[] = []
   const slots: readonly RoleVisualSlot[] = ['avatar', 'banner']
-  for (const entry of entries) {
-    if (out.length >= MAX_BACKUP_ROLE_VISUAL_OVERRIDES) break
-    if (!entry.isDirectory()) continue
-    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(entry.name)) continue
+
+  const collectRoleDir = (roleId: string, universeId?: string): void => {
     for (const slot of slots) {
       if (out.length >= MAX_BACKUP_ROLE_VISUAL_OVERRIDES) break
       try {
-        const filePath = resolveSlotFilePath(entry.name, slot, base)
+        const filePath = resolveSlotFilePath(roleId, slot, base, universeId)
         if (!fs.existsSync(filePath)) continue
         const bytes = fs.readFileSync(filePath)
         if (!bytes.length || bytes.length > ROLE_VISUAL_MAX_BYTES) continue
-        out.push({ roleId: entry.name, slot, base64: bytes.toString('base64') })
+        out.push({
+          roleId,
+          slot,
+          base64: bytes.toString('base64'),
+          ...(universeId ? { universeId } : {}),
+        })
       } catch (err) {
-        log.warn('Skip unreadable role visual override during export', { roleId: entry.name, slot, error: String(err) })
+        log.warn('Skip unreadable role visual override during export', { roleId, slot, universeId, error: String(err) })
       }
     }
+  }
+
+  for (const entry of entries) {
+    if (out.length >= MAX_BACKUP_ROLE_VISUAL_OVERRIDES) break
+    if (!entry.isDirectory()) continue
+    if (entry.name === 'universes') {
+      const universesDir = path.join(base, 'universes')
+      let universeEntries: fs.Dirent[] = []
+      try { universeEntries = fs.readdirSync(universesDir, { withFileTypes: true }) } catch { continue }
+      for (const uEntry of universeEntries) {
+        if (out.length >= MAX_BACKUP_ROLE_VISUAL_OVERRIDES) break
+        if (!uEntry.isDirectory() || uEntry.name === 'default' || !/^[a-zA-Z0-9_-]{1,80}$/.test(uEntry.name)) continue
+        let roleEntries: fs.Dirent[] = []
+        try { roleEntries = fs.readdirSync(path.join(universesDir, uEntry.name), { withFileTypes: true }) } catch { continue }
+        for (const rEntry of roleEntries) {
+          if (out.length >= MAX_BACKUP_ROLE_VISUAL_OVERRIDES) break
+          if (!rEntry.isDirectory() || !/^[a-zA-Z0-9_-]{1,80}$/.test(rEntry.name)) continue
+          collectRoleDir(rEntry.name, uEntry.name)
+        }
+      }
+      continue
+    }
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(entry.name)) continue
+    collectRoleDir(entry.name)
   }
   return out
 }
@@ -207,8 +262,12 @@ export function isValidBackupRoleVisualOverrides(value: unknown): value is Backu
     const record = item as Record<string, unknown>
     if (typeof record.roleId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(record.roleId)) return false
     if (!isValidVisualSlot(record.slot)) return false
+    if (record.universeId !== undefined) {
+      if (typeof record.universeId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(record.universeId)) return false
+    }
     if (typeof record.base64 !== 'string' || record.base64.length === 0 || record.base64.length > MAX_BACKUP_ROLE_VISUAL_BASE64_LEN) return false
-    const key = `${record.roleId}:${record.slot}`
+    const uKey = typeof record.universeId === 'string' && record.universeId !== 'default' ? record.universeId : 'default'
+    const key = `${uKey}:${record.roleId}:${record.slot}`
     if (seen.has(key)) return false
     seen.add(key)
   }
@@ -241,10 +300,10 @@ export async function restoreRoleVisualOverrides(
 
   try {
     for (const item of items) {
-      const filePath = resolveSlotFilePath(item.roleId, item.slot, opts?.rootDir)
+      const filePath = resolveSlotFilePath(item.roleId, item.slot, opts?.rootDir, item.universeId)
       if (fs.existsSync(filePath)) continue
       const rawBytes = Buffer.from(item.base64, 'base64')
-      const saved = await saveRoleVisualOverride(item.roleId, item.slot, rawBytes, opts)
+      const saved = await saveRoleVisualOverride(item.roleId, item.slot, rawBytes, { ...opts, universeId: item.universeId })
       if (!saved.ok) {
         throw new Error(`恢复角色视觉覆写失败（${item.roleId}/${item.slot}）：${saved.error}`)
       }

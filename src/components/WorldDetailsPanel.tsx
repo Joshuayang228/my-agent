@@ -180,6 +180,14 @@ export function WorldDetailsPanel({
   }, [load, refreshToken])
 
   useEffect(() => {
+    if (isPreview || !window.electronAPI?.companion.onAssetUpdated) return
+    return window.electronAPI.companion.onAssetUpdated(() => {
+      invalidateWorldPanelCache('details')
+      void load({ silent: true })
+    })
+  }, [isPreview, load])
+
+  useEffect(() => {
     if (isPreview || !window.electronAPI?.companion.onRoleChanged) return
     // 页面在切角通知后仍可能保持挂载；清空旧主角草稿，而非把它带到新资产链。
     // load 立即递增请求序号，旧读取不得发布结果；预览不订阅生产通知。

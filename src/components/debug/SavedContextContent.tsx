@@ -18,7 +18,7 @@ export function SavedContextContent({ detail, view, onViewChange, allMessages, o
           <div className="debug-context-heading"><code>{detail.id}</code><ActionButton variant="plain" onClick={() => onRecord(detail.id)}>查看这次调用</ActionButton></div>
           {detail.payloadSource === 'memory' && <p className="debug-context-caption">本次运行内存快照（凭据已脱敏）。</p>}
           {truncated && <p className="debug-context-state">仅展示保留范围内的历史记录。</p>}
-          <TabStrip label="上下文内容" items={[{ id: 'messages', label: '消息' }, { id: 'tools', label: '工具' }, { id: 'extra', label: '请求参数' }]} activeId={view} onSelect={onViewChange} />
+          <TabStrip label="上下文内容" variant="pill" items={[{ id: 'messages', label: '消息' }, { id: 'tools', label: '工具' }, { id: 'extra', label: '请求参数' }]} activeId={view} onSelect={onViewChange} />
           {view === 'messages' && <section aria-label="保存的消息">
             {messages === null ? <p className="debug-context-state">消息结构不是数组；原始值保留在来源中，不显示为零条消息。</p> : <>
               <p className="debug-context-caption">{messages.length} 条已保存消息结构{!messages.some(message => message.role === 'system') ? ' · 未返回独立 System 消息' : ''}</p>

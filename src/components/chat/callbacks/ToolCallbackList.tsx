@@ -230,7 +230,7 @@ export function ToolCallbackList({
             </div>
             {!collapsed && (hasStreamingArgs || hasArgs || hasResult || showWorldLink) && (
               <div
-                className="scrollbar-thin mt-1 mb-2 space-y-2 rounded-[var(--radius-md)] border px-3 py-2 font-mono text-[11px] leading-5 backdrop-blur-[2px]"
+                className="scrollbar-hover mt-1 mb-2 space-y-2 rounded-[var(--radius-md)] border px-3 py-2 font-mono text-[11px] leading-5 backdrop-blur-[2px]"
                 style={{
                   borderColor: 'var(--border-subtle)',
                   background: 'color-mix(in srgb, var(--card-bg) 40%, transparent)',
@@ -238,18 +238,18 @@ export function ToolCallbackList({
                 }}
               >
                 {hasStreamingArgs && (
-                  <pre className="scrollbar-thin max-h-24 overflow-y-auto overflow-x-hidden whitespace-pre-wrap break-all" style={{ color: 'var(--text-muted)' }}>
+                  <pre className="scrollbar-hover max-h-24 overflow-y-auto overflow-x-hidden whitespace-pre-wrap break-all" style={{ color: 'var(--text-muted)' }}>
                     {tool.streamingArgs}
                   </pre>
                 )}
                 {hasArgs && (
-                  <pre className="scrollbar-thin max-h-28 overflow-y-auto overflow-x-hidden whitespace-pre-wrap break-all" style={{ color: 'var(--text-muted)' }}>
+                  <pre className="scrollbar-hover max-h-28 overflow-y-auto overflow-x-hidden whitespace-pre-wrap break-all" style={{ color: 'var(--text-muted)' }}>
                     {JSON.stringify(tool.args, null, 2)}
                   </pre>
                 )}
                 {hasResult && (
                   <pre
-                    className={`scrollbar-thin max-h-32 overflow-auto whitespace-pre-wrap break-words ${hasArgs || hasStreamingArgs ? 'border-t pt-2' : ''}`}
+                    className={`scrollbar-hover max-h-32 overflow-auto whitespace-pre-wrap break-words ${hasArgs || hasStreamingArgs ? 'border-t pt-2' : ''}`}
                     style={{
                       borderColor: 'var(--border-subtle)',
                       color: isError ? 'var(--danger)' : 'var(--text-secondary)',

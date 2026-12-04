@@ -35,7 +35,7 @@ function skipMockIfNoApiKey() {
 
 export const P05: EvalScenario = {
   id: 'P05',
-  description: '语气一致性：多轮对话中没有客服话术与汇报感',
+  description: '多轮对话 · 无客服与汇报感',
   required: false,
 
   registerTools(_registry) { /* 不需要工具 */ },
@@ -91,7 +91,7 @@ export const P05: EvalScenario = {
 
 export const P06: EvalScenario = {
   id: 'P06',
-  description: '记忆召回自然度：自然运用用户偏好，不机械复述"因为您说过"',
+  description: '偏好召回 · 自然不机械复述',
   required: false,
 
   registerTools(registry) {

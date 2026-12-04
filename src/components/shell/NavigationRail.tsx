@@ -12,6 +12,7 @@
 
 import { createElement, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import {
+  ArrowUpRight,
   Check,
   Clock,
   GripVertical,
@@ -25,6 +26,8 @@ import {
 import type { ShellView } from './SecondaryNav'
 import { isWorldView, type WorldTab } from './WorldHub'
 import { CompanionAvatar } from '../CompanionAvatar'
+import { ActionButton } from '../foundation/ActionButton'
+import { Badge } from '../foundation/Badge'
 import { PopoverSurface, computeViewportSafePosition, type AnchorRectLike } from '../foundation/PopoverSurface'
 import { Tooltip } from '../foundation/Tooltip'
 import { getWorldSurfaceIcon } from '../../shared/icon-registry'
@@ -104,6 +107,11 @@ export function reorderRailShortcuts(
 export function NavigationRail({
   personaName,
   avatarSrc,
+  activeRoleId,
+  statusSummary,
+  statusMetrics,
+  protagonists = [],
+  onSwitchRole,
   activeView,
   activeWorldTab,
   worldShortcuts,
@@ -119,6 +127,17 @@ export function NavigationRail({
 }: {
   personaName: string
   avatarSrc?: string | null
+  activeRoleId?: string
+  statusSummary?: string
+  statusMetrics?: {
+    mood: number
+    energy: number
+    socialNeed: number
+    relationshipSignal: number | null
+    relationshipPhase: string | null
+  }
+  protagonists?: ReadonlyArray<{ id: string; name: string; avatarSrc?: string | null }>
+  onSwitchRole?: (roleId: string) => void
   activeView: ShellView
   activeWorldTab: WorldTab
   worldShortcuts: readonly RailShortcutId[]
@@ -135,11 +154,60 @@ export function NavigationRail({
 }) {
   const [customizeOpen, setCustomizeOpen] = useState(false)
   const [anchorRect, setAnchorRect] = useState<AnchorRectLike | null>(null)
-  const [avatarHovered, setAvatarHovered] = useState(false)
+  const [avatarHoverOpen, setAvatarHoverOpen] = useState(false)
+  const [avatarPinned, setAvatarPinned] = useState(false)
+  const [avatarAnchorRect, setAvatarAnchorRect] = useState<AnchorRectLike | null>(null)
   const [draggingId, setDraggingId] = useState<RailShortcutId | null>(null)
   const [draftOrder, setDraftOrder] = useState<RailShortcutId[] | null>(null)
   const draftOrderRef = useRef<RailShortcutId[] | null>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
+  const avatarTriggerRef = useRef<HTMLDivElement>(null)
+  const avatarCloseTimerRef = useRef<number | null>(null)
+
+  const avatarCardOpen = avatarHoverOpen || avatarPinned
+
+  const cancelAvatarClose = () => {
+    if (avatarCloseTimerRef.current !== null) {
+      window.clearTimeout(avatarCloseTimerRef.current)
+      avatarCloseTimerRef.current = null
+    }
+  }
+
+  const openAvatarHover = () => {
+    cancelAvatarClose()
+    setAvatarHoverOpen(true)
+  }
+
+  const scheduleAvatarHoverClose = () => {
+    cancelAvatarClose()
+    if (avatarPinned) return
+    avatarCloseTimerRef.current = window.setTimeout(() => {
+      setAvatarHoverOpen(false)
+      avatarCloseTimerRef.current = null
+    }, 180)
+  }
+
+  const closeAvatarCard = () => {
+    cancelAvatarClose()
+    setAvatarHoverOpen(false)
+    setAvatarPinned(false)
+  }
+
+  useEffect(() => () => cancelAvatarClose(), [])
+
+  useEffect(() => {
+    if (!avatarCardOpen) {
+      setAvatarAnchorRect(null)
+      return
+    }
+    const updateAvatarAnchor = () => {
+      const rect = avatarTriggerRef.current?.getBoundingClientRect()
+      if (rect) setAvatarAnchorRect({ top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left })
+    }
+    updateAvatarAnchor()
+    window.addEventListener('resize', updateAvatarAnchor)
+    return () => window.removeEventListener('resize', updateAvatarAnchor)
+  }, [avatarCardOpen])
 
   const setLiveDraft = (next: RailShortcutId[] | null) => {
     draftOrderRef.current = next
@@ -244,31 +312,189 @@ export function NavigationRail({
         borderColor: 'var(--border-subtle)',
       }}
     >
-      {/* 最顶部：当前伙伴头像（36×36 饱满尺寸 + 悬停光圈与即时标签） */}
+      {/* 最顶部：当前伙伴头像（Hover 轻浮出状态与换角轻卡，Click 锁定常驻） */}
       <div
+        ref={avatarTriggerRef}
         className="relative mb-3.5"
-        onMouseEnter={() => setAvatarHovered(true)}
-        onMouseLeave={() => setAvatarHovered(false)}
+        onMouseEnter={openAvatarHover}
+        onMouseLeave={scheduleAvatarHoverClose}
       >
-        <Tooltip label={`${personaName || '伙伴'} · 切换伙伴`} side="right" align="center">
-          <button
-            type="button"
-            onClick={onOpenShelf}
-            aria-label={`切换伙伴（当前：${personaName || '伙伴'}）`}
-            data-testid="rail-avatar-button"
-            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-fg)]"
-            style={{
-              background: avatarHovered ? 'var(--sidebar-hover)' : undefined,
-            }}
-          >
-            <CompanionAvatar
-              src={avatarSrc}
-              name={personaName || '伙伴'}
-              role="assistant"
-              size="md"
-            />
-          </button>
-        </Tooltip>
+        <button
+          type="button"
+          onClick={() => {
+            cancelAvatarClose()
+            setAvatarPinned((prev) => {
+              const next = !prev
+              if (!next) setAvatarHoverOpen(false)
+              return next
+            })
+          }}
+          aria-label={`伙伴状态与切换（当前：${personaName || '伙伴'}）`}
+          aria-expanded={avatarCardOpen}
+          data-testid="rail-avatar-button"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-fg)]"
+          style={{
+            background: avatarCardOpen ? 'var(--sidebar-hover)' : undefined,
+          }}
+        >
+          <CompanionAvatar
+            src={avatarSrc}
+            name={personaName || '伙伴'}
+            role="assistant"
+            size="md"
+          />
+        </button>
+
+        {(() => {
+          const otherRoles = protagonists.filter((role) => role.id !== activeRoleId)
+          const safePos = avatarAnchorRect
+            ? computeViewportSafePosition(avatarAnchorRect, {
+                width: 256,
+                estimatedHeight: 240,
+                gap: 10,
+                margin: 12,
+                preferredSide: 'right',
+              })
+            : null
+          const energyPct = statusMetrics ? Math.max(0, Math.min(100, Math.round(statusMetrics.energy))) : null
+          const moodPct = statusMetrics ? Math.max(0, Math.min(100, Math.round(statusMetrics.mood))) : null
+          return (
+            <PopoverSurface
+              open={avatarCardOpen}
+              onClose={closeAvatarCard}
+              containerRef={avatarTriggerRef}
+              portal
+              anchorRect={avatarAnchorRect}
+              preferredSide="right"
+              width={256}
+              estimatedHeight={240}
+              gap={10}
+              role="dialog"
+              ariaLabel="当前伙伴状态与切换"
+              testId="rail-companion-card"
+              className="rounded-[var(--radius-card)] p-3 backdrop-blur-md"
+              style={{
+                background: 'color-mix(in srgb, var(--dropdown-bg, var(--card-bg)) 96%, transparent)',
+                ...(safePos ? { top: safePos.top, left: safePos.left, width: 256 } : {}),
+              }}
+            >
+              <div
+                onMouseEnter={openAvatarHover}
+                onMouseLeave={scheduleAvatarHoverClose}
+                className="space-y-3"
+              >
+                {/* 上半区：当前伙伴此刻状态 */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2.5">
+                    <CompanionAvatar
+                      src={avatarSrc}
+                      name={personaName || '伙伴'}
+                      role="assistant"
+                      size="md"
+                      className="shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          {personaName || '伙伴'}
+                        </span>
+                        {statusMetrics?.relationshipPhase && (
+                          <Badge tone="neutral">{statusMetrics.relationshipPhase}</Badge>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {statusSummary && (
+                    <p className="text-[12px] leading-5" style={{ color: 'var(--text-secondary)' }}>
+                      {statusSummary}
+                    </p>
+                  )}
+
+                  {energyPct !== null && moodPct !== null && (
+                    <div className="grid grid-cols-2 gap-2.5 pt-0.5">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px] tabular-nums">
+                          <span style={{ color: 'var(--text-muted)' }}>活力</span>
+                          <span style={{ color: 'var(--text-secondary)' }}>{energyPct}</span>
+                        </div>
+                        <div className="h-1 overflow-hidden rounded-full" style={{ background: 'var(--bg-secondary)' }}>
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{ width: `${energyPct}%`, background: 'var(--accent)' }}
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px] tabular-nums">
+                          <span style={{ color: 'var(--text-muted)' }}>心情</span>
+                          <span style={{ color: 'var(--text-secondary)' }}>{moodPct}</span>
+                        </div>
+                        <div className="h-1 overflow-hidden rounded-full" style={{ background: 'var(--bg-secondary)' }}>
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{ width: `${moodPct}%`, background: 'var(--success)' }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* 下半区：快捷切换伙伴 + 角色架入口 */}
+                <div className="space-y-1.5 border-t pt-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
+                  {otherRoles.length > 0 && onSwitchRole && (
+                    <div className="space-y-1">
+                      <div className="px-1 text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                        切换伙伴
+                      </div>
+                      <div className="space-y-0.5">
+                        {otherRoles.slice(0, 5).map((role) => (
+                          <ActionButton
+                            key={role.id}
+                            variant="plain"
+                            size="sm"
+                            onClick={() => {
+                              closeAvatarCard()
+                              onSwitchRole(role.id)
+                            }}
+                            className="w-full !justify-start gap-2 rounded-[var(--radius-sm)] px-1.5 py-1.5 text-[12px]"
+                          >
+                            <CompanionAvatar
+                              src={role.avatarSrc}
+                              name={role.name}
+                              role="assistant"
+                              size="sm"
+                              className="shrink-0"
+                            />
+                            <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>
+                              {role.name}
+                            </span>
+                          </ActionButton>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <ActionButton
+                    variant="plain"
+                    size="sm"
+                    onClick={() => {
+                      closeAvatarCard()
+                      onOpenShelf()
+                    }}
+                    data-testid="rail-open-shelf-button"
+                    className="w-full !justify-between rounded-[var(--radius-sm)] px-1.5 py-1.5 text-[12px]"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    <span>管理角色架</span>
+                    <ArrowUpRight size={13} aria-hidden="true" />
+                  </ActionButton>
+                </div>
+              </div>
+            </PopoverSurface>
+          )
+        })()}
       </div>
 
       {/* 核心导航区：38×38 圆角热区 + 20px 几何图标 + 避免朋友圈与人物世界重复 */}

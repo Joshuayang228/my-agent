@@ -51,11 +51,13 @@ describe('chunkText', () => {
     expect(chunkText('')).toEqual([])
   })
 
-  it('单段超长文本仍然被收进一个 chunk（段内不再拆分）', () => {
+  it('单段超长文本按上限切分为多个受控 chunk，避免超出向量模型单条上下文', () => {
     const longPara = 'X'.repeat(2000)
     const chunks = chunkText(longPara)
-    expect(chunks).toHaveLength(1)
-    expect(chunks[0]).toBe(longPara)
+    expect(chunks.length).toBeGreaterThan(1)
+    for (const chunk of chunks) {
+      expect(chunk.length).toBeLessThanOrEqual(1000)
+    }
   })
 
   it('多段文本拆分后各 chunk 非空', () => {

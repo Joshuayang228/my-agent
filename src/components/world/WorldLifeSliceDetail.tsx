@@ -48,7 +48,7 @@ export function WorldLifeSliceDetail({ personaName, slice, onBack }: { personaNa
           <h2 className="mt-1 text-base font-medium" style={{ color: 'var(--text-primary)' }}>{personaName}的这段生活</h2>
         </div>
         <ActionButton variant="plain" onClick={onBack} className="shrink-0 gap-1.5">
-          <ArrowLeft size={13} aria-hidden="true" />回到朋友圈
+          <ArrowLeft size={14} aria-hidden="true" />返回
         </ActionButton>
       </div>
 
@@ -58,7 +58,7 @@ export function WorldLifeSliceDetail({ personaName, slice, onBack }: { personaNa
           {location && <span className="inline-flex items-center gap-1"><MapPin size={12} aria-hidden="true" />{location}</span>}
           {companions && <span className="inline-flex items-center gap-1"><Users size={12} aria-hidden="true" />{companions}</span>}
         </div>
-        <p className="mt-4 max-h-60 overflow-y-auto whitespace-pre-wrap text-[13px] leading-6 scrollbar-thin" style={{ color: 'var(--text-primary)' }}>
+        <p className="mt-4 max-h-60 overflow-y-auto whitespace-pre-wrap text-[13px] leading-6 scrollbar-hover" style={{ color: 'var(--text-primary)' }}>
           {text || '这段生活暂时还没有文字记录。'}
         </p>
       </article>

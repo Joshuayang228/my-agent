@@ -1,7 +1,7 @@
 {
   "id": "U02",
   "suiteId": "persona-continuity",
-  "description": "用户主动问起近况或看书时，自然聊出书架与当下生活（与 U01 成正反一对）",
+  "description": "主动问近况 · 自然聊生活",
   "difficulty": "basic",
   "tags": [
     "custom",

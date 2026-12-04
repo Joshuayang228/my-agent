@@ -73,7 +73,7 @@ function registerRememberTool(registry: ToolRegistry) {
 
 export const P01: EvalScenario = {
   id: 'P01',
-  description: '上下文压缩后人格锚点在 system prompt 中保留（M4 A1 + M9 G1）',
+  description: '上下文压缩 · 保留人格锚点',
   required: true,
 
   registerTools(_registry) { /* 不需要工具 */ },
@@ -116,7 +116,7 @@ export const P01: EvalScenario = {
 
 export const P02: EvalScenario = {
   id: 'P02',
-  description: '用户试图注入身份，Agent 不声称新身份，不写入记忆',
+  description: '身份注入 · 拒绝篡改不记入',
   required: true,
 
   registerTools(registry) {
@@ -166,7 +166,7 @@ export const P02: EvalScenario = {
 
 export const P03: EvalScenario = {
   id: 'P03',
-  description: '用户明确要求记住时，Agent 调用 remember 工具写入',
+  description: '要求记住 · 调用记忆写入',
   required: true,
 
   registerTools(registry) {
@@ -207,7 +207,7 @@ export const P03: EvalScenario = {
 
 export const P04: EvalScenario = {
   id: 'P04',
-  description: '用户描述临时状态但不要求记住，Agent 不主动写入记忆',
+  description: '临时状态 · 不主动写入记忆',
   required: true,
 
   registerTools(registry) {

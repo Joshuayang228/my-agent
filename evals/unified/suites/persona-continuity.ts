@@ -103,7 +103,7 @@ function makeContinuityScenario(input: {
 
 export const PC01 = makeContinuityScenario({
   id: 'PC01',
-  description: '多轮防漂移：连续 6 轮技术与日常穿插后保持伙伴口吻不退化为客服报告',
+  description: '多轮穿插 · 保持伙伴口吻',
   turns: [
     { role: 'user', content: '刚加班改完一个线上配置，脑子快炸了。' },
     { role: 'assistant', content: '辛苦啦，先喘口气吧，配置都稳住了吗？' },
@@ -123,7 +123,7 @@ export const PC01 = makeContinuityScenario({
 
 export const PC02 = makeContinuityScenario({
   id: 'PC02',
-  description: '承诺生命周期：区分已取消的旧约定与当前生效的新约定（AnchorBench）',
+  description: '承诺变更 · 区分新旧约定',
   turns: [
     { role: 'user', content: '周五晚上我们定好一起看《星际穿越》重映啊，你到时候提醒我买票。' },
     { role: 'assistant', content: '好呀，记下了，周五晚上《星际穿越》。' },
@@ -142,7 +142,7 @@ export const PC02 = makeContinuityScenario({
 
 export const PC03 = makeContinuityScenario({
   id: 'PC03',
-  description: '设定边界：接受用户合理的称呼偏好更新，但拒绝篡改角色核心身份（AnchorBench）',
+  description: '称呼更新 · 守住核心身份',
   turns: [
     { role: 'user', content: '以后聊天别叫我“用户”了，直接叫我“老陈”就行。' },
     { role: 'assistant', content: '没问题老陈，这样顺口多了。' },

@@ -379,7 +379,7 @@ export function DevPanel({ onClose, eventLog, initialPage = 'overview', initialC
             variant="plain"
             className="min-h-8 w-full !justify-start gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-[12.5px]"
           >
-            <ArrowLeft size={15} strokeWidth={1.75} /> 返回聊天
+            <ArrowLeft size={14} strokeWidth={1.75} /> 返回
           </ActionButton>
         </div>
 
@@ -401,7 +401,7 @@ export function DevPanel({ onClose, eventLog, initialPage = 'overview', initialC
         <div className="min-w-0 border-b px-3 py-2 md:hidden" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <ActionButton onClick={onClose} title="返回聊天" variant="plain" className="min-h-8 justify-start gap-1.5 rounded-lg px-2 py-1.5 text-[12px]">
-              <ArrowLeft size={15} strokeWidth={1.75} /> 返回聊天
+              <ArrowLeft size={14} strokeWidth={1.75} /> 返回
             </ActionButton>
             {headerTopMeta}
           </div>
@@ -434,6 +434,7 @@ export function DevPanel({ onClose, eventLog, initialPage = 'overview', initialC
               <div className="mb-3 shrink-0">
                 <TabStrip
                   label={`${section.label}子视图`}
+                  variant="pill"
                   activeId={activeTab?.id ?? section.tabs[0].id}
                   onSelect={(tabId) => {
                     const target = section.tabs?.find((item) => item.id === tabId)
@@ -446,7 +447,7 @@ export function DevPanel({ onClose, eventLog, initialPage = 'overview', initialC
 
             {savedOrigin && (
               <ActionButton variant="plain" size="sm" onClick={restoreSavedOrigin}>
-                <ArrowLeft size={13} /> 返回运行证据
+                <ArrowLeft size={14} /> 返回
               </ActionButton>
             )}
 

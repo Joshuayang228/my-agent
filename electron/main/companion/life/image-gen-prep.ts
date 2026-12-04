@@ -21,8 +21,9 @@ import { compileImageDirectorRequest } from '../../prompts/registered-request'
 import { createLogger } from '../../utils/logger'
 import { loadRolePack, loadRoleReferenceImages, resolveRoleAssetFilePath, resolveRoleUniverseId } from '../identity/loader'
 import { formatRoleAppearanceForImagePrompt } from '../identity/profile'
+import { readRoleVisualOverrideBytes } from '../identity/visual-overrides'
 import { buildRosterLines } from '../cast/roster'
-import { listAssets } from './assets'
+import { getCurrentWearingSummary, listAssets } from './assets'
 
 const log = createLogger('ImageGenPrep')
 const VALID_ASPECT_RATIOS = new Set<ImageAspectRatio>(['1:1', '3:4', '4:3', '16:9', '9:16'])
@@ -236,12 +237,13 @@ export async function prepareCompanionImageGen(
   input: PrepareCompanionImageGenInput,
 ): Promise<PreparedCompanionImageGen> {
   const universeId = input.universeId ?? resolveRoleUniverseId(input.roleId)
-  let castNames: string[] = []
+  let rosterLines: ReturnType<typeof buildRosterLines> = []
   try {
-    castNames = buildRosterLines(input.roleId, universeId).map((r) => r.otherName)
+    rosterLines = buildRosterLines(input.roleId, universeId)
   } catch {
-    castNames = []
+    rosterLines = []
   }
+  const castNames = rosterLines.map((r) => r.otherName)
   const category = input.category ?? inferMomentImageCategory(input.description, castNames)
   const cfg = IMAGE_CATEGORY_CONFIG[category]
   let aspectRatio = input.aspectRatio ?? cfg.aspectRatio
@@ -275,48 +277,106 @@ export async function prepareCompanionImageGen(
       if (appearance) anchorParts.push(appearance)
     }
 
-    // 1. 优先加载角色多角度设定图 ref-sheet-<role>.png，缺失时回退 Role Pack 既有参考图
+    // 1. 优先使用用户或 AI 覆写的头像，其次多角度设定图 ref-sheet-<role>.png，缺失时回退 Role Pack 既有参考图
     if (referenceImages.length < 3) {
-      const refSheetPath = resolveRoleAssetFilePath(input.roleId, `visual/ref-sheet-${input.roleId}.png`, universeId)
-      const refSheetBytes = refSheetPath ? readLocalImageBytes(refSheetPath) : null
-      if (refSheetBytes) {
-        referenceImages.push(refSheetBytes)
-        refLabels.push(`ref-sheet-${input.roleId}.png`)
-        anchorParts.push(ANTI_CLONE_REF_SHEET_GUARD)
+      const overrideAvatar = readRoleVisualOverrideBytes(input.roleId, 'avatar', { universeId, maxBytes: 4 * 1024 * 1024 })
+      if (overrideAvatar) {
+        referenceImages.push(overrideAvatar)
+        refLabels.push(`avatar-override:${input.roleId}`)
       } else {
-        const fallbackRefs = loadRoleReferenceImages(input.roleId, universeId, 1)
-        if (fallbackRefs[0]) {
-          referenceImages.push(fallbackRefs[0])
-          refLabels.push('role-reference-fallback')
+        const refSheetPath = resolveRoleAssetFilePath(input.roleId, `visual/ref-sheet-${input.roleId}.png`, universeId)
+        const refSheetBytes = refSheetPath ? readLocalImageBytes(refSheetPath) : null
+        if (refSheetBytes) {
+          referenceImages.push(refSheetBytes)
+          refLabels.push(`ref-sheet-${input.roleId}.png`)
+          anchorParts.push(ANTI_CLONE_REF_SHEET_GUARD)
+        } else {
+          const fallbackRefs = loadRoleReferenceImages(input.roleId, universeId, 1)
+          if (fallbackRefs[0]) {
+            referenceImages.push(fallbackRefs[0])
+            refLabels.push('role-reference-fallback')
+          }
         }
       }
     }
 
-    // 2. 尝试附加当前穿着衣物名称（及可用衣物参考图）
+    // 2. 通过唯一穿着读模型附加当前穿着名称与衣物参考图（优先运行时 payload.image，回退 visualPath）
     try {
-      const wardrobe = await listAssets(input.roleId, { kind: 'wardrobe' })
-      const wearing = wardrobe.find((a) => a.payload.wearing === true || a.payload.isWearing === true)
+      const wearing = await getCurrentWearingSummary(input.roleId)
       if (wearing) {
-        currentOutfitName = wearing.name
-        anchorParts.push(`当前穿着：${wearing.name}`)
-        const visualPath = typeof wearing.payload.visualPath === 'string' ? wearing.payload.visualPath : ''
-        if (visualPath) currentOutfitPath = visualPath
-        if (visualPath && referenceImages.length < 3) {
-          const full = resolveRoleAssetFilePath(input.roleId, visualPath, universeId)
-          const outfitBytes = full ? readLocalImageBytes(full) : null
+        currentOutfitName = wearing.label
+        anchorParts.push(`当前穿着：${wearing.label}`)
+        if (referenceImages.length < 3) {
+          let outfitBytes: GeneratedImageBytes | null = null
+          if (wearing.image?.path) {
+            outfitBytes = readLocalImageBytes(wearing.image.path)
+            if (outfitBytes) currentOutfitPath = wearing.image.path
+          }
+          if (!outfitBytes && wearing.visualPath) {
+            const full = resolveRoleAssetFilePath(input.roleId, wearing.visualPath, universeId)
+            outfitBytes = full ? readLocalImageBytes(full) : null
+            if (outfitBytes && full) currentOutfitPath = full
+          }
           if (outfitBytes) {
             referenceImages.push(outfitBytes)
-            refLabels.push(`outfit:${wearing.name}`)
+            refLabels.push(`outfit:${wearing.label}`)
           }
         }
       }
     } catch {
       // 衣柜读取降级，不阻断生图
     }
+
+    // 2.5 群像（hangout）场景：检测描述中提及的同世界伙伴，附加其外貌锚点与头像参考图（总垫图不超 3 张）
+    if (category === 'hangout' && rosterLines.length > 0) {
+      const mentioned = rosterLines.filter(
+        (member) => member.otherName.trim().length > 0 && input.description.includes(member.otherName.trim()),
+      )
+      for (const member of mentioned) {
+        try {
+          const castPack = loadRolePack(member.otherId, universeId)
+          const castAppearance = castPack?.profile ? formatRoleAppearanceForImagePrompt(castPack.profile) : ''
+          if (castAppearance) {
+            anchorParts.push(`同框伙伴 ${member.otherName}：${castAppearance}`)
+          }
+        } catch {
+          // 伙伴外貌读取降级
+        }
+        if (referenceImages.length < 3) {
+          const castOverride = readRoleVisualOverrideBytes(member.otherId, 'avatar', { universeId, maxBytes: 4 * 1024 * 1024 })
+          const castRef = castOverride ?? loadRoleReferenceImages(member.otherId, universeId, 1)[0] ?? null
+          if (castRef) {
+            referenceImages.push(castRef)
+            refLabels.push(`cast:${member.otherId}`)
+          }
+        }
+      }
+    }
+  }
+
+  // 读取运行时房间资产，合并进导演可选房间列表并用于优先房间垫图
+  let homeAssets: Awaited<ReturnType<typeof listAssets>> = []
+  try {
+    homeAssets = await listAssets(input.roleId, { kind: 'home' })
+  } catch {
+    homeAssets = []
+  }
+
+  const roomMap = new Map<string, { id: string; name: string }>()
+  for (const r of pack?.worldDefaults?.rooms ?? []) {
+    roomMap.set(r.id, { id: r.id, name: r.name })
+  }
+  for (const asset of homeAssets) {
+    const rid = typeof asset.payload.roomId === 'string' && asset.payload.roomId.trim()
+      ? asset.payload.roomId.trim()
+      : asset.id
+    if (!roomMap.has(rid)) {
+      roomMap.set(rid, { id: rid, name: asset.name })
+    }
   }
 
   // 可选：调用辅助 LLM「绘画导演」扩写提示词，并推断匹配房间与画幅比例
-  const availableRooms = (pack?.worldDefaults?.rooms ?? []).map((r) => ({ id: r.id, name: r.name }))
+  const availableRooms = [...roomMap.values()]
   let resolvedRoomId = input.homeRoomId
   let directedPrompt: string | null = null
   if (input.useDirector !== false) {
@@ -340,16 +400,33 @@ export async function prepareCompanionImageGen(
     }
   }
 
-  // 3. 若显式指定或由导演推断出房间场景且垫图位有余量，附加该房间的场景参考图
-  if (useCharacterRef && resolvedRoomId && pack?.worldDefaults?.rooms && referenceImages.length < 3) {
-    const room = pack.worldDefaults.rooms.find((r) => r.id === resolvedRoomId)
-    const roomVisual = room?.visualPath
-    if (roomVisual && roomVisual !== currentOutfitPath) {
-      const full = resolveRoleAssetFilePath(input.roleId, roomVisual, universeId)
-      const roomBytes = full ? readLocalImageBytes(full) : null
+  // 3. 若显式指定或由导演推断出房间场景且垫图位有余量，优先读取运行时 home 资产配图，回退 Role Pack 默认房间图
+  if (useCharacterRef && resolvedRoomId && referenceImages.length < 3) {
+    let roomAttached = false
+    const matchedHomeAsset = homeAssets.find(
+      (a) => a.id === resolvedRoomId || a.payload.roomId === resolvedRoomId || a.name === resolvedRoomId,
+    )
+    const runtimeImg = matchedHomeAsset?.payload.image as { path?: unknown } | undefined
+    if (typeof runtimeImg?.path === 'string' && runtimeImg.path && runtimeImg.path !== currentOutfitPath) {
+      const roomBytes = readLocalImageBytes(runtimeImg.path)
       if (roomBytes) {
         referenceImages.push(roomBytes)
-        refLabels.push(`room:${room.id}`)
+        refLabels.push(`room-asset:${matchedHomeAsset!.id}`)
+        roomAttached = true
+      }
+    }
+    if (!roomAttached && pack?.worldDefaults?.rooms) {
+      const room = pack.worldDefaults.rooms.find((r) => r.id === resolvedRoomId)
+      const roomVisual = room?.visualPath
+      if (roomVisual) {
+        const full = resolveRoleAssetFilePath(input.roleId, roomVisual, universeId)
+        if (full && full !== currentOutfitPath) {
+          const roomBytes = readLocalImageBytes(full)
+          if (roomBytes) {
+            referenceImages.push(roomBytes)
+            refLabels.push(`room:${room.id}`)
+          }
+        }
       }
     }
   }

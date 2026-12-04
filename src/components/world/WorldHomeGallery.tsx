@@ -73,15 +73,15 @@ export function WorldHomeGallery({ overviewImage, spaces, objects, imageState = 
     ? <div data-testid={`home-${variant}-picture`} className="w-full overflow-hidden rounded-md" style={mediaFrameStyle(variant === 'overview' ? 'overview' : variant === 'scene' ? 'scene' : 'card')}>{renderPicture(id, variant)}</div>
     : <HomePicture key={`${id}-${imageState}`} src={src} alt={`${name ?? '住所鸟瞰图'}，家居设计样张`} state={imageState} variant={variant} />
   return <div className="flex min-h-0 flex-1 flex-col" style={{ paddingInline: CONTENT_LAYOUT.gutter, paddingBottom: CONTENT_LAYOUT.gutter }} data-testid="home-gallery">
-    <div className={toolbarAction ? 'flex min-w-0 shrink-0 items-center gap-3 py-3' : 'shrink-0 py-3'}>{!empty && <TabStrip label="家居空间" activeId={activeSpaceId} items={tabs} onSelect={id => {
+    <div className={toolbarAction ? 'flex min-w-0 shrink-0 items-center gap-3 py-3' : 'shrink-0 py-3'}>{!empty && <TabStrip label="家居空间" variant="pill" activeId={activeSpaceId} items={tabs} onSelect={id => {
       if (scroll.current && !selected) positions.current.set(activeSpaceId, scroll.current.scrollTop)
       returnId.current = null; setSelectedId(null); setSpaceId(id)
     }} />}{toolbarAction && <div className="ml-auto shrink-0">{toolbarAction}</div>}</div>
-    <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto scrollbar-thin" data-testid="home-content-scroll">
+    <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto scrollbar-hover" data-testid="home-content-scroll">
       {readError ? <ErrorState title="家居记录未能读取" description={readError} action={onRetry && <ActionButton onClick={onRetry}>重新读取</ActionButton>} />
         : empty ? <EmptyState centerWithoutAction title="还没有记录居住空间" description="" />
         : selected ? <section className={LAYOUT_CLASSES.section} style={readingContentStyle()} data-testid="home-object-detail" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); close() } }}>
-          <ActionButton variant="plain" onClick={close}><ArrowLeft size={14} className="mr-2" />返回物件</ActionButton>
+          <ActionButton variant="plain" onClick={close}><ArrowLeft size={14} className="mr-2" />返回</ActionButton>
           <div className="flex items-start gap-4">
             <div className="w-28 shrink-0">{picture(selected.id, 'object', selected.image, selected.name)}</div>
             <div className="min-w-0 space-y-2">
@@ -89,7 +89,7 @@ export function WorldHomeGallery({ overviewImage, spaces, objects, imageState = 
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{spaces.find(item => item.id === selected.spaceId)?.name ?? '未归置'}</p>
             </div>
           </div>
-          <div tabIndex={0} data-testid="home-object-description" className="max-h-[40vh] overflow-y-auto whitespace-pre-wrap break-words text-[13px] leading-6 scrollbar-thin" style={{ color: 'var(--text-secondary)' }}>
+          <div tabIndex={0} data-testid="home-object-description" className="max-h-[40vh] overflow-y-auto whitespace-pre-wrap break-words text-[13px] leading-6 scrollbar-hover" style={{ color: 'var(--text-secondary)' }}>
             {selected.description && <p>{selected.description}</p>}
             {selected.originNote && <section className="mt-4"><h4 className="mb-1 text-[12px] font-medium">来历</h4><p>{selected.originNote}</p></section>}
           </div>

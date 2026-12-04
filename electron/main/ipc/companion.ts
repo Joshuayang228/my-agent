@@ -141,7 +141,8 @@ export function registerCompanionIPC(): void {
     if (picked.canceled || !picked.filePaths[0]) return { ok: false as const, canceled: true as const }
     try {
       const bytes = fs.readFileSync(picked.filePaths[0])
-      const saved = await saveRoleVisualOverride(targetRoleId, slot, bytes)
+      const universeId = identity.resolveRoleUniverseId(targetRoleId)
+      const saved = await saveRoleVisualOverride(targetRoleId, slot, bytes, { universeId })
       if (!saved.ok) return { ok: false as const, error: saved.error }
       const visuals = await getRoleVisuals(targetRoleId)
       for (const win of BrowserWindow.getAllWindows()) {
@@ -155,7 +156,8 @@ export function registerCompanionIPC(): void {
   handle('companion:reset-role-visual', async (_e, slot: unknown, roleId?: unknown) => {
     if (!isValidVisualSlot(slot)) return { ok: false as const, error: '无效的视觉槽位。' }
     const targetRoleId = typeof roleId === 'string' && roleId.trim() ? roleId.trim() : await getActiveRoleId()
-    const res = resetRoleVisualOverride(targetRoleId, slot)
+    const universeId = identity.resolveRoleUniverseId(targetRoleId)
+    const res = resetRoleVisualOverride(targetRoleId, slot, { universeId })
     if (!res.ok) return { ok: false as const, error: res.error }
     const visuals = await getRoleVisuals(targetRoleId)
     for (const win of BrowserWindow.getAllWindows()) {

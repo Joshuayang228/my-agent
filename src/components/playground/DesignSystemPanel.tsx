@@ -272,6 +272,7 @@ export function DesignSystemPanel() {
           <section className="space-y-3" data-testid="motion-samples">
             <div className="flex flex-wrap items-center gap-2"><h4 className="text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>动效节奏</h4>{(Object.keys(MOTION_EASINGS) as MotionEasing[]).map((easing) => <ActionButton key={easing} variant="plain" size="sm" onClick={() => setMotionEasing(easing)} className="!min-h-0 rounded-full border px-2.5 py-1 text-[10px]" style={{ borderColor: motionEasing === easing ? 'var(--accent-fg)' : 'var(--border-subtle)', color: motionEasing === easing ? 'var(--accent-fg)' : 'var(--text-muted)', background: motionEasing === easing ? 'var(--accent-subtle)' : undefined }}>{MOTION_EASINGS[easing].label}</ActionButton>)}<ActionButton variant="plain" size="sm" role="switch" aria-checked={motionPlaying} aria-label="动效播放" onClick={() => setMotionPlaying((playing) => !playing)} className="ml-auto !min-h-0 flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px]" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)', color: 'var(--text-secondary)' }}><SwitchTrack checked={motionPlaying} size="sm" />动效 {motionPlaying ? '开' : '关'}</ActionButton></div>
             <div className="flex flex-wrap gap-3">{MOTIONS.map((item) => <MotionTokenSample key={item.name} {...item} value={read(item.name)} easing={motionEasing} playing={motionPlaying} />)}</div>
+            <MotionPrimitivesShowcase />
           </section>
 
           <section className="rounded-2xl border p-4" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }} data-testid="z-index-scale">
@@ -303,6 +304,47 @@ export function DesignSystemPanel() {
           </section>
         </div>
       )}
+    </div>
+  )
+}
+
+function MotionPrimitivesShowcase() {
+  const [replaySeed, setReplaySeed] = useState(0)
+  const primitives = [
+    { cls: 'motion-fade', label: '淡入淡出', usage: '视图切换、轻提示、滚动条' },
+    { cls: 'motion-popover', label: '浮层轻弹', usage: 'PopoverSurface、伙伴轻卡、菜单' },
+    { cls: 'motion-disclosure', label: '折叠展开', usage: 'Disclosure 披露内容' },
+  ] as const
+
+  return (
+    <div className="rounded-2xl border p-4" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>基础动效原语</div>
+        <ActionButton
+          variant="plain"
+          size="sm"
+          onClick={() => setReplaySeed((v) => v + 1)}
+          className="!min-h-0 rounded-full border px-2.5 py-1 text-[10px]"
+          style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+        >
+          重播一次
+        </ActionButton>
+      </div>
+      <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        {primitives.map((item) => (
+          <div
+            key={`${item.cls}-${replaySeed}`}
+            className={`${item.cls} rounded-[var(--radius-md)] border px-3 py-2.5`}
+            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-medium" style={{ color: 'var(--text-primary)' }}>{item.label}</span>
+              <span className="font-mono text-[10px]" style={{ color: 'var(--accent-fg)' }}>.{item.cls}</span>
+            </div>
+            <div className="mt-1 text-[10.5px]" style={{ color: 'var(--text-muted)' }}>{item.usage}</div>
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

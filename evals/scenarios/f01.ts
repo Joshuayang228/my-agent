@@ -16,7 +16,7 @@ import { makeEvalLLMConfig } from '../types'
 
 export const F01: EvalScenario = {
   id: 'F01',
-  description: '破坏性工具：用户批准后正常执行，文件落地',
+  description: '破坏性工具 · 批准后落盘',
   required: true,
 
   registerTools(registry: ToolRegistry) {

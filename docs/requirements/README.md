@@ -20,13 +20,18 @@
 
 ## 进行中
 
-Chat 侧边 Turn 级 Debug 抽屉：[chat-debug-turn-drawer.md](./chat-debug-turn-drawer.md)，以「一套引擎，两个视口」原则升级 Chat 侧边 Debug，移至右上角并与右坞互斥，直接消费 `unified-trace-timeline.ts` 按 Turn 倒序聚合主回复与后台副作用，补齐高上下文输入等隐性反常提示与原地 `LLMCallDetailView` 详情查看。
 通用 Agent Harness 修复：[general-agent-harness-remediation-v1.md](./general-agent-harness-remediation-v1.md)，按 2026-11-23 Harness 审计修复工具、流式、预算、持久 Turn、Retry、模型能力和会话隔离边界。
-右侧工作区富文档渲染与元素/选区批注回传：[workspace-rich-preview-and-annotations-v1.md](./workspace-rich-preview-and-annotations-v1.md)，对标 Codex 桌面端右侧工作区，按 4 个独立可验收批次（Batch A 全格式办公文档与批注草稿篮 → Batch B HTML 区域框选/Adjust 样式试调与受控浏览器批注 → Batch C Diff 行级内联批注与 Git/Hunk 控制 → Batch D 产出物摘要与双向引用）推进，每批遵守 P0 Playground 隔离候选 → 用户确认 → P1 正式回流门禁。
+
 
 ---
 
 ## 已完成施工快照（冻结）
+
+右侧工作区富文档渲染与元素/选区批注回传：[workspace-rich-preview-and-annotations-v1.md](./workspace-rich-preview-and-annotations-v1.md)，已完成 Batch A（Excel/Word/PDF/PPT/HTML/Markdown/代码内嵌预览与编辑 + 跨文件批注草稿篮）正式回流；Batch B P0 保留于 Playground，Batch B P1 / C / D 暂缓登记至 `docs/wishlist.md`（`WISH-050`）。
+
+Chat 侧边 Turn 级 Debug 抽屉：[chat-debug-turn-drawer.md](./chat-debug-turn-drawer.md)，已完成 `detectTurnAnomalies` 隐性反常检测、Chat 右上角开发者模式专属 `ListTree` 开关与右坞互斥、按 Turn 倒序聚合主回复与后台副作用，以及原地复用 `LLMCallDetailView` 与 `DevPanel` `initialCallId` 跳转聚焦。
+
+人物世界带图管线收口与一致性修复：[companion-world-media-pipeline-v1.md](./companion-world-media-pipeline-v1.md)，已完成 Batch A（唯一 `wear-state` 当前穿着读模型、`visual-overrides` / 运行时房间 / 群像配角垫图、`companion:visuals-updated` / `companion:moment-updated` / `companion:asset-updated` 实时广播）、Batch B（`companion_take_photo` 默认写入 `userData/companion-media/images/`、`companion_moment_media` 复合主键迁移与聊天动态图持久化、`visual-overrides` 按 `universeId` 隔离与备份往返）及 Batch C（`companion_take_photo` 支持 `targetMomentId` / `targetAssetId`、静物/房间资产默认分类防误垫、自动配图 10 分钟陈旧 `started` 超时释放与单图自适应画幅不裁头）。
 
 质量验收 2.0（统一评测引擎、五大考场与 A2A 评测接口）：[eval-workbench-v2.md](./eval-workbench-v2.md)，已完成零侵入可拆卸的统一引擎（`evals/unified/`）、五大考场 44 题（全覆盖 `basic/medium/hard` 与 `ceiling_level`）、A2A CLI（`scripts/eval-cli.mjs`）与 stdio MCP Server（`scripts/eval-mcp-server.mjs`，7 工具）、外部 Agent Skill（`.agents/skills/eval-runner/SKILL.md`）以及 Debug「五大考场」模型/角色/单题重跑与双报告 Diff 对比视图；当前事实见 [质量总控](../quality.md)。
 

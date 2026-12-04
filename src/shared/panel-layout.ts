@@ -57,6 +57,7 @@ export function usePersistedNumber(
 export const LAYOUT_KEYS = {
   sidebarWidth: 'layout.sidebarWidth',
   rightDockWidth: 'layout.rightDockWidth',
+  chatDebugWidth: 'layout.chatDebugWidth',
   fileTreeRatio: 'layout.fileTreeRatio',
   reviewListRatio: 'layout.reviewListRatio',
 } as const
@@ -64,6 +65,7 @@ export const LAYOUT_KEYS = {
 export const LAYOUT_BOUNDS = {
   sidebarWidth: { min: 216, max: 320, fallback: 248 },
   rightDockWidth: { min: 280, max: 960, fallback: 440 },
+  chatDebugWidth: { min: 340, max: 760, fallback: 440 },
   fileTreeRatio: { min: 0.2, max: 0.75, fallback: 0.42 },
   reviewListRatio: { min: 0.2, max: 0.75, fallback: 0.4 },
 } as const

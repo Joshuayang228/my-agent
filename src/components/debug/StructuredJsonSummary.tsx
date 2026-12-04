@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Disclosure } from '../foundation/Disclosure'
 
 /**
  * 通用结构化 JSON 摘要渲染器。
@@ -72,17 +73,14 @@ export function StructuredJsonSummary({ raw }: { raw: string }) {
         })}
       </div>
 
-      <details className="pt-1">
-        <summary className="cursor-pointer text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-          查看原始 JSON
-        </summary>
+      <Disclosure summary="查看原始 JSON" className="pt-1">
         <pre
-          className="mt-2 w-full overflow-x-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
+          className="w-full overflow-x-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] border px-3.5 py-3 font-mono text-[12px] leading-relaxed"
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)', color: 'var(--text-secondary)' }}
         >
           {raw}
         </pre>
-      </details>
+      </Disclosure>
     </div>
   )
 }

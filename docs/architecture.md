@@ -1,5 +1,7 @@
 # 系统架构
 
+2026-12-04 复核：人物世界媒体工具经 `companion/adapters/media-broadcast.ts` 向渲染层广播 `companion:visuals-updated` / `companion:moment-updated` / `companion:asset-updated`（保持 `tools/builtins/` 不反向依赖 `ipc/`）；`companion_moment_media` 统一归口 `life-schema.ts` 复合主键迁移；`data-export.ts` 通过 `deferAfterCommit` 确保备份导入的设置通知与向量任务严格在 `withDatabaseTransaction` 落盘提交之后触发。
+
 2026-12-03 复核（三）：主进程对话、记忆与多厂商适配链路完成 15 项 Bug 修复——`runtime.ts` 在恢复历史时经 `rehydratePersistedContextMessage` 恢复受控压缩摘要证明、`compactSession` 加会话锁、`vector-index-user` 与 `safeVectorSearch` 统一主模型配置并按 `roleId` 隔离（跳过 `workspace`/`summon`）；`provider-router.ts` 与 `llm/index.ts` 对齐三家协议的工具调用、多模态块与 SSE 尾包处理；`file-read.ts` 大文件分段读取走流式逐行路径；`preload/index.ts` 与 `vite-env.d.ts` 同步 5 处 IPC 类型，跨层依赖方向不变。
 
 2026-12-03 复核（二）：收拢 `prompts/compiler.ts` 跨段重复免责声明与防报备提示，移除 `composition.ts` 下发给模型的宿主侧 `合同回退` 文本与 `buildTurnContextPrompt` 内部工程标签，精简内置工具说明并修正 `companion_change_wardrobe` 参数文档；不改变分层依赖与跨层数据流边界。

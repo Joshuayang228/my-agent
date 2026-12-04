@@ -20,7 +20,7 @@ export function GrowthEvidenceContent({ result, loading, error, roleId, scope, t
   const key = selectedKey === null ? target.length === 1 ? target[0].key : undefined : selectedKey
   const missing = Boolean((targetId && !target.length) || (selectedKey && !items.some(item => item.key === selectedKey)))
   return <section className="debug-growth-workbench" data-testid="debug-evidence-growth">
-    {targetId && <ActionButton variant="plain" onClick={() => onEvidence('growth', '')}>返回当前领域列表</ActionButton>}
+    {targetId && <ActionButton variant="plain" onClick={() => onEvidence('growth', '')}>返回</ActionButton>}
     {scope && onRoleChange && <div className="debug-growth-toolbar debug-focused-scope"><label>人物<SelectField aria-label="诊断人物" value={roleId} onChange={event => onRoleChange(event.target.value)}>{scope.roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</SelectField></label></div>}
     {error && <div className="debug-growth-state" role="alert"><p>{result ? '刷新失败，保留上次正文、来源和已加载历史；下方不是最新结果。' : error}</p><ActionButton onClick={onRetry}>重试</ActionButton></div>}
     {loading && <p className="debug-growth-state" role="status">正在读取成长资料…</p>}

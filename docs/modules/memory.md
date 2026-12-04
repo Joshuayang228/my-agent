@@ -1,5 +1,7 @@
 # 记忆（memory）
 
+2026-12-04 复核：`data-export.ts` 通过 `deferAfterCommit` 将备份导入的记忆向量入队任务推迟至 `withDatabaseTransaction` 落盘提交后再触发，杜绝写盘失败时提前发布向量任务；记忆表结构与召回契约不变。
+
 2026-12-03 复核（二）：`vector-store.ts` 为对话向量补充 `roleId` 隔离过滤，`runtime.ts` 在 `workspace`/`summon` 会话跳过主对话向量检索，并统一 `vector-index-user` 与 `safeVectorSearch` 使用主模型配置消除 Embedding 错配；`profile-extractor.ts` 与 `memory-store.ts` 按角色隔离 `feedback` 记忆去重（不再匹配空 `role_id` 历史记录）；`session-store.ts` 反思采样同步排除 `workspace` 会话。
 
 2026-12-03 复核：`embeddings.ts` 对明确不支持 `/embeddings` 的端点（404/405/501 等）按 `baseUrl` 做 30 分钟进程内退避缓存，不封禁其他端点、不屏蔽 5xx/429 等瞬态故障；`vector-store.ts` 遇到不支持端点时优雅跳过索引写入，不改变记忆表结构与召回契约。

@@ -29,7 +29,7 @@ export function EventTimelineReading<T extends EventTimelineItem>({ items, selec
       </div>
     </div>
     {selected && <article ref={detail} className="debug-candidate-detail debug-reading-detail" aria-label="领域证据详情">
-      <ActionButton variant="plain" onClick={() => { onSelect(undefined); requestAnimationFrame(() => buttons.current.get(selected.id)?.focus()) }}><ArrowLeft size={14} /> 返回列表</ActionButton>
+      <ActionButton variant="plain" onClick={() => { onSelect(undefined); requestAnimationFrame(() => buttons.current.get(selected.id)?.focus()) }}><ArrowLeft size={14} /> 返回</ActionButton>
       <div className="debug-candidate-detail-heading"><h3>{selected.title}</h3><Badge>{selected.status}</Badge></div>
       {renderDetail(selected)}
     </article>}

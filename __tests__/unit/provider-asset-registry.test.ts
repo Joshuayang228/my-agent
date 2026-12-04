@@ -162,13 +162,13 @@ describe('Provider 生产资产目录', () => {
       streaming: true,
       toolCalling: true,
       promptCache: true,
-      nativeVisionMapping: false,
+      nativeVisionMapping: true,
     })
     expect(gemini.request.authentication).toBe('query-parameter')
     expect(gemini.capabilities).toMatchObject({
       streaming: true,
       toolCalling: true,
-      nativeVisionMapping: false,
+      nativeVisionMapping: true,
     })
   })
 

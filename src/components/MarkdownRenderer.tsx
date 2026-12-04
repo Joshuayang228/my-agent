@@ -146,7 +146,7 @@ export function CodeBlock({ code, language = 'text' }: { code: string; language?
       <span className="min-w-0 truncate font-mono" style={{ color: 'var(--text-muted)' }}>{language}</span>
       <CopyButton text={code} />
     </div>
-    <SyntaxHighlighter className="scrollbar-thin" style={theme?.mode === 'light' ? SYNTAX_HIGHLIGHT_THEMES.light : SYNTAX_HIGHLIGHT_THEMES.dark} language={language}
+    <SyntaxHighlighter className="scrollbar-hover" style={theme?.mode === 'light' ? SYNTAX_HIGHLIGHT_THEMES.light : SYNTAX_HIGHLIGHT_THEMES.dark} language={language}
       tabIndex={0} aria-label="代码内容" codeTagProps={{ style: { background: 'transparent' } }}
       customStyle={{ margin: 0, borderRadius: 0, background: 'transparent', fontSize: '0.8125rem', lineHeight: '1.65', padding: '0.85rem 1rem', overflow: 'auto' }}>
       {code}
@@ -181,9 +181,9 @@ function MermaidBlock({ code }: { code: string }) {
 }
 
 /**
- * 背景：小声蛐蛐（内心独白）需要原位穿插在正文中，同时不可选中、复制正文时自动剔除。
+ * 背景：小声蛐蛐（内心独白）原位穿插在正文中：单独划选时允许复制，跨正文拖选复制时自动剔除。
  * 设计意图：对齐 Alice .ququ-line 方案——💭 前缀 + 行内 Markdown 渲染 + data-ququ 标记。
- * 关键约束：aria-hidden 与 data-ququ 必须保留，供 MarkdownRenderer onCopy 过滤。
+ * 关键约束：data-ququ 必须保留，供 MarkdownRenderer onCopy 区分纯小声蛐蛐选区与跨正文选区。
  */
 function QuquLine({ text }: { text: string }) {
   return (
@@ -369,8 +369,16 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
     if (!hasAside) return
     const selection = window.getSelection()
     if (!selection || selection.isCollapsed || selection.rangeCount === 0) return
-    const fragment = selection.getRangeAt(0).cloneContents()
-    fragment.querySelectorAll('[data-ququ]').forEach((node) => node.remove())
+    const range = selection.getRangeAt(0)
+    const commonEl = range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+      ? (range.commonAncestorContainer as Element)
+      : range.commonAncestorContainer.parentElement
+    // 选区完全落在小声蛐蛐内时，保留原生复制（允许用户单独划选复制小声蛐蛐）
+    if (commonEl?.closest('[data-ququ]')) return
+    const fragment = range.cloneContents()
+    const ququNodes = fragment.querySelectorAll('[data-ququ]')
+    if (ququNodes.length === 0) return
+    ququNodes.forEach((node) => node.remove())
     const text = (fragment.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim()
     if (text) {
       event.preventDefault()

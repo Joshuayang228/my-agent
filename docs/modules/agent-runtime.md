@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-04 复核：`tools/builtins/image-generate.ts` 扩展 `companion_take_photo` 默认托管存储与 `targetAssetId`/`targetMomentId` 绑定并新增 `deriveAssetDefaultImageCategory` 防静物误垫人物；四处同步新增 `companion:asset-updated` IPC 推送并纳入 `ipc-contract-integrity.test.ts` 自动门禁；修复 `data-export.ts` 导入事务 `deferAfterCommit` 落盘后再通知、`scheduler/index.ts` `computeNextRun` 命名与 `llm/index.ts` 诊断日志类型。
+
 2026-12-03 复核（三）：修复核心运行链路多项生产 Bug——`prompts/registered-request.ts#rehydratePersistedContextMessage` 仅对主进程从 SQLite 读回的受控压缩摘要 ID 重绑 `contextProofs`，修复 `/compact` 落盘后下一轮被拒；`agent/loop.ts` 修正压缩熔断器误判（仅超 `L1_THRESHOLD` 才计数）、按有效窗口计算回退预算、并在 `max_output_tokens` 恢复前剥离截断 `toolCalls`；`agent/runtime.ts#compactSession` 接入 `activeControllers` 会话级并发锁；`message-pipeline.ts#sanitizeToolCallPairs` 移除误跳跨轮同名 `callId` 的二次全局过滤；`llm/provider-router.ts` 补齐 Anthropic 连续 `tool_result` 合并/图片块/容错 JSON 与 Gemini `functionCall`/`functionResponse`/`inlineData`；`llm/index.ts` 修复三家 SSE 尾包 flush 与 OpenAI 分片 `id`/`name` 合并；`agent/subagent.ts` 正确上报非 `completed` 失败态并不注册残缺续跑实例；同步 `vite-env.d.ts` 与 `preload/index.ts` 5 处 IPC 类型。
 
 2026-12-03 复核（二）：精简 `prompts/compiler.ts`、`composition.ts`、`texts.ts`、`runtime-context.ts`、`agent-behaviors.ts` 及内置工具（`task_plan` / `delegate_task` / `continue_task` / `companion_change_wardrobe` / `companion_receive_gift` / `companion_set_app_icon` / `companion_take_photo`）的提示词与工具描述，去除重复法务免责尾注、内部工程标签、Emoji 进度表与 `Alice Ch.6` 书目出处，修复 `companion_change_wardrobe` 参数名文档 Bug，运行时权限与工具边界不变。

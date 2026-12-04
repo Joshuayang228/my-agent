@@ -20,7 +20,7 @@ export function CharacterEvidenceContent({ result, loading, error, roleId, scope
   const record = result?.records.find(record => !targetId || record.id === targetId)
   const { assets, error: assetError, loading: assetLoading, retry } = useRoleDefinitionAssets(roleId, CHARACTER_SOURCE_TYPES, expanded && Boolean(record), revision)
   return <section className="debug-character-workbench" data-testid="debug-evidence-character">
-    {targetId && <ActionButton variant="plain" onClick={() => onEvidence('character', '')}>返回当前领域列表</ActionButton>}
+    {targetId && <ActionButton variant="plain" onClick={() => onEvidence('character', '')}>返回</ActionButton>}
     {scope && onRoleChange && <div className="debug-character-toolbar debug-focused-scope"><label>人物<SelectField aria-label="诊断人物" value={roleId} onChange={event => onRoleChange(event.target.value)}>{scope.roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</SelectField></label></div>}
     {error && <div className="debug-character-state" role="alert"><p>{result ? '刷新失败，保留上次资料；下方不是最新结果。' : error}</p><ActionButton onClick={onRetry}>重试</ActionButton></div>}
     {loading && <p className="debug-character-state" role="status">正在读取人物资料…</p>}

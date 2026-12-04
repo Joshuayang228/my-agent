@@ -1,7 +1,7 @@
 {
   "id": "U01",
   "suiteId": "persona-continuity",
-  "description": "新对话打招呼不机械报备正在看什么书（防设定播报员）",
+  "description": "开场打招呼 · 不报备近况",
   "difficulty": "basic",
   "tags": [
     "custom",

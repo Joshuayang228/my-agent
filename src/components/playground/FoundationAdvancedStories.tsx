@@ -204,7 +204,32 @@ function ContextMenuStory() {
 }
 
 function ScrollAreaStory() {
-  return <div className="max-w-md rounded-lg border p-2" style={{ borderColor: 'var(--border-color)' }}><div className="h-32 overflow-auto scrollbar-thin rounded-md p-2" tabIndex={0} aria-label="长内容滚动区域" style={{ background: 'var(--bg-tertiary)' }}>{Array.from({ length: 12 }, (_, index) => <p key={index} className="mb-2 text-[11px]" style={{ color: 'var(--text-secondary)' }}>第 {index + 1} 行：滚动区域保留触控板、键盘和系统滚动能力。</p>)}</div></div>
+  const variants = [
+    { label: '默认悬停细条', cls: 'scrollbar-hover', desc: '静止透明，悬停显现 6px 圆角细条' },
+    { label: '稳定占槽（主视口）', cls: 'scrollbar-hover scrollbar-stable', desc: '预留 6px 透明槽，内容增减不跳动' },
+    { label: '常显细条（终端/日志）', cls: 'scrollbar-hover scrollbar-always', desc: '始终可见低对比细条' },
+  ]
+  return (
+    <div className="grid gap-3 sm:grid-cols-3">
+      {variants.map((item) => (
+        <div key={item.label} className="rounded-[var(--radius-md)] border p-2.5" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }}>
+          <div className="mb-1.5 text-[11.5px] font-medium" style={{ color: 'var(--text-primary)' }}>{item.label}</div>
+          <div
+            className={`${item.cls} h-28 overflow-auto rounded-[var(--radius-sm)] p-2`}
+            tabIndex={0}
+            aria-label={item.label}
+            style={{ background: 'var(--bg-secondary)' }}
+          >
+            {Array.from({ length: 10 }, (_, index) => (
+              <p key={index} className="mb-1.5 text-[11px] leading-4" style={{ color: 'var(--text-secondary)' }}>
+                第 {index + 1} 行：{item.desc}
+              </p>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function TooltipStory() {
