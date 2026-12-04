@@ -20,12 +20,14 @@
 
 ## 进行中
 
-通用 Agent Harness 修复：[general-agent-harness-remediation-v1.md](./general-agent-harness-remediation-v1.md)，按 2026-11-23 Harness 审计修复工具、流式、预算、持久 Turn、Retry、模型能力和会话隔离边界。
+（当前无进行中施工合同）
 
 
 ---
 
 ## 已完成施工快照（冻结）
+
+通用 Agent Harness 修复：[general-agent-harness-remediation-v1.md](./general-agent-harness-remediation-v1.md)，已完成全部 P0（ToolRegistry 异常隔离与结构化 `ToolErrorCode`、Provider 流式完成态与防吐字后重放、`estimateRequestTokens` 完整请求预算、Schema v30 步级持久 Turn Ledger 与重启副作用分类）与核心 P1（会话级 `executionMode`、`AsyncLocalStorage` `QueryContext`、顺序 failover、大工具结果修剪与局部 pairing 校验、统一 run ownership）；远期 P2（动态模型能力目录与跨 Provider Conformance 套件）登记至 `docs/wishlist.md`（`WISH-052`）。
 
 Tool Runtime 治理：[tool-runtime-governance-v1.md](./tool-runtime-governance-v1.md)，已统一工具结构化 `ToolErrorCode` / `normalizeToolOutput` 结果协议（`tools/result.ts` + `tools/registry.ts` + `file-write.ts` + `url-fetch.ts`），并将 `url-fetch.ts` 统一收敛至 `restricted-fetch.ts`（DNS 固定 IP 连接、支持受控 `allowPlainHttp`、透传 `ToolContext.signal`）。
 

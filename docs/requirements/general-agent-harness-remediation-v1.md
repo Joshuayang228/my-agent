@@ -1,6 +1,8 @@
 # My Agent 通用 Agent Harness 修复施工合同 v1
 
-> 状态：进行中
+> 状态：已完成施工快照（冻结）
+> 生命周期：已完成施工快照（冻结）
+> 完成日期：2026-12-04
 > 范围：通用 Agent Loop、LLM、Tool、Context、Session、Retry、Trace 和恢复链路。不包含人物世界业务和前端界面。
 
 ## 1. 需求背景
@@ -99,3 +101,9 @@ execution mode、query source、retry state、cancellation 和 active tool catal
 - 不修改人物世界领域模型，不新增人物世界产品功能。
 - 不在本合同内更换 SQLite 实现，除非新的基准合同单独批准。
 - 不通过增加默认输出数字掩盖模型能力目录缺失。
+
+## 8. 结项收口记录（2026-12-04）
+
+- **P0（4/4 已完成）**：`tools/result.ts` + `tools/registry.ts` 单工具异常隔离与结构化 `ToolErrorCode`；`llm/index.ts`（`modelOutputStarted` 禁止吐字后 failover + 三家 `stopReason`）与 `loop.ts` 截断安全终态；`context-manager.ts#estimateRequestTokens` 与 `model-context-window.ts` 统一请求预算与输出预留；`storage/agent-turn-ledger.ts`（Schema v30 步级持久账本与 `needs_verification` 分类）与 `session-turn-recovery.ts`。
+- **P1（核心已落地）**：`runtime.ts` 会话级 `sessionExecutionModes` 与 `context-manager.ts` `AsyncLocalStorage` `querySourceStorage`；`llm/failover.ts` 顺序 failover 与 `agent_turns.attempt`；`context-manager.ts` 历史大工具结果修剪与 `message-pipeline.ts` 局部邻接 pairing 校验；`agent-host` Manifest、`subagent-registry.ts` 调用方 `sessionId` 归属与只降不升权限收敛及 `task-queue.ts` 持久 checkpoint；`model-context-window.ts` + `provider-presets.ts` 保守能力与预设目录。
+- **远期 P2 挂账**：动态厂商模型能力发现目录、专门的跨 Provider 协议 Conformance 套件与 Trace 单终态门禁登记至 [docs/wishlist.md](../wishlist.md)（`WISH-052`），按实际多厂商维护需要再独立重启。

@@ -1,5 +1,8 @@
 # 项目进度
 
+通用 Agent Harness 修复施工合同冻结收口（2026-12-04）：
+- 逐项核对 [general-agent-harness-remediation-v1.md](./requirements/general-agent-harness-remediation-v1.md) 并正式冻结：P0（4/4）与核心 P1 能力已随 `tools/result.ts`、`agent-turn-ledger.ts`、`context-manager.ts`、`message-pipeline.ts`、`runtime.ts`、`failover.ts` 等全部落地，远期 P2（动态模型能力目录与跨 Provider Conformance 套件）挂账至 `docs/wishlist.md`（`WISH-052`）；当前 `docs/requirements/` 进行中施工合同清零为 0。
+
 修复文化角聊天共鸣重复创建克隆书目 Bug（2026-12-04）：
 - **`chat-resonance.ts` 双层防重与泛指代称拦截**：`prompts/chat-resonance.ts` 新增 `existingCultureTitles` 槽位与禁提取口语代称规则；`companion/life/chat-resonance.ts` 新增 `isVagueCultureTargetName` 与 `matchesExistingCultureTitle`，在提取文化心愿前注入角色已有文化角/书架作品名，并在落库前硬拦截指示代词/泛指类别词（如「那本怪物书」「图鉴」）及与已有书目高度重合的口语简称（如「怪物图鉴」vs「伟大航路奇异生物与岛屿图鉴」）。
 

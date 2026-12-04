@@ -14,6 +14,8 @@ on:
         options:
           - all
           - mac
+          - mac-arm64
+          - mac-x64
           - win
 
 permissions:
@@ -57,8 +59,8 @@ jobs:
             release/**/*.blockmap
           if-no-files-found: error
 
-  build-mac:
-    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'mac'
+  build-mac-arm64:
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'mac' || inputs.platform == 'mac-arm64'
     runs-on: macos-latest
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -78,13 +80,46 @@ jobs:
       - name: Build renderer, main & preload
         run: npx vite build
 
-      - name: Package macOS installers (arm64 + x64)
-        run: npx electron-builder --mac --arm64 --x64 --publish never
+      - name: Package macOS Apple Silicon installers (arm64)
+        run: npx electron-builder --mac --arm64 --publish never
 
-      - name: Upload macOS artifacts
+      - name: Upload macOS arm64 artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: my-agent-mac-universal
+          name: my-agent-mac-arm64
+          path: |
+            release/**/*.dmg
+            release/**/*.zip
+          if-no-files-found: error
+
+  build-mac-x64:
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'mac' || inputs.platform == 'mac-x64'
+    runs-on: macos-15-intel
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build renderer, main & preload
+        run: npx vite build
+
+      - name: Package macOS Intel installers (x64)
+        run: npx electron-builder --mac --x64 --publish never
+
+      - name: Upload macOS x64 artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-agent-mac-x64
           path: |
             release/**/*.dmg
             release/**/*.zip
@@ -92,7 +127,7 @@ jobs:
 
   publish-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-win, build-mac]
+    needs: [build-win, build-mac-arm64, build-mac-x64]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
