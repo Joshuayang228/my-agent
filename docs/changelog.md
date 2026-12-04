@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-04 后端 P1b 步级持久 Turn Ledger（Schema v30 `agent_turn_steps`）落地：在 `agent-turn-ledger.ts` 与 `agent/loop.ts` 补齐单步工具执行的持久落账与进程重启恢复分类（只读中断归为 `retryable`，写入中断归为 `needs_verification` 防止盲目重放外部副作用，未审批中断归为 `aborted`），并提供 `getRecoverableTurnSummary` 供会话恢复查询。
+
 2026-12-04 后端 P1 Tool Runtime 治理：新增 `ToolErrorCode` 与 `tools/result.ts`（`toolOk` / `toolError` / `normalizeToolOutput`），`ToolRegistry` 统一将工具参数错误、权限拒绝、沙箱拦截、超时、取消、未知副作用及历史裸字符串失败标注为结构化 `isError: true` + `errorCode`；`url-fetch.ts` 移除裸 `fetch()` 统一收敛至 `utils/restricted-fetch.ts`（DNS 固定 IP 连接 + 透传 `ToolContext.signal`）。
 
 2026-12-04 原生 SQLite（`node:sqlite` + WAL）存储引擎迁移与数据安全基线落地：新增 `native-sqlite-adapter.ts` 将主进程数据库从 `sql.js` WASM 内存库切换至 Electron 42 内置 `node:sqlite` 磁盘引擎（`WAL` + `synchronous=FULL` + `foreign_keys=ON` + `busy_timeout=5000`），彻底告别全量 `export()` 写盘；落地 Schema 升级前自动热备、启动损坏库保留现场绝不静默删库重建、`backupDatabaseToFile` 在线一致性热备（优先原生 `backup()`，回退 `VACUUM INTO`）与 Vite 主进程 `node:sqlite` external 配置。

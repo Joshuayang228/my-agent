@@ -1,5 +1,8 @@
 # 项目进度
 
+后端 P1b 步级持久 Turn Ledger 与崩溃恢复分类落地（2026-12-04）：
+- **Schema v30 `agent_turn_steps` 与步级落账**：依托原生 SQLite + WAL 增量提交，在 `database.ts` 新增 `v29 -> v30` 迁移创建 `agent_turn_steps` 表；`agent-turn-ledger.ts` 新增 `recordAgentTurnStep` / `updateAgentTurnStep` / `listAgentTurnSteps` / `getRecoverableTurnSummary`，并升级 `markInterruptedAgentTurns` 在重启时按只读性将中断步骤自动分类为 `retryable`（只读可安全重试）、`needs_verification`（写入副作用未知，禁止盲目重放）与 `aborted`（等待审批未启动）；`loop.ts` 与 `runtime.ts` 通过 `turnId` 贯通步级落账。
+
 后端 P1 Tool Runtime 治理（统一错误协议与网络安全边界收敛，2026-12-04）：
 - **统一结构化工具结果协议**（[tool-runtime-governance-v1.md](./requirements/tool-runtime-governance-v1.md)）：`src/shared/types.ts` 新增 `ToolErrorCode`（`invalid_args` / `permission_denied` / `sandbox_blocked` / `execution_failed` / `timeout` / `cancelled` / `unknown_outcome`），新增 `electron/main/tools/result.ts`（`toolOk` / `toolError` / `normalizeToolOutput`），`tools/registry.ts` 出口统一归一化裸字符串失败并标注精确 `errorCode`，`file-write.ts` 与 `url-fetch.ts` 改为显式结构化错误返回。
 - **网络安全边界单一事实源**：`utils/restricted-fetch.ts` 增加受控 `allowPlainHttp?: boolean`（默认 `false`），`url-fetch.ts` 移除裸 `fetch()` 统一走 `createRestrictedFetch`（DNS 固定连接 IP 消除重绑定窗口、拒绝重定向与超限响应）并透传 `ToolContext.signal`。

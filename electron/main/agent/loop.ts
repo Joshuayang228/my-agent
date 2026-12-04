@@ -25,6 +25,7 @@ import { resolveEffectiveSandbox } from '../sandbox/effective-sandbox'
 import { compressContext, emergencyTruncate, estimateRequestTokens, getEffectiveContextWindow, L1_THRESHOLD } from './context-manager'
 import { sanitizeMessages } from './message-pipeline'
 import { compileAgentRequest, compileDefaultSystem, readRegisteredSystemText } from '../prompts/registered-request'
+import { recordAgentTurnStep, updateAgentTurnStep } from '../storage/agent-turn-ledger'
 
 export { DEFAULT_SYSTEM_PROMPT } from '../prompts/texts'
 
@@ -151,8 +152,10 @@ export async function* agentLoop(
     executionMode = 'auto',
     toolContext,
     interactionSpanId,
+    turnId,
     skillActivations,
   } = options
+  let ledgerStepIndex = 0
 
   const systemText = readRegisteredSystemText(systemPrompt)
   // 本轮时间在 Loop 启动时冻结一次，避免同轮多步工具调用跨分钟导致前缀缓存漂移。
@@ -790,8 +793,48 @@ export async function* agentLoop(
           ),
         }
       : undefined
+    const stepIdByCall = new Map<string, string>()
+    if (turnId && toolContext?.sessionId) {
+      for (const call of pendingCalls) {
+        const stepId = `${turnId}:step:${++ledgerStepIndex}:${call.id}`
+        stepIdByCall.set(call.id, stepId)
+        const meta = registry.resolveEffectiveMetadata(call.name, parsedArgs.get(call.id) ?? {})
+        try {
+          await recordAgentTurnStep({
+            stepId,
+            turnId,
+            sessionId: toolContext.sessionId,
+            stepIndex: ledgerStepIndex,
+            toolCallId: call.id,
+            toolName: call.name,
+            isReadOnly: meta?.isReadOnly === true,
+            status: 'executing',
+          })
+        } catch {
+          log.warn('Failed to persist step start in turn ledger', { turnId, callId: call.id })
+        }
+      }
+    }
     const batchResults = await registry.executeAll(pendingCalls, executionToolContext)
     execSpan.end('ok')
+    if (stepIdByCall.size > 0) {
+      for (const result of batchResults) {
+        const stepId = stepIdByCall.get(result.callId)
+        if (!stepId) continue
+        const stepStatus = result.errorCode === 'unknown_outcome'
+          ? 'needs_verification'
+          : result.errorCode === 'cancelled'
+            ? 'aborted'
+            : result.isError
+              ? 'failed'
+              : 'completed'
+        try {
+          await updateAgentTurnStep(stepId, { status: stepStatus, errorCode: result.errorCode })
+        } catch {
+          log.warn('Failed to persist step result in turn ledger', { turnId, callId: result.callId })
+        }
+      }
+    }
     results.push(...batchResults)
 
     for (const result of batchResults) {

@@ -541,6 +541,7 @@ class AgentRuntime {
           executionMode,
           toolContext,
           interactionSpanId: chatSpan.id,  // 传入父 span ID，使 loop 内的子 span 形成调用链树
+          turnId: turnStarted ? turnId : undefined,
           filterTools: (allTools) => {
             const active = getActiveSkill(skillState)
             return new AgentHostScopedToolCatalog(agentManifest)

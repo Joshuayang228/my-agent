@@ -1,5 +1,7 @@
 # 记忆（memory）
 
+2026-12-04 复核（三）：`database.ts` 升级 Schema v30 新增瞬态恢复账本表 `agent_turn_steps`，记忆表结构、召回策略与向量索引契约不受影响。
+
 2026-12-04 复核（二）：底层数据库切换至 Electron 42 内置原生 `node:sqlite` + WAL 引擎（`synchronous=FULL` + `foreign_keys=ON`），记忆表结构、召回契约与向量索引逻辑保持不变，单条记忆写入由 WAL 增量落盘替代整库快照写盘。
 
 2026-12-04 复核：`data-export.ts` 通过 `deferAfterCommit` 将备份导入的记忆向量入队任务推迟至 `withDatabaseTransaction` 落盘提交后再触发，杜绝写盘失败时提前发布向量任务；记忆表结构与召回契约不变。

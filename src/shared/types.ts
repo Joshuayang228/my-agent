@@ -1054,6 +1054,8 @@ export interface AgentLoopOptions {
   toolContext?: ToolContext
   /** 父 interaction span ID，用于将 loop 内的子 span 挂在同一棵调用链树下 */
   interactionSpanId?: string
+  /** 持久回合账本 ID（由 Runtime 传入，用于步级工具执行落账与崩溃恢复分类） */
+  turnId?: string
   /**
    * 覆盖默认 streamChat 实现，主要供 eval / 集成测试使用。
    * 传入时 loop 不调真实 LLM，而是走这个函数。

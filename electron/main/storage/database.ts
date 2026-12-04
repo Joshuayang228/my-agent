@@ -33,7 +33,7 @@ let dbPath = ''
 let committedPersistenceFailure: Error | null = null
 
 /** 当前 schema 版本；每次破坏性/加列迁移 +1 */
-export const SCHEMA_VERSION = 29
+export const SCHEMA_VERSION = 30
 
 let transactionDepth = 0
 const transactionContext = new AsyncLocalStorage<{ active: boolean }>()
@@ -317,6 +317,23 @@ function initSchema(database: SqlJsDatabase): void {
     )
   `)
   database.run(`CREATE INDEX IF NOT EXISTS idx_agent_turns_session ON agent_turns(session_id, updated_at)`)
+
+  database.run(`
+    CREATE TABLE IF NOT EXISTS agent_turn_steps (
+      step_id          TEXT PRIMARY KEY,
+      turn_id          TEXT NOT NULL,
+      session_id       TEXT NOT NULL,
+      step_index       INTEGER NOT NULL,
+      tool_call_id     TEXT NOT NULL,
+      tool_name        TEXT NOT NULL,
+      is_read_only     INTEGER NOT NULL DEFAULT 0,
+      status           TEXT NOT NULL DEFAULT 'pending_approval',
+      error_code       TEXT,
+      started_at       INTEGER NOT NULL,
+      updated_at       INTEGER NOT NULL
+    )
+  `)
+  database.run(`CREATE INDEX IF NOT EXISTS idx_agent_turn_steps_turn ON agent_turn_steps(turn_id, step_index)`)
 
   runMigrations(database)
 }
@@ -744,6 +761,23 @@ export function runMigrations(database: SqlJsDatabase): void {
     // v28 -> v29: persist user image attachments on messages so LLM and UI reload keep them.
     (d) => {
       if (tableExists(d, 'messages')) addColumnIfMissing(d, 'messages', 'images', 'TEXT')
+    },
+    // v29 -> v30: step-level durable ledger for tool execution crash recovery & side-effect verification.
+    (d) => {
+      d.run(`CREATE TABLE IF NOT EXISTS agent_turn_steps (
+        step_id          TEXT PRIMARY KEY,
+        turn_id          TEXT NOT NULL,
+        session_id       TEXT NOT NULL,
+        step_index       INTEGER NOT NULL,
+        tool_call_id     TEXT NOT NULL,
+        tool_name        TEXT NOT NULL,
+        is_read_only     INTEGER NOT NULL DEFAULT 0,
+        status           TEXT NOT NULL DEFAULT 'pending_approval',
+        error_code       TEXT,
+        started_at       INTEGER NOT NULL,
+        updated_at       INTEGER NOT NULL
+      )`)
+      d.run('CREATE INDEX IF NOT EXISTS idx_agent_turn_steps_turn ON agent_turn_steps(turn_id, step_index)')
     },
   ]
 

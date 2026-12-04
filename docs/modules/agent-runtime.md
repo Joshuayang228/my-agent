@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-04 复核（五）：`agent-turn-ledger.ts` 扩展至步级持久化（`agent_turn_steps`，Schema v30），`runtime.ts` 向 `agentLoop` 传递 `turnId` 实现工具调用前后落账，重启恢复自动区分只读可重试（`retryable`）与写入需核实（`needs_verification`）。
+
 2026-12-04 复核（四）：`ToolRegistry` 与 `tools/result.ts` 统一工具成功/失败语义与 `ToolErrorCode`（含只读/写操作取消区分 `cancelled` 与 `unknown_outcome`）；`url-fetch.ts` 统一经由 `restricted-fetch.ts` 发起固定 IP 请求并消费 `ToolContext.signal`。
 
 2026-12-04 复核（三）：存储引擎底层切换至 Electron 42 内置 `node:sqlite`（`DatabaseSync` + `WAL` + `synchronous=FULL` + `foreign_keys=ON` + `busy_timeout=5000`），通过 `native-sqlite-adapter.ts` 保持所有既有存储调用与事务契约稳定，新增 `backupDatabaseToFile` 在线热备、升级前快照与损坏现场保护，`vite.config.ts` 配置 `node:sqlite` external。
