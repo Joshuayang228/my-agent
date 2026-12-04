@@ -1,0 +1,9 @@
+id: no-global-sandbox-in-tools
+language: TypeScript
+severity: error
+files:
+  - electron/main/tools/**/*.ts
+message: "Tools and ToolRegistry must resolve sandbox mode from ToolContext via resolveToolSandboxMode(ctx), never bypass scope with loadEffectiveSandbox()."
+note: "See docs/requirements/agent-permission-and-subagent-isolation-v1.md (P0-4 single-source execution scope)."
+rule:
+  pattern: loadEffectiveSandbox()

@@ -3,7 +3,7 @@ import { createReadStream, promises as fs } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { createLogger, hashForLog } from '../../utils/logger'
 import { checkFileReadSandbox, resolveToolFilePath, resolveToolReadPath } from '../../sandbox/file-path-guard'
-import { loadEffectiveSandbox } from '../../sandbox/effective-sandbox'
+import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
 import type { ToolContext } from '../../../../src/shared/types'
 
@@ -60,7 +60,7 @@ export const fileReadTool = buildTool({
     const resolved = resolveToolFilePath(filePath, workspaceRoot)
     const realPath = resolveToolReadPath(resolved)
     if (!realPath) return '错误：文件不存在或无法解析'
-    const mode = await loadEffectiveSandbox()
+    const mode = await resolveToolSandboxMode(ctx)
     const blocked = checkFileReadSandbox(realPath, mode, workspaceRoot)
     if (blocked) {
       log.warn('File read blocked by sandbox', { pathHash: hashForLog(realPath), mode })

@@ -75,7 +75,7 @@ describe('continue 机制', () => {
   it('继续任务保留原角色的注册 System Prompt 和召唤任务边界', async () => {
     const params = { ...makeRegParams('sess-1', 'coder'), toolContext: { workdir: '.', sessionKind: 'summon' as const } }
     const id = registerSubAgent(params)
-    await continueSubAgent(id, '继续修改')
+    await continueSubAgent(id, '继续修改', undefined, { sessionId: 'sess-1' })
     expect(captured.options[0]?.systemPrompt?.promptAssetKeys).toEqual(['subagent-system'])
     expect(captured.options[0]?.systemPrompt?.text).toContain('边界（召唤')
     expect(captured.options[0]?.systemPrompt?.text).toContain('编码专家')
@@ -85,7 +85,7 @@ describe('continue 机制', () => {
     const id = registerSubAgent(makeRegParams())
     const before = getSubAgent(id)!.messages.length
 
-    const result = await continueSubAgent(id, 'follow-up instruction')
+    const result = await continueSubAgent(id, 'follow-up instruction', undefined, { sessionId: 'sess-1' })
     expect(result.success).toBe(true)
     expect(result.content).toBe('continued response')
     expect(result.toolsUsed).toContain('file_read')
@@ -97,9 +97,9 @@ describe('continue 机制', () => {
 
   it('continue 后历史保留，可再次 continue', async () => {
     const id = registerSubAgent(makeRegParams())
-    await continueSubAgent(id, 'first follow-up')
+    await continueSubAgent(id, 'first follow-up', undefined, { sessionId: 'sess-1' })
     const mid = getSubAgent(id)!.messages.length
-    await continueSubAgent(id, 'second follow-up')
+    await continueSubAgent(id, 'second follow-up', undefined, { sessionId: 'sess-1' })
     const end = getSubAgent(id)!.messages.length
     expect(end).toBe(mid + 2)
     // 第一条 follow-up 仍在历史里

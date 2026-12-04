@@ -10,6 +10,8 @@
  */
 
 import { agentLoop } from './loop'
+import { resolveEffectiveSandbox } from '../sandbox/effective-sandbox'
+import type { SubAgentContinueCallerContext } from '../tools/subagent-executor'
 import { compileSubagentSystem } from '../prompts/registered-request'
 import { ToolRegistry } from '../tools/registry'
 import { createLogger, hashForLog } from '../utils/logger'
@@ -73,29 +75,71 @@ export interface ContinueResult {
 
 const runningAgentIds = new Set<string>()
 
+const MODE_STRICTNESS: Record<ExecutionMode, number> = {
+  'full-access': -1,
+  'auto': 0,
+  'confirm-all': 1,
+  'plan-first': 2,
+}
+
+function intersectExecutionMode(current: ExecutionMode, caller?: ExecutionMode): ExecutionMode {
+  if (!caller) return current
+  return MODE_STRICTNESS[current] >= MODE_STRICTNESS[caller] ? current : caller
+}
+
 /**
  * 对已有子 Agent 追加一条消息并续跑（Coordinator continue / CC SendMessage）。
- * 复用实例的 messages 历史、工具集、执行模式——子 Agent 带着之前的上下文继续。
+ * 复用实例的 messages 历史与工具集，同时强校验调用方 sessionId 归属，并按父级当前权限只降不升。
  */
 export async function continueSubAgent(
   agentId: string,
   message: string,
   signal?: AbortSignal,
+  callerContext?: SubAgentContinueCallerContext,
 ): Promise<ContinueResult> {
   const inst = instances.get(agentId)
   if (!inst) {
     return { success: false, content: `[错误] 未找到子 Agent“${agentId}”。它可能已过期，或所在会话已经结束。`, toolsUsed: [], iterations: 0 }
   }
+  // 背景：全局 instances Map 跨会话共享，若不校验调用方归属，其他会话或匿名调用可越权续跑并读取上下文。
+  // 设计意图：要求调用方显式提供 sessionId 且与注册时的父 sessionId 完全一致（Fail-Closed）。
+  // 关键约束：即使 agentId 合法，无归属或跨会话续跑必须直接拒绝且不触发 LLM 调用。
+  const callerSessionId = callerContext?.sessionId?.trim()
+  if (!callerSessionId || callerSessionId !== inst.sessionId) {
+    log.warn('Sub-agent continue rejected due to session ownership mismatch', {
+      agentId,
+      ownerSessionId: inst.sessionId,
+      callerSessionId: callerSessionId ?? '(missing)',
+    })
+    return { success: false, content: `[错误] 无权续跑子 Agent“${agentId}”：当前会话不是该子 Agent 的创建者。`, toolsUsed: [], iterations: 0 }
+  }
   if (runningAgentIds.has(agentId)) {
     return { success: false, content: `[错误] 子 Agent“${agentId}”正在执行中，请等待本轮完成后再继续。`, toolsUsed: [], iterations: 0 }
   }
+
+  const effectiveExecutionMode = intersectExecutionMode(inst.executionMode, callerContext?.executionMode)
+  const effectiveReadOnly = inst.toolContext?.readOnly === true || callerContext?.readOnly === true
+  const effectiveSandboxMode = effectiveReadOnly
+    ? 'read-only' as const
+    : resolveEffectiveSandbox(effectiveExecutionMode)
+  const effectiveParentSpanId = callerContext?.parentSpanId ?? inst.parentSpanId
+  const effectiveToolContext: ToolContext | undefined = inst.toolContext
+    ? {
+        ...inst.toolContext,
+        signal: signal ?? inst.toolContext.signal,
+        parentSpanId: effectiveParentSpanId,
+        executionMode: effectiveExecutionMode,
+        sandboxMode: effectiveSandboxMode,
+        readOnly: effectiveReadOnly,
+      }
+    : undefined
 
   runningAgentIds.add(agentId)
   const prevLen = inst.messages.length
   // 追加用户新消息到已有历史（失败或非正常结束时回滚，避免留下悬空 user 消息）
   inst.messages.push({ id: `cont-user-${Date.now()}`, role: 'user', content: message, timestamp: Date.now() })
 
-  const subSpan = startSpan('subagent_continue', 'subagent', 'subagent', inst.parentSpanId, {
+  const subSpan = startSpan('subagent_continue', 'subagent', 'subagent', effectiveParentSpanId, {
     agentId,
     roleHash: hashForLog(inst.role),
     roleLength: inst.role.length,
@@ -114,13 +158,13 @@ export async function continueSubAgent(
     const stream = agentLoop(
       {
         config: inst.llmConfig,
-        systemPrompt: compileSubagentSystem(inst.role, inst.toolContext?.sessionKind),
+        systemPrompt: compileSubagentSystem(inst.role, effectiveToolContext?.sessionKind),
         messages: inst.messages,
         tools: inst.childRegistry.getAll(),
         maxIterations: inst.maxIterations,
         signal,
-        executionMode: inst.executionMode,
-        toolContext: inst.toolContext,
+        executionMode: effectiveExecutionMode,
+        toolContext: effectiveToolContext,
         interactionSpanId: subSpan.id,
       },
       inst.childRegistry,

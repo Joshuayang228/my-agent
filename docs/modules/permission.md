@@ -1,5 +1,7 @@
 # 权限（permission）
 
+2026-12-04 复核：权限事实源与子 Agent 隔离收口——`agent/loop.ts` 对 `needsConfirm && !confirmTool` 实施 Fail-Closed 拒绝并对 `toolContext.readOnly` 做执行期动态元数据复验；`agent/subagent.ts` 只读白名单收紧至 `isReadOnly === true`；`agent/subagent-registry.ts` 强校验 `continueSubAgent` 调用方 `sessionId` 归属与只降不升权限收敛；`sandbox/effective-sandbox.ts` 新增 `resolveToolSandboxMode(ctx)` 作为 `ToolRegistry` 与 8 个内置工具的唯一沙箱来源（`no-global-sandbox-in-tools.yml` AST 门禁护航）。
+
 2026-12-03 复核（二）：`file-read.ts` 对 >256KB 大文件在显式提供 `line_start`/`line_end` 时改为受 `MAX_RESULT_CHARS` 限制的流式逐行读取（仍先经 `checkFileReadSandbox` 沙箱守卫）；`file-delete.ts` 清理注释与工具描述中误列于永久删除白名单的 `.git`，与 `isBypassImmuneDeleteTarget` 永久禁止删除 `.git` 的实现保持一致。
 
 2026-12-03 复核：新增内置工具 `companion_set_app_icon` 已纳入 `DOMAIN_TOOL_POLICIES` 双端门禁；`shell-exec.ts` 保持既有工作区边界与取消信号契约。
@@ -38,7 +40,7 @@ image_generate 按文件写入接受现有审批，不能因为是模型调用�
 | UI | **对话页输入区审批模式**（主入口：确认策略 + 有效沙箱）；确认弹窗；设置页规则表单 + 默认执行模式 |
 | IPC | tool confirm 请求/应答；settings.executionMode |
 | 运行时 | Agent Loop 调权限引擎后再 execute |
-| 工具 | `loadEffectiveSandbox()` → `file-path-guard` / `checkCommandPermission` |
+| 工具 | `resolveToolSandboxMode(ctx)` → `file-path-guard` / `checkCommandPermission`（脱离 Loop 场景才回退 `loadEffectiveSandbox()`） |
 
 ## 依赖
 

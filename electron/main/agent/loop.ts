@@ -626,10 +626,45 @@ export async function* agentLoop(
       }
 
       const effectiveToolMetadata = registry.resolveEffectiveMetadata(call.name, args)
+
+      // 只读执行作用域（如只读子 Agent）：结合动态元数据复验，拒绝任何非只读调用
+      if (toolContext?.readOnly === true && effectiveToolMetadata?.isReadOnly !== true) {
+        log.warn('Tool blocked by readOnly execution scope', {
+          tool: call.name,
+          callId: call.id,
+          sessionId: toolContext.sessionId,
+        })
+        const msg = `当前处于只读执行边界，禁止调用可能产生副作用的工具（${call.name}）。`
+        results.push({ callId: call.id, name: call.name, content: msg, isError: true })
+        yield { type: 'tool_end', callId: call.id, name: call.name, result: msg, isError: true }
+        skippedCallIds.add(call.id)
+        state.consecutiveDenials++
+        state.totalDenials++
+        continue
+      }
+
       const fileExplicitAllow = filePermission?.allowed === true && permResult.allowed === true
       const needsConfirm = permResult.allowed === 'needs_approval' || (!fileExplicitAllow && (
         effectiveExecutionMode === 'confirm-all' ||
         ((effectiveExecutionMode === 'auto' || effectiveExecutionMode === 'plan-first') && effectiveToolMetadata?.isDestructive)))
+
+      if (needsConfirm && !confirmTool) {
+        // 背景：子 Agent 或无交互后台 Loop 不传 confirmTool，若跳过审批会形成 Fail-Open 越权执行。
+        // 设计意图：凡判定需要审批但缺少审批处理器时默认拒绝，确保权限边界不依赖下游工具各自兜底。
+        // 关键约束：必须记入 skippedCallIds、产出 isError tool_end 并累加拒绝计数。
+        log.warn('Tool requires approval but no confirmTool handler is available (fail-closed)', {
+          tool: call.name,
+          callId: call.id,
+          executionMode: effectiveExecutionMode,
+        })
+        const msg = `工具 ${call.name} 需要用户审批，但当前执行上下文不支持交互审批，已默认拒绝执行。`
+        results.push({ callId: call.id, name: call.name, content: msg, isError: true })
+        yield { type: 'tool_end', callId: call.id, name: call.name, result: msg, isError: true }
+        skippedCallIds.add(call.id)
+        state.consecutiveDenials++
+        state.totalDenials++
+        continue
+      }
 
       if (needsConfirm && confirmTool) {
         // G2: blocked_on_user 独立计时 — Alice Ch.13 核心要求
@@ -741,9 +776,14 @@ export async function* agentLoop(
       batchSize: pendingCalls.length,
       toolNames: pendingCalls.map(c => c.name).join(','),
     })
+    const effectiveSandboxMode = toolContext?.readOnly === true
+      ? 'read-only' as const
+      : resolveEffectiveSandbox(effectiveExecutionMode)
     const executionToolContext = toolContext
       ? {
           ...toolContext,
+          executionMode: effectiveExecutionMode,
+          sandboxMode: effectiveSandboxMode,
           filePermissionApprovals,
           assetUsageSpanIdByCall: Object.fromEntries(
             Array.from(toolSpans.entries()).map(([callId, span]) => [callId, span.id]),

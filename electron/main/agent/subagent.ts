@@ -20,6 +20,7 @@ import { startSpan } from '../utils/tracer'
 import { llmDebugStore } from '../storage/llm-debug-store'
 import { compileSubagentSystem } from '../prompts/registered-request'
 import { registerSubAgent } from './subagent-registry'
+import { resolveEffectiveSandbox } from '../sandbox/effective-sandbox'
 import { AGENT_ROLES, getSubAgentRoleAsset } from './subagent-asset-registry'
 import type { AgentRole } from './subagent-asset-registry'
 import { recordAssetUsage } from '../utils/asset-usage'
@@ -66,6 +67,15 @@ export function resolveChildExecutionMode(parentMode: ExecutionMode | undefined)
   return MODE_STRICTNESS['auto'] >= MODE_STRICTNESS[parentMode] ? 'auto' : parentMode
 }
 
+/** 取两个执行模式中更严格的一方（用于子 Agent 续跑时与父级当前模式求交集，只降不升） */
+export function resolveStricterExecutionMode(
+  a: ExecutionMode,
+  b: ExecutionMode | undefined,
+): ExecutionMode {
+  if (!b) return a
+  return MODE_STRICTNESS[a] >= MODE_STRICTNESS[b] ? a : b
+}
+
 /**
  * 构建子 Agent system prompt。
  * sessionKind=summon 时追加 M26 任务工边界（不是卡司人设）。
@@ -96,20 +106,30 @@ export async function runSubAgent(
   const maxIterations = config.maxIterations ?? 10
 
   const childRegistry = buildChildRegistry(parentRegistry, config)
+  const effectiveReadOnly = config.readOnly ?? AGENT_ROLES[config.role]?.defaultReadOnly ?? false
+  // G4 权限只降不升：子 Agent 执行模式不能比父级宽松
+  const executionMode = resolveChildExecutionMode(config.parentExecutionMode)
+  const effectiveSandboxMode = effectiveReadOnly ? 'read-only' as const : resolveEffectiveSandbox(executionMode)
+
   const debugSessionId = config.toolContext?.sessionId
     ? `subagent-${randomUUID()}`
     : undefined
-  const childToolContext = debugSessionId && config.toolContext
-    ? { ...config.toolContext, sessionId: debugSessionId, skillState: {}, skillActivations: [] }
-    : config.toolContext
+  const childToolContext: ToolContext | undefined = config.toolContext
+    ? {
+        ...config.toolContext,
+        sessionId: debugSessionId ?? config.toolContext.sessionId,
+        executionMode,
+        sandboxMode: effectiveSandboxMode,
+        readOnly: effectiveReadOnly,
+        skillState: {},
+        skillActivations: [],
+      }
+    : undefined
 
   const systemPrompt = compileSubagentSystem(config.role, config.toolContext?.sessionKind)
   const messages: ChatMessage[] = [
     { id: 'sub-user', role: 'user', content: config.task, timestamp: Date.now() },
   ]
-
-  // G4 权限只降不升：子 Agent 执行模式不能比父级宽松
-  const executionMode = resolveChildExecutionMode(config.parentExecutionMode)
 
   log.info('SubAgent started', {
     roleHash: hashForLog(config.role),
@@ -328,7 +348,10 @@ export function buildChildRegistry(parentRegistry: ToolRegistry, config: SubAgen
   // 只读性：显式 readOnly 优先，否则用角色预设 defaultReadOnly
   const effectiveReadOnly = config.readOnly ?? preset?.defaultReadOnly ?? false
   if (effectiveReadOnly) {
-    allowedTools = allowedTools.filter(t => !t.metadata.isDestructive)
+    // 背景：非破坏性（!isDestructive）不等于只读，记忆/状态写入等非破坏性工具仍会产生副作用。
+    // 设计意图：只读子 Agent 必须使用显式 isReadOnly === true 白名单语义，并与 Loop 执行期动态复验配合。
+    // 关键约束：禁止退回 !isDestructive 过滤。
+    allowedTools = allowedTools.filter(t => t.metadata.isReadOnly === true)
   }
 
   allowedTools = allowedTools.filter(t => !SUBAGENT_TOOL_BLACKLIST.has(t.name))

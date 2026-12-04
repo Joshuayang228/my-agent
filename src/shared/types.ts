@@ -759,6 +759,10 @@ export interface ToolContext {
   registry?: unknown
   /** 父 Agent 执行模式 —— 供 delegate_task 传给子 Agent 实现权限只降不升（G4） */
   executionMode?: ExecutionMode
+  /** 本次执行作用域推导出的有效沙箱模式（唯一事实源，由 Agent Loop / SubAgent 装配，工具禁止回退到更宽松的全局配置） */
+  sandboxMode?: 'read-only' | 'workspace-write' | 'full-access'
+  /** 只读执行约束（例如只读子 Agent）：为 true 时执行期强制拒绝动态判定为非只读的调用并锁定只读沙箱 */
+  readOnly?: boolean
   /** 本会话绑定的主角（供 feedback 记忆分桶等） */
   roleId?: string
   /** 会话种别：召唤时子 Agent 须守 M26 任务工边界；workspace 不产生长期记忆副作用。 */

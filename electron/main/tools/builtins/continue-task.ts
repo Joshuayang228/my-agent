@@ -44,7 +44,19 @@ export const continueTaskTool = buildTool({
     const agentId = args.agent_id
     const message = args.message
 
-    const result = await getSubAgentExecutor().continue(agentId, message, toolContext?.signal)
+    const result = await getSubAgentExecutor().continue(
+      agentId,
+      message,
+      toolContext?.signal,
+      toolContext
+        ? {
+            sessionId: toolContext.sessionId,
+            executionMode: toolContext.executionMode,
+            parentSpanId: toolContext.parentSpanId,
+            readOnly: toolContext.readOnly,
+          }
+        : undefined,
+    )
 
     const header = result.success ? '✅ 子 Agent 已继续执行' : '❌ 子 Agent 继续执行失败'
     const meta = result.toolsUsed.length > 0

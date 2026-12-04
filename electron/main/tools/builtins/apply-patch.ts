@@ -2,7 +2,7 @@ import { buildTool } from '../builder'
 import { promises as fs } from 'node:fs'
 import { createLogger, hashForLog } from '../../utils/logger'
 import { checkFileWriteSandbox, resolveToolFilePath } from '../../sandbox/file-path-guard'
-import { loadEffectiveSandbox } from '../../sandbox/effective-sandbox'
+import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
 import { PERMISSION_SANDBOX_ASSET_KEYS } from '../../sandbox/asset-keys'
 import type { ToolContext } from '../../../../src/shared/types'
@@ -156,7 +156,7 @@ export const applyPatchTool = buildTool({
     const wsRoot = ctx?.workdir?.trim() || getWorkspaceRoot()
     const resolved = resolveToolFilePath(filePath, wsRoot)
 
-    const mode = await loadEffectiveSandbox()
+    const mode = await resolveToolSandboxMode(ctx)
     const blocked = checkFileWriteSandbox(resolved, mode, wsRoot, { action: '编辑' })
     ctx?.assetUsageReporter?.({
       assetKey: PERMISSION_SANDBOX_ASSET_KEYS.pathBoundaries,

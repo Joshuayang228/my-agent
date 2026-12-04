@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { createLogger, hashForLog } from '../../utils/logger'
 import { checkFileWriteSandbox, resolveToolFilePath } from '../../sandbox/file-path-guard'
-import { loadEffectiveSandbox } from '../../sandbox/effective-sandbox'
+import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
 import { PERMISSION_SANDBOX_ASSET_KEYS } from '../../sandbox/asset-keys'
 import type { ToolContext } from '../../../../src/shared/types'
@@ -49,7 +49,7 @@ export const fileWriteTool = buildTool({
     const content = args.content
     const append = String(args.append || 'false').toLowerCase() === 'true'
 
-    const mode = await loadEffectiveSandbox()
+    const mode = await resolveToolSandboxMode(ctx)
     const wsRoot = ctx?.workdir?.trim() || getWorkspaceRoot()
     const resolved = resolveToolFilePath(filePath, wsRoot)
     const blocked = checkFileWriteSandbox(resolved, mode, wsRoot, { action: '写入' })

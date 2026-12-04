@@ -14,7 +14,7 @@ import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import { createLogger, hashForLog } from '../../utils/logger'
 import { checkFileWriteSandbox, resolveToolFilePath } from '../../sandbox/file-path-guard'
-import { loadEffectiveSandbox } from '../../sandbox/effective-sandbox'
+import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
 import { PERMISSION_SANDBOX_ASSET_KEYS } from '../../sandbox/asset-keys'
 import type { ToolContext } from '../../../../src/shared/types'
@@ -105,7 +105,7 @@ export const fileDeleteTool = buildTool({
     if (args.path.length > MAX_PATH_LENGTH) return '错误：路径过长'
     const targetPath = args.path
 
-    const mode = await loadEffectiveSandbox()
+    const mode = await resolveToolSandboxMode(ctx)
     const workspaceRoot = ctx?.workdir?.trim() || getWorkspaceRoot()
     const absolutePath = resolveToolFilePath(targetPath, workspaceRoot)
     if (isBypassImmuneDeleteTarget(absolutePath, workspaceRoot)) {

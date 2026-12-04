@@ -7,6 +7,7 @@ import type { ChatMessage, LLMConfig, ToolCall } from '../../src/shared/types'
 
 vi.mock('../../electron/main/sandbox/effective-sandbox', () => ({
   loadEffectiveSandbox: vi.fn(async () => 'workspace-write'),
+  resolveToolSandboxMode: vi.fn(async () => 'workspace-write'),
 }))
 
 import { sanitizeMessages } from '../../electron/main/agent/message-pipeline'

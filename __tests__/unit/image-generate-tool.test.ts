@@ -19,7 +19,10 @@ vi.mock('../../electron/main/storage/database', () => ({ withDatabaseTransaction
 const state = vi.hoisted(() => ({ request: vi.fn(), config: vi.fn(), mode: 'workspace-write' }))
 vi.mock('../../electron/main/llm/image-generation', async original => ({ ...await original<typeof import('../../electron/main/llm/image-generation')>(), requestGeneratedImage: state.request }))
 vi.mock('../../electron/main/llm/aux-config', () => ({ loadImageGenerationConfig: state.config }))
-vi.mock('../../electron/main/sandbox/effective-sandbox', () => ({ loadEffectiveSandbox: async () => state.mode }))
+vi.mock('../../electron/main/sandbox/effective-sandbox', () => ({
+  loadEffectiveSandbox: async () => state.mode,
+  resolveToolSandboxMode: async () => state.mode,
+}))
 
 let root: string
 let context: ToolContext

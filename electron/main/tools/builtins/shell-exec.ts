@@ -5,7 +5,7 @@ import { createLogger, hashForLog } from '../../utils/logger'
 import { decodeProcessOutput } from '../../utils/process-output'
 import { buildSafeChildProcessEnv } from '../../utils/safe-process-env'
 import { checkCommandPermission } from '../../sandbox/permission-engine'
-import { loadEffectiveSandbox } from '../../sandbox/effective-sandbox'
+import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
 import { PERMISSION_SANDBOX_ASSET_KEYS } from '../../sandbox/asset-keys'
 import type { ToolContext } from '../../../../src/shared/types'
@@ -66,7 +66,7 @@ export const shellExecTool = buildTool({
       return '错误：工作目录参数无效或过长'
     }
 
-    const mode = await loadEffectiveSandbox()
+    const mode = await resolveToolSandboxMode(ctx)
     const workspaceRoot = ctx?.workdir?.trim() || getWorkspaceRoot()
     const cwd = resolveShellCwd(requestedCwd, workspaceRoot)
     // 统一走五层责任链（自定义规则 / 审批记录 / 沙箱），禁止工具内自管权限

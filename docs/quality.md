@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-04 后端 P0 执行权限单源化与子 Agent 隔离治理：新增 `__tests__/unit/agent-permission-isolation.test.ts`（5 项反例先红后绿回归），修复 `agent/loop.ts` 无 `confirmTool` 时 Fail-Open 跳过审批、`agent/subagent.ts` 只读过滤仅判 `!isDestructive`（升级为 `isReadOnly === true` + 执行期动态元数据复验）、`agent/subagent-registry.ts` `continueSubAgent` 缺调用方 `sessionId` 归属校验与只降不升权限重算，以及 `tools/registry.ts` 与 8 个内置工具绕过 `ToolContext` 直读全局沙箱问题（统一收敛至 `resolveToolSandboxMode(ctx)`）；新增 `error` 级 AST 门禁 `.ast-grep/rules/no-global-sandbox-in-tools.yml`。
+
 2026-12-04 前端五层自动抓虫防线与人物世界带图管线全量验收：新增 `__tests__/unit/companion-world-media-pipeline.test.ts`、`__tests__/unit/companion-media-storage-isolation.test.ts`、`__tests__/unit/frontend-property-invariants.test.ts`、`__tests__/unit/ipc-contract-integrity.test.ts`（5 项 IPC 四处断链门禁）与 `__tests__/e2e/ui-concurrency-and-layout-sweep.test.ts`（Playwright 全页零报错 + 并发事件风暴），同步补齐 6 条前端 `ast-grep` 规则并修复 `data-export.ts` 导入原子性与 8 份滞后单测；全仓 `npm run build`、`arch:check`（16/16）、`assets:check`（134/134）、`docs:validate` 与 314 份单元测试全绿通过。
 
 2026-12-04 自动化抓 Bug 门禁补强：`__tests__/unit/property-invariants.test.ts` 新增 SSE 任意字节分片（含多字节 UTF-8、无空格 `data:`、`tool_calls` 增量拆分与尾包 `usage`）与沙箱路径守卫（越界遍历 / `.git` / `.env` / 只读写入 fail-closed）两项 `fast-check` 模糊测试（共 6 项）；`.ast-grep/rules/no-unchecked-agent-loop.yml` 升级为 `error` 硬拦截；`.githooks/pre-commit` 接入 `npm run audit:fuzz`，每次提交自动运行属性模糊与真实 SQLite 往返不变量套件。

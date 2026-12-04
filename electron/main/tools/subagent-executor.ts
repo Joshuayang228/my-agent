@@ -30,9 +30,21 @@ export interface SubAgentResult {
 }
 
 
+export interface SubAgentContinueCallerContext {
+  sessionId?: string
+  executionMode?: ExecutionMode
+  parentSpanId?: string
+  readOnly?: boolean
+}
+
 export interface SubAgentExecutor {
   run: (config: SubAgentConfig, llmConfig: LLMConfig, registry: ToolRegistry, signal?: AbortSignal) => Promise<SubAgentResult>
-  continue: (agentId: string, message: string, signal?: AbortSignal) => Promise<Omit<SubAgentResult, 'agentId'>>
+  continue: (
+    agentId: string,
+    message: string,
+    signal?: AbortSignal,
+    callerContext?: SubAgentContinueCallerContext,
+  ) => Promise<Omit<SubAgentResult, 'agentId'>>
 }
 
 let executor: SubAgentExecutor | undefined

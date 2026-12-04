@@ -6,6 +6,7 @@ import type { ChatMessage, LLMConfig } from '../../src/shared/types'
 
 vi.mock('../../electron/main/sandbox/effective-sandbox', () => ({
   loadEffectiveSandbox: vi.fn(async () => 'workspace-write'),
+  resolveToolSandboxMode: vi.fn(async () => 'workspace-write'),
 }))
 
 import {

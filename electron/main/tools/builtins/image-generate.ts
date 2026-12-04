@@ -7,7 +7,7 @@ import { loadImageGenerationConfig } from '../../llm/aux-config'
 import { ImageGenerationError, inspectGeneratedImageBytes, requestGeneratedImage, type GeneratedImageBytes } from '../../llm/image-generation'
 import { normalizeGeneratedImage } from '../../utils/generated-image-codec'
 import { checkFileWriteSandbox, isPathInsideRoot } from '../../sandbox/file-path-guard'
-import { loadEffectiveSandbox } from '../../sandbox/effective-sandbox'
+import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { getRules } from '../../sandbox/permission-engine'
 import type { GeneratedImageReference, ToolContext } from '../../../../src/shared/types'
 import type { SandboxMode } from '../../sandbox/policy'
@@ -226,7 +226,7 @@ export const imageGenerateTool = buildTool({
   execute: async (args, context) => {
     try {
       context?.signal?.throwIfAborted()
-      const mode = await loadEffectiveSandbox()
+      const mode = await resolveToolSandboxMode(context)
       const target = resolveGeneratedImageTarget(args.path, context, mode)
       const rules = JSON.stringify(getRules())
       const config = await loadImageGenerationConfig()
@@ -255,7 +255,7 @@ export const imageGenerateTool = buildTool({
         if (!target.ok) throw new ImageGenerationError(target.error)
       }
       // 配置装配也会异步等待；请求前再次复核，不能等付费完成才发现授权或目标失效。
-      const requestMode = await loadEffectiveSandbox()
+      const requestMode = await resolveToolSandboxMode(context)
       context?.signal?.throwIfAborted()
       const requestTarget = resolveGeneratedImageTarget(args.path, context, requestMode)
       if (requestTarget.target !== target.target || mode !== requestMode || rules !== JSON.stringify(getRules())) throw new ImageGenerationError('项目或权限已变化，未发起生图。请检查设置后再操作。')
@@ -303,7 +303,7 @@ export const imageGenerateTool = buildTool({
       )
       const image = await normalizeGeneratedImage(response.bytes, context?.signal)
       context?.signal?.throwIfAborted()
-      const currentMode = await loadEffectiveSandbox()
+      const currentMode = await resolveToolSandboxMode(context)
       const current = resolveGeneratedImageTarget(args.path, context, currentMode)
       if (current.target !== target.target || mode !== currentMode || rules !== JSON.stringify(getRules())) throw new ImageGenerationError('生成期间项目或权限已变化，未写入图片。请检查设置后再操作。')
       context?.signal?.throwIfAborted()
@@ -402,7 +402,7 @@ export const companionTakePhotoTool = buildTool({
       }
       const explicitPath = typeof args.path === 'string' && args.path.trim() ? args.path.trim() : ''
       const autoFileName = `companion-photo-${Date.now()}-${randomUUID().slice(0, 6)}.png`
-      const mode = explicitPath ? await loadEffectiveSandbox() : null
+      const mode = explicitPath ? await resolveToolSandboxMode(context) : null
       const target = explicitPath
         ? resolveGeneratedImageTarget(explicitPath, context, mode!)
         : resolveManagedCompanionImageTarget(autoFileName)
@@ -456,7 +456,7 @@ export const companionTakePhotoTool = buildTool({
       }
 
       if (explicitPath) {
-        const requestMode = await loadEffectiveSandbox()
+        const requestMode = await resolveToolSandboxMode(context)
         context?.signal?.throwIfAborted()
         const requestTarget = resolveGeneratedImageTarget(explicitPath, context, requestMode)
         if (requestTarget.target !== target.target || mode !== requestMode || rules !== JSON.stringify(getRules())) {
@@ -489,7 +489,7 @@ export const companionTakePhotoTool = buildTool({
       context?.signal?.throwIfAborted()
       let current = target
       if (explicitPath) {
-        const currentMode = await loadEffectiveSandbox()
+        const currentMode = await resolveToolSandboxMode(context)
         current = resolveGeneratedImageTarget(explicitPath, context, currentMode)
         if (current.target !== target.target || mode !== currentMode || rules !== JSON.stringify(getRules())) {
           throw new ImageGenerationError('拍照期间项目或权限已变化，未写入图片。')

@@ -2,7 +2,7 @@ import type { ToolDefinition, ToolCall, ToolResult, ToolContext, ToolAssetUsageR
 import { ToolMiddlewarePipeline, createDefaultPipeline, type ToolMiddlewareNext } from './middleware'
 import { createLogger } from '../utils/logger'
 import { checkFileToolPermission, consumeFilePermissionApproval, hasFilePermissionRules } from '../sandbox/file-tool-permission'
-import { loadEffectiveSandbox } from '../sandbox/effective-sandbox'
+import { resolveToolSandboxMode } from '../sandbox/effective-sandbox'
 import { shouldAutoApproveHeadlessTool } from './headless-policy'
 import { evaluateDomainToolManifestAccess } from '../agent-host/host'
 import { getExecutionSignal, runWithExecutionSignal } from '../utils/execution-cancellation'
@@ -193,7 +193,7 @@ export class ToolRegistry {
         }
       : undefined
     if (hasFilePermissionRules()) {
-      const permission = checkFileToolPermission(canonical, args, scopedToolContext, await loadEffectiveSandbox(), call.id)
+      const permission = checkFileToolPermission(canonical, args, scopedToolContext, await resolveToolSandboxMode(scopedToolContext), call.id)
       if (permission?.allowed === false || (permission?.allowed === 'needs_approval'
         && !consumeFilePermissionApproval(toolContext?.filePermissionApprovals?.[call.id], permission))) {
         return { callId: call.id, name: canonical, isError: true, content: permission.allowed === false

@@ -1,5 +1,7 @@
 # 系统架构
 
+2026-12-04 复核（二）：执行权限建立单源作用域数据流——`AgentLoop` / `SubAgent` 每次执行工具前通过 `ToolContext` 贯穿 `executionMode`、`sandboxMode` 与 `readOnly`，`tools/registry.ts` 与所有内置文件/命令/生图工具经 `resolveToolSandboxMode(ctx)` 消费作用域沙箱（由 `no-global-sandbox-in-tools.yml` AST 门禁强制拦截无 `ctx` 全局读取）；`continueSubAgent` 经 `SubAgentContinueCallerContext` 强校验调用会话归属与权限只降不升。
+
 2026-12-04 复核：人物世界媒体工具经 `companion/adapters/media-broadcast.ts` 向渲染层广播 `companion:visuals-updated` / `companion:moment-updated` / `companion:asset-updated`（保持 `tools/builtins/` 不反向依赖 `ipc/`）；`companion_moment_media` 统一归口 `life-schema.ts` 复合主键迁移；`data-export.ts` 通过 `deferAfterCommit` 确保备份导入的设置通知与向量任务严格在 `withDatabaseTransaction` 落盘提交之后触发。
 
 2026-12-03 复核（三）：主进程对话、记忆与多厂商适配链路完成 15 项 Bug 修复——`runtime.ts` 在恢复历史时经 `rehydratePersistedContextMessage` 恢复受控压缩摘要证明、`compactSession` 加会话锁、`vector-index-user` 与 `safeVectorSearch` 统一主模型配置并按 `roleId` 隔离（跳过 `workspace`/`summon`）；`provider-router.ts` 与 `llm/index.ts` 对齐三家协议的工具调用、多模态块与 SSE 尾包处理；`file-read.ts` 大文件分段读取走流式逐行路径；`preload/index.ts` 与 `vite-env.d.ts` 同步 5 处 IPC 类型，跨层依赖方向不变。

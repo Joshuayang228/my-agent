@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { createLogger, hashForLog } from '../../utils/logger'
 import { checkFileReadSandbox, isPathInsideRoot, resolveToolFilePath, resolveToolReadPath } from '../../sandbox/file-path-guard'
-import { loadEffectiveSandbox } from '../../sandbox/effective-sandbox'
+import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
 import type { ToolContext } from '../../../../src/shared/types'
 
@@ -173,7 +173,7 @@ export const codeSearchTool = buildTool({
     const dir = resolveToolFilePath(args.directory || '.', workspaceRoot)
     const realDir = resolveToolReadPath(dir)
     if (!realDir) return '错误：搜索目录不存在或无法解析'
-    const mode = await loadEffectiveSandbox()
+    const mode = await resolveToolSandboxMode(ctx)
     const blocked = checkFileReadSandbox(realDir, mode, workspaceRoot)
     if (blocked) {
       log.warn('Code search blocked by sandbox', { directoryHash: hashForLog(realDir), mode })
