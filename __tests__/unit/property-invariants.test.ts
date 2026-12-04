@@ -13,8 +13,12 @@ import { sanitizeMessages } from '../../electron/main/agent/message-pipeline'
 import { compressContext, emergencyTruncate } from '../../electron/main/agent/context-manager'
 import { buildOpenAICompatibleMessages } from '../../electron/main/llm/request-builders'
 import { buildAnthropicBody, buildGeminiBody } from '../../electron/main/llm/provider-router'
+import { streamChat } from '../../electron/main/llm/index'
+import { compileAgentRequest, compileDefaultSystem, readRegisteredSystemText } from '../../electron/main/prompts/registered-request'
 import { chunkText } from '../../electron/main/rag/index'
 import { applyPatchTool } from '../../electron/main/tools/builtins/apply-patch'
+import { checkFileReadSandbox, checkFileWriteSandbox, resolveToolFilePath } from '../../electron/main/sandbox/file-path-guard'
+import { isBypassImmuneDeleteTarget } from '../../electron/main/tools/builtins/file-delete'
 
 const dummyConfig: LLMConfig = {
   apiKey: 'fuzz-key',
@@ -199,5 +203,120 @@ describe('Property-Based Invariants (fast-check fuzzing)', () => {
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true })
     }
+  })
+
+  it('SSE streamChat reconstructs multi-byte UTF-8, split tool_call deltas, no-space data: lines, and trailing usage under arbitrary byte chunking', async () => {
+    const encoder = new TextEncoder()
+    const ssePayload = [
+      'data:{"choices":[{"delta":{"content":"路飞在千里阳光号甲板上吃烤肉！"}}]}',
+      'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"","function":{"name":"","arguments":"{\\"path\\":"}}]}}]}',
+      'data:{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_42","function":{"name":"file_read","arguments":"\\"a.ts\\"}"}}]}}]}',
+      // 刻意不加结尾换行，验证 done 时 decoder.decode() + 尾行 flush
+      'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":123,"completion_tokens":45}}',
+    ].join('\n')
+    const fullBytes = encoder.encode(ssePayload)
+
+    const systemPrompt = compileDefaultSystem()
+    const request = compileAgentRequest({
+      systemPrompt,
+      messages: [
+        { id: 'system', role: 'system', content: readRegisteredSystemText(systemPrompt), timestamp: 1 },
+        { id: 'u1', role: 'user', content: 'hi', timestamp: 2 },
+      ],
+      deniedTools: [],
+      deniedCommands: [],
+    })
+
+    const origFetch = globalThis.fetch
+    try {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.array(fc.integer({ min: 1, max: 19 }), { minLength: 3, maxLength: 40 }),
+          async (chunkSizes) => {
+            const chunks: Uint8Array[] = []
+            let offset = 0
+            let idx = 0
+            while (offset < fullBytes.length) {
+              const size = chunkSizes[idx % chunkSizes.length]
+              chunks.push(fullBytes.subarray(offset, Math.min(fullBytes.length, offset + size)))
+              offset += size
+              idx++
+            }
+
+            vi.stubGlobal('fetch', vi.fn(async () => new Response(
+              new ReadableStream<Uint8Array>({
+                start(controller) {
+                  for (const c of chunks) controller.enqueue(c)
+                  controller.close()
+                },
+              }),
+              { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+            )))
+
+            const gen = streamChat({
+              config: { ...dummyConfig, provider: 'openai' },
+              request,
+              caller: 'main',
+            })
+            let textOut = ''
+            let finalResult: Awaited<ReturnType<typeof gen.next>>['value'] | undefined
+            while (true) {
+              const step = await gen.next()
+              if (step.done) {
+                finalResult = step.value
+                break
+              }
+              if (step.value.type === 'text') textOut += step.value.content
+            }
+
+            expect(textOut).toBe('路飞在千里阳光号甲板上吃烤肉！')
+            expect(finalResult && typeof finalResult === 'object' && 'toolCalls' in finalResult).toBe(true)
+            if (finalResult && typeof finalResult === 'object' && 'toolCalls' in finalResult) {
+              expect(finalResult.toolCalls).toEqual([
+                { id: 'call_42', name: 'file_read', arguments: '{"path":"a.ts"}' },
+              ])
+              expect(finalResult.usage).toEqual({ promptTokens: 123, completionTokens: 45 })
+            }
+          },
+        ),
+        { numRuns: 40 },
+      )
+    } finally {
+      globalThis.fetch = origFetch
+    }
+  })
+
+  it('sandbox path guards ALWAYS fail-closed on traversal, .git, .env, and read-only writes', () => {
+    const wsRoot = path.resolve(os.tmpdir(), 'sandbox-fuzz-ws')
+    const escapeArb = fc.constantFrom(
+      '../secret.txt',
+      '..\\..\\Windows\\win.ini',
+      'sub/../../outside.txt',
+      '.git/config',
+      '.GIT/HEAD',
+      'nested/.git/hooks/pre-commit',
+      '.env',
+      '.env.local',
+      '.env.production',
+    )
+
+    fc.assert(
+      fc.property(escapeArb, (relPath) => {
+        const resolved = resolveToolFilePath(relPath, wsRoot)
+        // 非 full-access 下，越界路径、.git、.env 读/写必须 100% 拦截
+        expect(checkFileReadSandbox(resolved, 'read-only', wsRoot)).toBeTruthy()
+        expect(checkFileReadSandbox(resolved, 'workspace-write', wsRoot)).toBeTruthy()
+        expect(checkFileWriteSandbox(resolved, 'read-only', wsRoot)).toBeTruthy()
+        expect(checkFileWriteSandbox(resolved, 'workspace-write', wsRoot)).toBeTruthy()
+
+        // 任何包含 .git 的路径即使 full-access 也禁止删除
+        if (relPath.toLowerCase().includes('.git')) {
+          expect(isBypassImmuneDeleteTarget(resolved, wsRoot)).toBe(true)
+        }
+      }),
+      { numRuns: 50 },
+    )
+    // 工作区根目录本身永不允许删除
+    expect(isBypassImmuneDeleteTarget(wsRoot, wsRoot)).toBe(true)
   })
 })

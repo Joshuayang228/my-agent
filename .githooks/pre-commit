@@ -1,6 +1,7 @@
 #!/bin/sh
-# 强制门禁：资产注册、架构分层纯洁度与文档一致性
+# 强制门禁：资产注册、架构分层纯洁度、属性模糊测试与文档一致性
 set -e
 npm run assets:check
 npm run arch:check
+npm run audit:fuzz
 npm run docs:validate

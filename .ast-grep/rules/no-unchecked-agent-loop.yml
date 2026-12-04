@@ -1,6 +1,6 @@
 id: no-unchecked-agent-loop
 language: TypeScript
-severity: warning
+severity: error
 message: "消费 agentLoop() 事件流时必须显式检查 event.type === 'done'（reason !== 'completed'）与 'error'，避免吞错判成功。"
 files:
   - electron/main/**/*.ts

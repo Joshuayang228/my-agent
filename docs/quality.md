@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-04 自动化抓 Bug 门禁补强：`__tests__/unit/property-invariants.test.ts` 新增 SSE 任意字节分片（含多字节 UTF-8、无空格 `data:`、`tool_calls` 增量拆分与尾包 `usage`）与沙箱路径守卫（越界遍历 / `.git` / `.env` / 只读写入 fail-closed）两项 `fast-check` 模糊测试（共 6 项）；`.ast-grep/rules/no-unchecked-agent-loop.yml` 升级为 `error` 硬拦截；`.githooks/pre-commit` 接入 `npm run audit:fuzz`，每次提交自动运行属性模糊与真实 SQLite 往返不变量套件。
+
 2026-12-03 四层自动化抓 Bug 门禁体系落地并写入 `AGENTS.md`：新增 `npm run audit:ast`（`sgconfig.yml` + `.ast-grep/rules/` 结构化反模式规则）、`npm run audit:fuzz`（`fast-check` 属性模糊测试，覆盖 `property-invariants.test.ts` 与真实 SQLite 备份往返/压缩落盘 `sqlite-roundtrip-invariants.test.ts`）、`npm run audit:eslint`（`eslint.config.mjs` 双 tsconfig 覆盖 `rules-of-hooks` / `exhaustive-deps` / `no-floating-promises` / `no-misused-promises`）、`npm run audit:deadcode`（`knip.json`）、`npm run audit:all` 与 `.github/workflows/codeql.yml`；固化「修完同源 Bug 必须沉淀 AST 规则或属性不变量」与「真机异常先跑 `debug:inspect`」为常驻硬约束。
 
 2026-12-03 六大根因二次深扫 24 项 Bug 回归：`__tests__/unit/bugfix-regressions.test.ts` 扩充至 12 项，新增 `compileContextMessage` 全局唯一 ID 与持久化恢复、`removeOrphanToolResults` / `mergeConsecutiveRoles` 保留图片、`buildAnthropicBody` 连续同角色合并与首条 assistant 防护、`apply_patch` Windows CRLF + `-3` 行偏移及 `rag/index.ts` 大段/中文分块回归；配合 10 个定向单测套件（123 项）、`arch:check`（16/16）、`prompt-registration-coverage`（6/6）、`tsc --noEmit` 与 `vite build` 全部通过。
